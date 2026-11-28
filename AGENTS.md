@@ -42,9 +42,10 @@ CI runs the same `check` job on every pull request, and `main` requires it to pa
 
 ## Hard rules
 
-- **This repository is public; the office is not here.** Never add a file, dependency, import or
-  package name for Office Hum's office (its workboard, relay, runtime, gateway, web app, website or
-  hosted pieces). `scripts/public-boundary.test.ts` fails if you do.
+- **This repository is public; the office is not here.** Never add office code here (its
+  workboard, relay, runtime, gateway, web app, website or hosted pieces).
+  `scripts/public-boundary.test.ts` fails on a dependency or import of an `@officehum` package that
+  is not in this repository, and on a new top-level folder.
 - **Pi Durable runtime calls stay in `@officehum/runner`'s adapter.** `Harness.open`, storage,
   harness-level `submit`, `resume` and `abort` are called only from `packages/runner/src/adapter/`
   (`packages/runner/src/adapter/imports.test.ts` enforces it). Other packages may import Pi Durable
