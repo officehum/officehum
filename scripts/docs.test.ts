@@ -5,14 +5,17 @@
  *   and every `#anchor` names a heading in the Markdown file it points at (by GitHub's slugs), or an
  *   `id` in an HTML file;
  * - every `officehum …` command in a fenced block of `docs/quickstart.md` names a command the CLI's
- *   own usage lists, with only the flags that usage line lists for it.
+ *   own usage lists, with only the flags that usage line lists for it;
+ * - the quickstart commands that need no model key and no terminal (scripted evals, `verify-role`,
+ *   `--version`) run and succeed with no key in the environment.
  *
  * The usage is read from the built CLI (`node packages/cli/dist/index.js` with no arguments prints
  * it), so `npm run check` runs this after the build, as it runs every other suite.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -287,4 +290,38 @@ describe("quickstart commands", () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it("runs the commands that need no model key and no terminal", () => {
+    const cli = join(root, "packages", "cli", "dist", "index.js");
+    if (!existsSync(cli)) throw new Error(`${cli} is missing; run npm run build first.`);
+    // A scripted eval, verify-role and --version run offline; `run` needs a key and a terminal.
+    const selected = quickstartCommands().filter(
+      ({ words }) =>
+        (words[0] === "eval" && words.join(" ").includes("--model scripted")) ||
+        words[0] === "verify-role" ||
+        words[0] === "--version",
+    );
+    expect(selected.length).toBeGreaterThanOrEqual(3);
+    const { PAPERINSTRUMENTS_API_KEY: _key, ...env } = process.env;
+    const reports = mkdtempSync(join(tmpdir(), "officehum-quickstart-"));
+    try {
+      for (const { command, words } of selected) {
+        // A report goes to a temporary directory, not into the repository.
+        const args = words.map((word, index) =>
+          words[index - 1] === "--report" ? join(reports, word) : word,
+        );
+        const run = spawnSync(process.execPath, [cli, ...args], {
+          cwd: root,
+          encoding: "utf8",
+          timeout: 60_000,
+          env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
+        });
+        const printed = `${run.stdout}${run.stderr}`;
+        expect(run.status, `${command}\n${printed}`).toBe(0);
+        if (words[0] === "verify-role") expect(printed).toContain("role.md OK");
+      }
+    } finally {
+      rmSync(reports, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

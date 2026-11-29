@@ -75,6 +75,8 @@ npx officehum verify-role agents/sales
 role.md OK
 ```
 
+It may print warnings first, each naming a tool and what to check; warnings do not fail it.
+
 ## 3. Talk to an agent on a real model
 
 The roles default to Paper's `ultramarine-1-flash`, which reads `PAPERINSTRUMENTS_API_KEY` from the
