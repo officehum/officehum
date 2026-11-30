@@ -18,14 +18,22 @@ const reader = readFileSync(new URL("python/office_reader.py", root), "utf8");
 
 describe("the reading pack's boundary", () => {
   it("depends on the SDK, the Paper Office pack and exactly four pinned libraries", () => {
-    expect(packageJson.dependencies).toEqual({
-      "@napi-rs/canvas": "1.1.0",
-      "@officehum/sdk": "0.0.0",
-      "@officehum/tools-paper-office": "0.0.0",
-      "postal-mime": "4.2.0",
-      "tesseract.js": "7.0.0",
-      unpdf: "1.9.1",
-    });
+    const dependencies = packageJson.dependencies ?? {};
+    expect(
+      Object.keys(dependencies).sort(),
+      "a new library needs a decision first: see the package boundary in README.md",
+    ).toEqual([
+      "@napi-rs/canvas",
+      "@officehum/sdk",
+      "@officehum/tools-paper-office",
+      "postal-mime",
+      "tesseract.js",
+      "unpdf",
+    ]);
+    expect(dependencies["@officehum/sdk"]).toBe("0.0.0");
+    expect(dependencies["@officehum/tools-paper-office"]).toBe("0.0.0");
+    for (const name of ["@napi-rs/canvas", "postal-mime", "tesseract.js", "unpdf"])
+      expect(dependencies[name], `${name}: pin an exact version`).toMatch(/^\d+\.\d+\.\d+$/u);
     expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.6.x");
     expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.6.x");
     expect(packageJson.files).toContain("python");

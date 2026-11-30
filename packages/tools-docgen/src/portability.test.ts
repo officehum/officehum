@@ -9,6 +9,9 @@ const packageJson = JSON.parse(readFileSync(new URL("package.json", root), "utf8
   peerDependencies?: Record<string, string>;
   files?: string[];
 };
+const sdkPackageJson = JSON.parse(readFileSync(new URL("../sdk/package.json", root), "utf8")) as {
+  dependencies?: Record<string, string>;
+};
 const sources = Object.fromEntries(
   readdirSync(new URL("src/", root))
     .filter(
@@ -24,11 +27,18 @@ const templates = Object.fromEntries(
 
 describe("the generation pack's boundary", () => {
   it("depends on the SDK, the Paper Office pack and TypeBox, which the SDK already pins", () => {
-    expect(packageJson.dependencies).toEqual({
-      "@officehum/sdk": "0.0.0",
-      "@officehum/tools-paper-office": "0.0.0",
-      typebox: "1.4.6",
-    });
+    const dependencies = packageJson.dependencies ?? {};
+    expect(
+      Object.keys(dependencies).sort(),
+      "a new library needs a decision first: see the package boundary in README.md",
+    ).toEqual(["@officehum/sdk", "@officehum/tools-paper-office", "typebox"]);
+    expect(dependencies["@officehum/sdk"]).toBe("0.0.0");
+    expect(dependencies["@officehum/tools-paper-office"]).toBe("0.0.0");
+    expect(dependencies.typebox, "typebox: pin an exact version").toMatch(/^\d+\.\d+\.\d+$/u);
+    expect(
+      dependencies.typebox,
+      "typebox must match packages/sdk/package.json: move both together",
+    ).toBe(sdkPackageJson.dependencies?.typebox);
     expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.6.x");
     expect(packageJson.files).toContain("templates");
   });

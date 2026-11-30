@@ -196,18 +196,18 @@ the Paper document worker installs) is listed at the end.
 | @earendil-works/pi-mcp | 1.6.0 | yes |
 | @earendil-works/pi-schema | 1.6.0 | yes |
 | @earendil-works/pi-telemetry | 1.6.0 | yes |
-| @napi-rs/canvas | 1.1.0 | yes |
-| @napi-rs/canvas-android-arm64 | 1.1.0 | yes |
-| @napi-rs/canvas-darwin-arm64 | 1.1.0 | yes |
-| @napi-rs/canvas-darwin-x64 | 1.1.0 | yes |
-| @napi-rs/canvas-linux-arm-gnueabihf | 1.1.0 | yes |
-| @napi-rs/canvas-linux-arm64-gnu | 1.1.0 | yes |
-| @napi-rs/canvas-linux-arm64-musl | 1.1.0 | yes |
-| @napi-rs/canvas-linux-riscv64-gnu | 1.1.0 | yes |
-| @napi-rs/canvas-linux-x64-gnu | 1.1.0 | yes |
-| @napi-rs/canvas-linux-x64-musl | 1.1.0 | yes |
-| @napi-rs/canvas-win32-arm64-msvc | 1.1.0 | yes |
-| @napi-rs/canvas-win32-x64-msvc | 1.1.0 | yes |
+| @napi-rs/canvas | 1.2.0 | yes |
+| @napi-rs/canvas-android-arm64 | 1.2.0 | yes |
+| @napi-rs/canvas-darwin-arm64 | 1.2.0 | yes |
+| @napi-rs/canvas-darwin-x64 | 1.2.0 | yes |
+| @napi-rs/canvas-linux-arm-gnueabihf | 1.2.0 | yes |
+| @napi-rs/canvas-linux-arm64-gnu | 1.2.0 | yes |
+| @napi-rs/canvas-linux-arm64-musl | 1.2.0 | yes |
+| @napi-rs/canvas-linux-riscv64-gnu | 1.2.0 | yes |
+| @napi-rs/canvas-linux-x64-gnu | 1.2.0 | yes |
+| @napi-rs/canvas-linux-x64-musl | 1.2.0 | yes |
+| @napi-rs/canvas-win32-arm64-msvc | 1.2.0 | yes |
+| @napi-rs/canvas-win32-x64-msvc | 1.2.0 | yes |
 | @stablelib/base64 | 1.0.1 | yes |
 | @types/estree | 1.0.10 | yes |
 | @types/geojson | 7946.0.16 | yes |
@@ -265,14 +265,14 @@ the Paper document worker installs) is listed at the end.
 | strip-ansi | 7.2.0 | yes |
 | tr46 | 0.0.3 | yes |
 | ts-algebra | 2.0.0 | yes |
-| typebox | 1.4.6 | yes |
+| typebox | 1.4.7 | yes |
 | undici | 8.13.1 | yes |
 | undici-types | 8.9.0 | yes |
 | unpdf | 1.9.1 | yes |
 | web-streams-polyfill | 3.3.3 | yes |
 | whatwg-url | 5.0.0 | yes |
 | wrap-ansi | 9.0.2 | yes |
-| ws | 8.22.2 | yes |
+| ws | 8.23.0 | yes |
 | yargs | 18.2.0 | yes |
 | zlibjs | 0.3.1 | yes |
 
@@ -280,7 +280,7 @@ the Paper document worker installs) is listed at the end.
 
 | Package | Version | Published |
 | --- | --- | --- |
-| postal-mime | 4.2.0 | yes |
+| postal-mime | 4.2.1 | yes |
 
 ## MPL-2.0
 

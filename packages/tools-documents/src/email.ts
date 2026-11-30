@@ -22,7 +22,7 @@ export interface AttachmentSink {
 
 const POLICY_VERSION = "documents-reading:1";
 const READER_IMAGE = "officehum-documents:postal-mime";
-const READER_LIBRARIES = { "postal-mime": "4.2.0" } as const;
+const READER_LIBRARIES = { "postal-mime": "4.2.1" } as const;
 
 export interface StoreAttachmentsOptions {
   readonly store: Pick<VersionedFileStore, "create">;

@@ -64,9 +64,11 @@ say so in the pull request.
   pull request.
 - A change to what a published package does adds a changeset (`npx changeset`). When one is
   needed, and when it is not, is in [Releasing](docs/releasing.md#adding-a-changeset-contributors).
-- Any change to `package-lock.json` (yours or a Dependabot update) needs `npm run licences` and the
-  regenerated `THIRD_PARTY_NOTICES.md` committed with it; the test fails otherwise. Production
-  dependencies must also carry a licence on the allowlist in `scripts/licences.ts`.
+- A change you make to `package-lock.json` needs `npm run licences` and the regenerated
+  `THIRD_PARTY_NOTICES.md` committed with it; the test fails otherwise. Production dependencies must
+  also carry a licence on the allowlist in `scripts/licences.ts`. Automatic dependency update pull
+  requests are applied by the maintainers, who regenerate the notices, so a red check on one is
+  expected and needs nothing from you.
 - Fill in the pull request template: what you built, the tests you added, the `npm run check`
   result, and anything you decided or left out.
 
