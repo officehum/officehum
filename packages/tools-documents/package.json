@@ -42,7 +42,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@napi-rs/canvas": "1.2.0",
+    "@napi-rs/canvas": "1.2.1",
     "@officehum/sdk": "0.0.0",
     "@officehum/tools-paper-office": "0.0.0",
     "postal-mime": "4.2.1",

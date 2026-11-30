@@ -12,7 +12,7 @@ It depends on Pi Durable, pi-ai and pi-schema (peers), `@officehum/sdk`, `@offic
 | --- | --- | --- | --- |
 | `unpdf` | 1.9.1 | MIT | PDF text per page, and rendering scanned pages (it bundles pdf.js, Apache-2.0) |
 | `postal-mime` | 4.2.1 | MIT-0 | Email parsing |
-| `@napi-rs/canvas` | 1.2.0 | MIT | The canvas pdf.js renders a page onto (prebuilt Skia binary per platform, no install script) |
+| `@napi-rs/canvas` | 1.2.1 | MIT | The canvas pdf.js renders a page onto (prebuilt Skia binary per platform, no install script) |
 | `tesseract.js` | 7.0.0 | Apache-2.0 | OCR: Tesseract compiled to WebAssembly (`tesseract.js-core` 7.0.0, Apache-2.0), in a worker thread |
 
 The English OCR data is committed in `tessdata/` (Tesseract's `eng` LSTM model, 2.95 MB, Apache-2.0;
