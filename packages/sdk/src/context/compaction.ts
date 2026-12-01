@@ -106,7 +106,7 @@ export function idPreservingCompaction(options: IdPreservingCompactionOptions): 
   return hook(CompactionTask, {
     beforeCompact: async (compaction, api, context) => {
       const stored = await api.memo<string>(MEMO, context);
-      if (stored !== undefined) return { summary: stored };
+      if (stored !== undefined) return { kind: "summary", summary: stored };
       const facts = rangeFacts(compaction.messages);
       if (facts.ids.length === 0) return undefined;
 
@@ -137,7 +137,7 @@ export function idPreservingCompaction(options: IdPreservingCompactionOptions): 
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("\n")
         .trim();
-      return { summary: await api.memo(MEMO, withKeptIds(text, facts), context) };
+      return { kind: "summary", summary: await api.memo(MEMO, withKeptIds(text, facts), context) };
     },
   });
 }

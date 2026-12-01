@@ -232,7 +232,7 @@ client code with no process and no network.
 
 ## 11. The dependency
 
-`@earendil-works/pi-mcp`, pinned exactly at `1.6.0`, the release that matches the pinned Pi Durable.
+`@earendil-works/pi-mcp`, pinned exactly at `1.6.1`, the release that matches the pinned Pi Durable.
 It is MIT, has one dependency (`cross-spawn`) and none on other Pi packages. It is an **optional
 peer** of `@officehum/sdk`: a role with no MCP tools never loads it, and the SDK imports it lazily.
 This adds a dependency; it does not change the Pi Durable or pi-ai pins.

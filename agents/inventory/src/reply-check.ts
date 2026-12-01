@@ -95,7 +95,7 @@ export function deskIdReplyCheck(desk: InventoryDesk | undefined): HookRegistrat
       const missing = await unheld(desk, deskIds(textOf(answer as Message)));
       return missing === undefined || missing.length === 0
         ? undefined
-        : { continue: correction(missing) };
+        : { kind: "continue", continue: correction(missing) };
     },
   });
 }

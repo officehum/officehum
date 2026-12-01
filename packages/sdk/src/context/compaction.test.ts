@@ -93,6 +93,7 @@ describe("idPreservingCompaction", () => {
   it("asks the model with the keep-ids instructions and appends the ids it dropped", async () => {
     const { compact, asked } = harnessless("The user asked about bolts.");
     expect(await compact(range)).toEqual({
+      kind: "summary",
       summary: `The user asked about bolts.\n\n${KEPT_HEADING}\n- approval-7\n- stock:BOLT-10: quantity 120`,
     });
     expect(asked).toHaveLength(1);

@@ -92,7 +92,7 @@ export function purchaseOrderReplyCheck(desk: PurchasingDesk | undefined): HookR
       const missing = await unheld(desk, purchaseOrderIds(textOf(answer as Message)));
       return missing === undefined || missing.length === 0
         ? undefined
-        : { continue: correction(missing) };
+        : { kind: "continue", continue: correction(missing) };
     },
   });
 }

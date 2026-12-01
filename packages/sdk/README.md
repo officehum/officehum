@@ -10,7 +10,7 @@ depends on a host, so a role built on it runs in any Pi Durable 1.6.x harness.
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it, and
 workspaces (every role under `agents/`) import it by name. For another project, pack it
 (`npm pack -w @officehum/sdk`) and install the tarball beside `@earendil-works/pi-durable`,
-`pi-ai`, `pi-schema` and `pi-mcp` at 1.6.0; [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness)
+`pi-ai`, `pi-schema` and `pi-mcp` at 1.6.1; [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness)
 shows the commands.
 
 ## A minimal role

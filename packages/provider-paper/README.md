@@ -46,5 +46,5 @@ which is what lets it, and any role that names its model, run outside Office Hum
 
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it and
 workspaces import it by name. For another project, pack it (`npm pack -w @officehum/provider-paper`)
-and install the tarball beside `@earendil-works/pi-ai@1.6.0`, as
+and install the tarball beside `@earendil-works/pi-ai@1.6.1`, as
 [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness) shows for a role.

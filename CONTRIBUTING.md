@@ -1,6 +1,11 @@
 # Contributing
 
-Thank you for helping. This page is for people. Coding agents follow [`AGENTS.md`](AGENTS.md), which
+Thank you for your interest. The maintainers write all the code in this repository, so pull
+requests from outside are not accepted and the repository does not allow them to be opened. The way
+to help is to open an issue: a bug, a request for a new role, or a request for a tool pack. You are
+free to fork the repository and build on it under its licence.
+
+This page is for people. Coding agents follow [`AGENTS.md`](AGENTS.md), which
 is the project's working agreement and the source for the rules below; where the two differ,
 `AGENTS.md` is right and this page needs fixing.
 
@@ -39,8 +44,8 @@ The [README](README.md) explains what the agents are and how the packages fit to
 ## Issues
 
 Use the templates when you open an issue: a bug, a request for a new role, or a request for a tool
-pack. Work the maintainers plan is written in this format, and a pull request is easiest to review
-when its issue has the same parts:
+pack. Work the maintainers plan is written in this format, and an issue is easiest to act on when
+it has the same parts:
 
 - **Goal**: what should be true when the work is done, in a sentence or two.
 - **Context**: why it matters and what already exists.
@@ -50,12 +55,12 @@ when its issue has the same parts:
 - **Done when**: the checks a reviewer can run.
 - **Out of scope**: what this issue does not cover.
 
-Build only what the issue asks. If something is unclear, make the smallest reasonable choice and
-say so in the pull request.
-
 ## Pull requests
 
-- One branch and one pull request per issue. Fork the repository and branch from `main`.
+Only the maintainers open pull requests here. These are the rules their changes keep, and they are
+a fair guide for a fork:
+
+- One branch and one pull request per issue, branched from `main`.
 - Write the failing test first, then the code. Tests sit next to the code (`*.test.ts`) and make no
   network calls and no real model calls; see [Tests in `AGENTS.md`](AGENTS.md#tests).
 - Keep to the house style: TypeScript strict, ES modules, Biome formatting (2 spaces, double
@@ -66,9 +71,7 @@ say so in the pull request.
   needed, and when it is not, is in [Releasing](docs/releasing.md#adding-a-changeset-contributors).
 - A change you make to `package-lock.json` needs `npm run licences` and the regenerated
   `THIRD_PARTY_NOTICES.md` committed with it; the test fails otherwise. Production dependencies must
-  also carry a licence on the allowlist in `scripts/licences.ts`. Automatic dependency update pull
-  requests are applied by the maintainers, who regenerate the notices, so a red check on one is
-  expected and needs nothing from you.
+  also carry a licence on the allowlist in `scripts/licences.ts`.
 - Fill in the pull request template: what you built, the tests you added, the `npm run check`
   result, and anything you decided or left out.
 

@@ -23,7 +23,7 @@ import { frameOutsideOutput, type LlmBlock } from "./outside-output.js";
 
 /** The MCP client package, and the exact version this SDK is built and tested against. */
 export const PI_MCP_PACKAGE = "@earendil-works/pi-mcp";
-export const PI_MCP_VERSION = "1.6.0";
+export const PI_MCP_VERSION = "1.6.1";
 
 /** A server tool as `tools/list` reports it: the fields the SDK reads. */
 export interface McpServerTool {

@@ -286,7 +286,7 @@ Durable and its peers:
 npm pack -w @officehum/sdk -w @officehum/frontdesk --pack-destination ../tarballs
 cd ../my-harness
 npm install ../tarballs/officehum-sdk-0.0.0.tgz ../tarballs/officehum-frontdesk-0.0.0.tgz \
-  @earendil-works/pi-durable@1.6.0 @earendil-works/pi-ai@1.6.0 @earendil-works/pi-schema@1.6.0 @earendil-works/pi-mcp@1.6.0
+  @earendil-works/pi-durable@1.6.1 @earendil-works/pi-ai@1.6.1 @earendil-works/pi-schema@1.6.1 @earendil-works/pi-mcp@1.6.1
 ```
 
 Then install the role's extensions and give a conversation its agent:

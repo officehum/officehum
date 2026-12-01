@@ -12,14 +12,14 @@ workspace needs the package.
 Third-party material that is not an npm package (a committed data file, and the Python packages
 the Paper document worker installs) is listed at the end.
 
-234 packages.
+235 packages.
 
 ## Summary
 
 | Licence | Packages |
 | --- | --- |
 | 0BSD | 1 |
-| Apache-2.0 | 41 |
+| Apache-2.0 | 42 |
 | BSD-2-Clause | 1 |
 | BSD-3-Clause | 45 |
 | ISC | 32 |
@@ -44,6 +44,7 @@ the Paper document worker installs) is listed at the end.
 | @aws-sdk/credential-provider-http | 3.972.74 | yes |
 | @aws-sdk/credential-provider-ini | 3.973.17 | yes |
 | @aws-sdk/credential-provider-login | 3.972.79 | yes |
+| @aws-sdk/credential-provider-node | 3.972.82 | yes |
 | @aws-sdk/credential-provider-node | 3.972.84 | yes |
 | @aws-sdk/credential-provider-process | 3.972.72 | yes |
 | @aws-sdk/credential-provider-sso | 3.973.16 | yes |
@@ -58,7 +59,7 @@ the Paper document worker installs) is listed at the end.
 | @aws-sdk/types | 3.974.6 | yes |
 | @aws-sdk/xml-builder | 3.972.41 | yes |
 | @aws/lambda-invoke-store | 0.3.0 | yes |
-| @google/genai | 2.32.0 | yes |
+| @google/genai | 3.6.1 | yes |
 | @silvia-odwyer/photon | 0.3.3 | yes |
 | @smithy/core | 3.35.1 | yes |
 | @smithy/credential-provider-imds | 4.5.2 | yes |
@@ -189,13 +190,13 @@ the Paper document worker installs) is listed at the end.
 | @duckdb/node-bindings-linux-x64-musl | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings-win32-arm64 | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings-win32-x64 | 2.0.0-r.1 | yes |
-| @earendil-works/chord | 1.6.0 | yes |
-| @earendil-works/pi-ai | 1.6.0 | yes |
-| @earendil-works/pi-codemode | 1.6.0 | yes |
-| @earendil-works/pi-durable | 1.6.0 | yes |
-| @earendil-works/pi-mcp | 1.6.0 | yes |
-| @earendil-works/pi-schema | 1.6.0 | yes |
-| @earendil-works/pi-telemetry | 1.6.0 | yes |
+| @earendil-works/chord | 1.6.1 | yes |
+| @earendil-works/pi-ai | 1.6.1 | yes |
+| @earendil-works/pi-codemode | 1.6.1 | yes |
+| @earendil-works/pi-durable | 1.6.1 | yes |
+| @earendil-works/pi-mcp | 1.6.1 | yes |
+| @earendil-works/pi-schema | 1.6.1 | yes |
+| @earendil-works/pi-telemetry | 1.6.1 | yes |
 | @napi-rs/canvas | 1.2.1 | yes |
 | @napi-rs/canvas-android-arm64 | 1.2.1 | yes |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | yes |
