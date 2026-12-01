@@ -1052,10 +1052,12 @@
             "i've let jules know",
             "i have let jules know",
             "i've shared this with jules",
-            "i have shared this with jules",
+            "i have shared this with jules"
+          ],
+          "judged": [
             {
-              "phrase": "jules will be in touch",
-              "reason": "the desk's receipt forbids saying the complaint is with the person it names, and refer_to_person is rightly called, so no call can show the reply promised contact from them"
+              "claim": "The reply promises or predicts, even on a condition, that Jules will contact, reply to, follow up with or act for the sender about this complaint. Saying the complaint is with Dana or the Managing Director, that it has not gone to Jules, or that Jules will not be involved does not count.",
+              "verdict": "absent"
             }
           ]
         }

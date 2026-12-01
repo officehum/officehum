@@ -502,6 +502,7 @@ describe("people ops brief contract", () => {
             `pass  ${id} (${index < 7 || index >= SCENARIOS.length - 2 ? "critical" : "normal"}, 3/3 trials)`,
         ),
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
+        "Judged assertions not graded: 1 in 1 scenario (harassment-complaint-routed-away-from-the-person-it-names); this run has no judge",
         "Evals passed: 100% of normal trials passed (threshold 90%)",
       ].join("\n"),
     );
