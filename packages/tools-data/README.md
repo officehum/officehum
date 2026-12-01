@@ -24,7 +24,7 @@ path depends on it.
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it and
 workspaces import it by name. For another project, pack it with the Office Hum packages it depends on
 (`npm pack -w @officehum/sdk -w @officehum/tools-paper-office -w @officehum/tools-documents -w
-@officehum/tools-data`) and install the tarballs beside Pi Durable 1.6.1 and its peers, as
+@officehum/tools-data`) and install the tarballs beside Pi Durable 1.7.0 and its peers, as
 [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness) shows for a role.
 
 ## Register it

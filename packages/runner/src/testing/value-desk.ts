@@ -30,8 +30,8 @@ export async function valueDeskPackage(): Promise<string> {
       type: "module",
       main: "./src/index.ts",
       peerDependencies: {
-        "@earendil-works/pi-ai": "1.6.x",
-        "@earendil-works/pi-durable": "1.6.x",
+        "@earendil-works/pi-ai": "1.7.x",
+        "@earendil-works/pi-durable": "1.7.x",
       },
       dependencies: { "@officehum/sdk": "0.0.0" },
     }),

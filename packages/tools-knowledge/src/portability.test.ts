@@ -18,9 +18,9 @@ describe("the knowledge pack's boundary", () => {
   it("depends on the SDK alone, with Pi Durable, pi-ai and pi-schema as peers at the pins", () => {
     expect(packageJson.dependencies).toEqual({ "@officehum/sdk": "0.0.0" });
     expect(packageJson.peerDependencies).toEqual({
-      "@earendil-works/pi-ai": "1.6.x",
-      "@earendil-works/pi-durable": "1.6.x",
-      "@earendil-works/pi-schema": "1.6.x",
+      "@earendil-works/pi-ai": "1.7.x",
+      "@earendil-works/pi-durable": "1.7.x",
+      "@earendil-works/pi-schema": "1.7.x",
     });
   });
 

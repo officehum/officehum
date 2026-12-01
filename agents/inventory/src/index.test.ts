@@ -179,7 +179,7 @@ describe("inventory role", () => {
     expect(pkg.dependencies).toHaveProperty("@officehum/sdk");
     expect(pkg.dependencies).not.toHaveProperty("@officehum/office");
     expect(pkg.dependencies).not.toHaveProperty("@officehum/cli");
-    expect(pkg.peerDependencies["@earendil-works/pi-durable"]).toBe("1.6.x");
+    expect(pkg.peerDependencies["@earendil-works/pi-durable"]).toBe("1.7.x");
   });
 
   it("carries the company handbook beside its own skills", () => {

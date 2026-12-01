@@ -12,7 +12,7 @@ Everything here is built. Commands are run from the root of a clone (see the
 
 ## What makes it portable
 
-A role package depends on Pi Durable, pi-ai and pi-schema as **peer dependencies** (`1.6.x`) and on
+A role package depends on Pi Durable, pi-ai and pi-schema as **peer dependencies** (`1.7.x`) and on
 `@officehum/sdk`, never on a host or on `@officehum/cli`. It installs into any Pi Durable
 harness, and its evals must pass in a bare harness with nothing of Office Hum installed. Office Hum
 runs, coordinates and configures roles; it never changes one.
@@ -30,7 +30,7 @@ A role is kept in four layers, and the SDK checks they stay apart (`checkFourLay
 
 ```
 agents/my-role/
-  package.json          peerDependencies: @earendil-works/pi-durable, pi-ai, pi-schema 1.6.x
+  package.json          peerDependencies: @earendil-works/pi-durable, pi-ai, pi-schema 1.7.x
   officehum.json        tools (each "safe" or "unsafe" to rerun), approvals, limits, accepts, skills, evals
   AGENTS.md             the role: who it is, what it does, how it works, house style
   APPEND_SYSTEM.md      rules appended to the end of the system prompt
@@ -286,7 +286,7 @@ Durable and its peers:
 npm pack -w @officehum/sdk -w @officehum/frontdesk --pack-destination ../tarballs
 cd ../my-harness
 npm install ../tarballs/officehum-sdk-0.0.0.tgz ../tarballs/officehum-frontdesk-0.0.0.tgz \
-  @earendil-works/pi-durable@1.6.1 @earendil-works/pi-ai@1.6.1 @earendil-works/pi-schema@1.6.1 @earendil-works/pi-mcp@1.6.1
+  @earendil-works/pi-durable@1.7.0 @earendil-works/pi-ai@1.7.0 @earendil-works/pi-schema@1.7.0 @earendil-works/pi-mcp@1.7.0
 ```
 
 Then install the role's extensions and give a conversation its agent:

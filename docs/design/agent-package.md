@@ -6,7 +6,7 @@ Status: accepted (2026-10-07) · Applies to every package under `agents/`
 
 Every Office Hum role (Front Desk, Bookkeeper, Office Manager, and every department role after them)
 is a **portable Pi Durable agent**: a free, MIT-licensed package, on GitHub, to be published on npm, that anyone can
-install into **any** Pi Durable 1.6.x harness, with or without Office Hum. Roles are part of Office
+install into **any** Pi Durable 1.7.x harness, with or without Office Hum. Roles are part of Office
 Hum's free offering.
 
 A role is mostly **files Pi users already know**: `AGENTS.md`, `APPEND_SYSTEM.md` and `skills/`, plus
@@ -27,7 +27,7 @@ Role packages — portable Pi Durable agents (MIT, on npm and GitHub)
   AGENTS.md · APPEND_SYSTEM.md · skills/ · officehum.json · tools · approval gate · evals
         │ run on
         ▼
-Pi Durable 1.6.x — any install
+Pi Durable 1.7.x — any install
 ```
 
 ## The portability boundary
@@ -36,7 +36,7 @@ Enforced by `validatePackage()` and `checkAgent()` in `@officehum/sdk`, and by e
 
 1. **Built on Pi Durable.** Tools, hooks and tasks use `defineTool`, `hook` and Pi Durable tasks
    directly. `defineRole` returns plain Pi Durable extensions and agent settings.
-2. **Pi Durable, pi-ai and pi-schema are peer dependencies** (range `1.6.x`), never `dependencies`, so a role
+2. **Pi Durable, pi-ai and pi-schema are peer dependencies** (range `1.7.x`), never `dependencies`, so a role
    uses the host's single copy.
 3. **No platform dependencies.** A role may not depend on `@officehum/cli`, on a host's own packages
    or on anything else that needs the Office. It may depend on `@officehum/sdk` (which depends only on
@@ -175,7 +175,7 @@ agent learns can change the wisdom layer.
 
 ```
 @officehum/bookkeeper/
-  package.json          peerDependencies: Pi Durable, pi-ai, pi-schema 1.6.x
+  package.json          peerDependencies: Pi Durable, pi-ai, pi-schema 1.7.x
   officehum.json        Office Hum metadata: tools, approvals, accepts, connectors, skills, evals
   AGENTS.md             the role: who it is, what it does, how it works, house style
   APPEND_SYSTEM.md      rules appended to the end of the system prompt (boundaries)

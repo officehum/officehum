@@ -27,7 +27,7 @@ import { contextPlanOf, toolsWithPlan } from "./context/plan.js";
 import type { RoleSpec, SkillDeclaration } from "./spec.js";
 
 /** The Pi Durable range a role supports; AGENTS.md, "Roles are portable". */
-export const PEER_RANGE = "1.6.x";
+export const PEER_RANGE = "1.7.x";
 
 /** The workspace's own version line for `@officehum/sdk`; a role depends on the SDK, never the Office. */
 export const SDK_VERSION = "0.0.0";
@@ -872,7 +872,7 @@ export function readmeMd(spec: RoleSpec): string {
     "",
     `A generated role package: \`ROLE_SPEC.md\` is the document it was compiled from, so change the spec and`,
     "regenerate rather than editing the package — a hand edit is lost on the next run. It installs into any",
-    "Pi Durable 1.6.x harness, with or without Office Hum.",
+    "Pi Durable 1.7.x harness, with or without Office Hum.",
     "",
     "## Install",
     "",

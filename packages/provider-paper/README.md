@@ -39,12 +39,12 @@ missing key fails the request rather than falling back to another provider.
 
 ## Dependencies
 
-`@earendil-works/pi-ai` `1.6.x` is a peer dependency. This package depends on no Office Hum package,
+`@earendil-works/pi-ai` `1.7.x` is a peer dependency. This package depends on no Office Hum package,
 which is what lets it, and any role that names its model, run outside Office Hum.
 
 ## Install
 
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it and
 workspaces import it by name. For another project, pack it (`npm pack -w @officehum/provider-paper`)
-and install the tarball beside `@earendil-works/pi-ai@1.6.1`, as
+and install the tarball beside `@earendil-works/pi-ai@1.7.0`, as
 [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness) shows for a role.

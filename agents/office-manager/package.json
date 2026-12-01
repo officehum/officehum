@@ -48,17 +48,17 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": "1.6.x",
-    "@earendil-works/pi-durable": "1.6.x",
-    "@earendil-works/pi-schema": "1.6.x"
+    "@earendil-works/pi-ai": "1.7.x",
+    "@earendil-works/pi-durable": "1.7.x",
+    "@earendil-works/pi-schema": "1.7.x"
   },
   "dependencies": {
     "@officehum/sdk": "0.0.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.6.1",
-    "@earendil-works/pi-durable": "1.6.1",
-    "@earendil-works/pi-schema": "1.6.1",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-schema": "1.7.0",
     "@officehum/runner": "0.0.0"
   }
 }

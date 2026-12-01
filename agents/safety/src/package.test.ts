@@ -43,7 +43,7 @@ describe("safety package", () => {
     expect(validated.ok).toBe(true);
     if (!validated.ok) return;
 
-    expect(validated.value.piDurableRange).toBe("1.6.x");
+    expect(validated.value.piDurableRange).toBe("1.7.x");
     expect(Object.keys(validated.value.suites)).toEqual([
       "evals/knowledge.json",
       "evals/situations.json",

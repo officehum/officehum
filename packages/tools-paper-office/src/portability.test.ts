@@ -46,8 +46,8 @@ describe("the pack's portability boundary", () => {
       ...(packageJson.peerDependencies ?? {}),
     });
     expect(runtime.filter((name) => name.startsWith("@officehum/"))).toEqual(["@officehum/sdk"]);
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.6.x");
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.6.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.7.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.7.x");
     expect(runtime).not.toContain("@officehum/office");
     expect(runtime).not.toContain("@officehum/cli");
   });

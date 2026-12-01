@@ -39,7 +39,7 @@ describe("the generation pack's boundary", () => {
       dependencies.typebox,
       "typebox must match packages/sdk/package.json: move both together",
     ).toBe(sdkPackageJson.dependencies?.typebox);
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.6.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.7.x");
     expect(packageJson.files).toContain("templates");
   });
 

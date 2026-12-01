@@ -1,6 +1,6 @@
 /**
  * `memoryExtension()`: the memory tools and the `memory` section as one Pi Durable extension. It
- * installs into any 1.6.x harness; the host decides where a save's content came from (`sourceOf`)
+ * installs into any 1.7.x harness; the host decides where a save's content came from (`sourceOf`)
  * and who reviews what code refuses (`onReview`).
  *
  * ```ts

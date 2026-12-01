@@ -34,8 +34,8 @@ describe("the reading pack's boundary", () => {
     expect(dependencies["@officehum/tools-paper-office"]).toBe("0.0.0");
     for (const name of ["@napi-rs/canvas", "postal-mime", "tesseract.js", "unpdf"])
       expect(dependencies[name], `${name}: pin an exact version`).toMatch(/^\d+\.\d+\.\d+$/u);
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.6.x");
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.6.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.7.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.7.x");
     expect(packageJson.files).toContain("python");
     expect(packageJson.files).toContain("tessdata");
   });

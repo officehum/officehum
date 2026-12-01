@@ -2,14 +2,14 @@
 
 A portable Pi Durable extension that lets an agent save, recall and retire what it learns on the
 job, stored in Pi Durable's own documents, with its guardrails in code. It installs into any Pi
-Durable `1.6.x` harness; nothing from Office Hum's runtime is needed. Design: "Memory: what agents
+Durable `1.7.x` harness; nothing from Office Hum's runtime is needed. Design: "Memory: what agents
 learn on the job" in [`docs/design/agent-package.md`](../../docs/design/agent-package.md).
 
 ## Install
 
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it and
 workspaces import it by name. For another project, pack it with the SDK it depends on and install the
-tarballs beside Pi Durable 1.6.1 and its peers, as
+tarballs beside Pi Durable 1.7.0 and its peers, as
 [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness) shows for a role:
 `npm pack -w @officehum/sdk -w @officehum/memory`.
 
@@ -150,7 +150,7 @@ save replacing a confirmed record) are covered by `src/memory.test.ts`.
 
 ## Dependencies
 
-`@earendil-works/pi-durable`, `@earendil-works/pi-ai` and `@earendil-works/pi-schema` `1.6.x` are
+`@earendil-works/pi-durable`, `@earendil-works/pi-ai` and `@earendil-works/pi-schema` `1.7.x` are
 peer dependencies;
 `@officehum/sdk` (portable itself) supplies the outside-text frame and the token estimate. It depends
 on no Office Hum runtime package.

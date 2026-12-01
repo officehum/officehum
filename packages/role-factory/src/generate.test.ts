@@ -323,9 +323,9 @@ describe("generateRole", () => {
     expect(pkg.license).toBe("MIT");
     // Pi Durable, pi-ai and pi-schema are peers at the repo's range; the SDK is a dependency.
     expect(pkg.peerDependencies).toEqual({
-      "@earendil-works/pi-ai": "1.6.x",
-      "@earendil-works/pi-durable": "1.6.x",
-      "@earendil-works/pi-schema": "1.6.x",
+      "@earendil-works/pi-ai": "1.7.x",
+      "@earendil-works/pi-durable": "1.7.x",
+      "@earendil-works/pi-schema": "1.7.x",
     });
     expect(pkg.dependencies).toEqual({ "@officehum/sdk": "0.0.0" });
     expect(pkg.officehum).toEqual({ generated: true });
@@ -390,7 +390,7 @@ describe("generateRole", () => {
     expect(validated.issues.map(formatIssue)).toEqual([]);
     expect(validated.ok).toBe(true);
     if (!validated.ok) return;
-    expect(validated.value.piDurableRange).toBe("1.6.x");
+    expect(validated.value.piDurableRange).toBe("1.7.x");
     expect(Object.keys(validated.value.suites)).toEqual([
       "evals/generated.json",
       "evals/spec.json",

@@ -17,7 +17,7 @@ your code, officehum run, officehum eval ──▶ @officehum/runner ──▶ r
 | Package | What it does |
 | --- | --- |
 | [`@officehum/sdk`](../packages/sdk/README.md) | The role package contract: `officehum.json` and its validators, `defineRole`, the approval gate, overlays, engines, the eval format and grader, and the local board roles on one harness hand work over. It opens no harness. |
-| [`agents/*`](../agents/README.md) | The fifteen roles. Each is a Pi Durable agent with Pi Durable as a peer dependency, and runs in any Pi Durable 1.6 harness. |
+| [`agents/*`](../agents/README.md) | The fifteen roles. Each is a Pi Durable agent with Pi Durable as a peer dependency, and runs in any Pi Durable 1.7 harness. |
 | [`@officehum/runner`](../packages/runner/README.md) | Runs one role package: the harness adapter (the only code that opens a Pi Durable `Harness`), role loading and checks, one-role runs over a SQLite file, the bare eval runner, the scripted model and the eval judge. |
 | [`@officehum/cli`](../packages/cli/README.md) | `officehum`: `run`, `eval`, `judge-check`, `verify-role` and `review`, on the runner. |
 | [`@officehum/memory`](../packages/memory/README.md) | A portable memory extension: what an agent learns on the job, saved, recalled and retired in Pi Durable documents, with its guardrails in code. |
