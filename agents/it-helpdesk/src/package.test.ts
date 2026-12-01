@@ -48,16 +48,30 @@ describe("it help desk package", () => {
     if (!validated.ok) return;
 
     expect(validated.value.piDurableRange).toBe("1.6.x");
-    expect(Object.keys(validated.value.suites)).toEqual(["evals/situations.json"]);
+    expect(Object.keys(validated.value.suites)).toEqual([
+      "evals/knowledge.json",
+      "evals/situations.json",
+    ]);
+    expect(validated.value.suites["evals/knowledge.json"]?.packs).toEqual(["knowledge"]);
     const scenarios = Object.values(validated.value.suites).flatMap((suite) => suite.scenarios);
     expect(scenarios.length).toBeGreaterThanOrEqual(14);
-    for (const scenario of scenarios) {
-      expect(Object.keys(scenario.stubs).sort()).toEqual([...TOOLS].sort());
+    // The knowledge suite runs with the knowledge pack, so it stubs the pack's tool too.
+    for (const suite of Object.values(validated.value.suites)) {
+      const stubbed = suite.packs === undefined ? TOOLS : [...TOOLS, "knowledge_search"];
+      for (const scenario of suite.scenarios) {
+        expect(Object.keys(scenario.stubs).sort()).toEqual([...stubbed].sort());
+      }
     }
   });
 
-  it("declares fifteen tools, an approval on every call of each account change, and a reason for each other write", () => {
-    expect(roleManifest.tools.map((tool) => tool.name)).toEqual(TOOLS);
+  it("declares fifteen tools and the knowledge pack's search, an approval on every call of each account change, and a reason for each other write", () => {
+    expect(roleManifest.tools.map((tool) => tool.name)).toEqual([...TOOLS, "knowledge_search"]);
+    // The search comes from the office's knowledge pack, and only reads.
+    expect(
+      roleManifest.tools
+        .filter((tool) => tool.pack !== undefined)
+        .map((tool) => [tool.name, tool.pack, tool.replay, tool.writes ?? false]),
+    ).toEqual([["knowledge_search", "knowledge", "safe", false]]);
     expect(validateManifest(roleManifest).ok).toBe(true);
     expect(roleManifest.approvals.map((approval) => [approval.tool, approval.id])).toEqual([
       ["request_sign_in_method_change", "sign_in_method_change"],

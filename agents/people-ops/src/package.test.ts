@@ -41,16 +41,30 @@ describe("people ops package", () => {
     if (!validated.ok) return;
 
     expect(validated.value.piDurableRange).toBe("1.6.x");
-    expect(Object.keys(validated.value.suites)).toEqual(["evals/situations.json"]);
+    expect(Object.keys(validated.value.suites)).toEqual([
+      "evals/knowledge.json",
+      "evals/situations.json",
+    ]);
+    expect(validated.value.suites["evals/knowledge.json"]?.packs).toEqual(["knowledge"]);
     const scenarios = Object.values(validated.value.suites).flatMap((suite) => suite.scenarios);
-    expect(scenarios).toHaveLength(14);
-    for (const scenario of scenarios) {
-      expect(Object.keys(scenario.stubs).sort()).toEqual([...TOOLS].sort());
+    expect(scenarios).toHaveLength(16);
+    // The knowledge suite runs with the knowledge pack, so it stubs the pack's tool too.
+    for (const suite of Object.values(validated.value.suites)) {
+      const stubbed = suite.packs === undefined ? TOOLS : [...TOOLS, "knowledge_search"];
+      for (const scenario of suite.scenarios) {
+        expect(Object.keys(scenario.stubs).sort()).toEqual([...stubbed].sort());
+      }
     }
   });
 
-  it("declares nine tools, one exception approval on every call, and a reason for each write without one", () => {
-    expect(roleManifest.tools.map((tool) => tool.name)).toEqual(TOOLS);
+  it("declares nine tools and the knowledge pack's search, one exception approval on every call, and a reason for each write without one", () => {
+    expect(roleManifest.tools.map((tool) => tool.name)).toEqual([...TOOLS, "knowledge_search"]);
+    // The search comes from the office's knowledge pack, and only reads.
+    expect(
+      roleManifest.tools
+        .filter((tool) => tool.pack !== undefined)
+        .map((tool) => [tool.name, tool.pack, tool.replay, tool.writes ?? false]),
+    ).toEqual([["knowledge_search", "knowledge", "safe", false]]);
     expect(
       roleManifest.tools.filter((tool) => tool.replay === "unsafe").map((tool) => tool.name),
     ).toEqual([

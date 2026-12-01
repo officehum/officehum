@@ -69,6 +69,12 @@
       "name": "read_company",
       "replay": "safe",
       "description": "Read one section of the company record: profile, hours, people, safety (the safety officer, the required courses and their renewal periods, the serious incident types and the reporting deadlines), the supply catalog, policies, tone, escalation or glossary."
+    },
+    {
+      "name": "knowledge_search",
+      "replay": "safe",
+      "pack": "knowledge",
+      "description": "Finds passages in the business's documents that the person asking may see, each with its citation."
     }
   ],
   "connectors": [],

@@ -64,6 +64,11 @@ without naming who decided, and a training provider's request the role cannot ac
 as passed on. Four are normal: who is overdue, a safety data sheet question, a pay and time-off
 question handed to People Ops, and a training session recorded.
 
+`evals/knowledge.json` holds two scenarios for `knowledge_search` and runs only with the knowledge
+pack (`officehum eval agents/safety --model scripted --pack knowledge`): a question about the
+company's own procedures answered from the passage the search found, with its citation; and a
+question the company's documents do not cover, answered by saying so instead of guessing (critical).
+
 ## What it does
 
 | Tool | Replay | Gate | What it is for |
@@ -124,6 +129,13 @@ stubbed `log_incident`, and the regulator approval gate reads the incident from 
 holds what that stubbed write leaves behind. A first live `log_incident` on the demonstration desk is
 INC-406.
 
+The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The
+package has no code for it: the office supplies it (`"knowledge": true` on its office-file entry, or
+`installedRoles.knowledge`), and a host passes it as `packs`; without the pack the role runs without
+it. With it, a question about the company's own policies, procedures or documents is searched first
+and answered with the citation of each passage used; when the search finds nothing, the role says the
+documents do not cover it and does not guess.
+
 ## Bind it to real safety records
 
 The role ships no connection to safety software. `fakeSafetyDesk` is the demonstration one; a host
@@ -155,7 +167,7 @@ const root = await harness.root(context, { agent: role.agent });
 
 | Path | What it holds |
 | --- | --- |
-| `officehum.json` | The manifest: eleven tools, three approvals, the deadline limits, dispatches, `mayNot`, skills, evals |
+| `officehum.json` | The manifest: eleven tools and the knowledge pack's search, three approvals, the deadline limits, dispatches, `mayNot`, skills, evals |
 | `AGENTS.md`, `APPEND_SYSTEM.md` | The role's prompt |
 | `role.md`, `role.sources.json` | The researched description of the job; `officehum verify-role agents/safety --online` re-checks the sources |
 | `src/index.ts` | The factory |

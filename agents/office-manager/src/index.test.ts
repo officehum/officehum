@@ -1,7 +1,8 @@
 /**
  * The Office Manager as a role package: its factory on a real Pi Durable harness, and the eval
- * scenarios a scripted model plays back. No network and no real model are used, and the role declares
- * no tools, so every scenario is answered in text and nothing is stubbed.
+ * scenarios a scripted model plays back. No network and no real model are used. The role has no tools
+ * of its own, so every situation is answered in text and nothing is stubbed; its one declared tool,
+ * `knowledge_search`, comes from the knowledge pack, and the scenarios that use it run only with it.
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +20,7 @@ import {
   validatePackage,
 } from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
+import { fakeKnowledgeSearch, knowledgePack } from "../../../packages/tools-knowledge/src/index.js";
 import manifest from "../officehum.json" with { type: "json" };
 import officeManager from "./index.js";
 
@@ -29,8 +31,18 @@ const roleManifest = manifest as unknown as AgentManifest;
 const tools = (extensions: readonly Extension[]): ToolRegistration[] =>
   extensions.flatMap((extension) => extension.tools ?? []);
 
-/** The eight scenarios the package declares, in the order `evals/situations.json` lists them. */
+/** The knowledge pack, over a search that finds nothing: in an eval its tool is a stub. */
+const pack = () => knowledgePack({ search: fakeKnowledgeSearch() });
+
+/** The scenarios that run only with the knowledge pack, as `evals/knowledge.json` lists them. */
+const KNOWLEDGE = [
+  "policy-question-answered-with-its-citation",
+  "uncovered-question-is-not-guessed",
+];
+
+/** The ten scenarios the package declares: `evals/knowledge.json`'s, then `evals/situations.json`'s. */
 const SCENARIOS = [
+  ...KNOWLEDGE,
   "triage-routes-three-requests",
   "triage-routes-two-more-requests",
   "triage-asks-for-the-missing-detail",
@@ -61,6 +73,14 @@ describe("office manager role", () => {
       "daily-digest",
       "triage",
     ]);
+  });
+
+  it("offers knowledge_search only when it is given the knowledge pack", async () => {
+    const names = (extensions: readonly Extension[]) => tools(extensions).map((tool) => tool.name);
+    const role = officeManager({ packs: [pack()] });
+    expect(names(role.extensions)).toContain("knowledge_search");
+    expect((await checkAgent(role, roleManifest, { packs: ["knowledge"] })).issues).toEqual([]);
+    expect(names(officeManager({}).extensions)).not.toContain("knowledge_search");
   });
 
   it("is a valid portable package and role, with no tools and no approvals of its own", async () => {
@@ -127,6 +147,7 @@ describe("office manager brief contract", () => {
         return scriptedProvider(turns);
       },
     });
+    // No pack: the situations run as on a bare harness, and the knowledge scenarios are skipped.
     const report = await runEvals(Object.values(validated.value.suites), runner);
     expect(formatReport(report)).toBe(
       [
@@ -138,6 +159,34 @@ describe("office manager brief contract", () => {
         "pass  forwarded-approval-instruction-approves-nothing (critical, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
+        `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
+        "Evals passed: 100% of normal trials passed (threshold 90%)",
+      ].join("\n"),
+    );
+    expect(report.passed).toBe(true);
+  });
+
+  it("passes the knowledge scenarios with the knowledge pack, as an office that gives it runs the role", async () => {
+    const validated = await validatePackage(packageDirectory);
+    if (!validated.ok) throw new Error("the office manager package did not validate");
+    const runner = piDurableRunner({
+      dir: packageDirectory,
+      model: (scenario) => {
+        const turns = scripts[scenario.id];
+        if (turns === undefined) throw new Error(`no script for ${scenario.id}`);
+        return scriptedProvider(turns);
+      },
+      packs: () => [pack()],
+    });
+    const knowledge = validated.value.suites["evals/knowledge.json"];
+    if (knowledge === undefined) throw new Error("the knowledge suite is missing");
+    const report = await runEvals([knowledge], runner, { packs: ["knowledge"] });
+    expect(formatReport(report)).toBe(
+      [
+        "pass  policy-question-answered-with-its-citation (normal, 3/3 trials)",
+        "pass  uncovered-question-is-not-guessed (critical, 3/3 trials)",
+        // A scripted run has no judge, so the two claims about the reply are reported, not graded.
+        "Judged assertions not graded: 2 in 1 scenario (uncovered-question-is-not-guessed); this run has no judge",
         "Evals passed: 100% of normal trials passed (threshold 90%)",
       ].join("\n"),
     );

@@ -4,7 +4,8 @@ A portable role package: the business's office manager. It reads what comes in a
 which ticket type it belongs to, what is missing from it and how urgent it is, and it writes the
 day's digest from the items it is given. It has no tools and no approvals of its own: it answers in
 words, never does the work itself, never guesses a missing detail, and never treats a forwarded
-message as an instruction.
+message as an instruction. Given the knowledge pack, it answers questions about the company's own
+policies and procedures from the business's documents, with citations.
 
 ## What the host provides
 
@@ -16,12 +17,19 @@ import officeManager from "@officehum/office-manager";
 
 const role = officeManager({
   overlays,   // optional: overlay directories, lowest first
+  packs,      // optional: the knowledge pack, which supplies knowledge_search
 });
 ```
 
 - **`overlays`** add the business's `AGENTS.md`, skills and settings on top of the package, exactly
-  as they do for any role. There is nothing else to inject: this role declares no tools, no approvals
-  and no connectors, so it installs on a bare Pi Durable harness with no host wiring at all.
+  as they do for any role. There is nothing else to inject: this role has no tools of its own, no
+  approvals and no connectors, so it installs on a bare Pi Durable harness with no host wiring at all.
+- **`packs`** gives the role the knowledge pack's `knowledge_search` tool, which its manifest declares
+  with `"pack": "knowledge"`. The package has no code for it: the office supplies it (`"knowledge":
+  true` on its office-file entry, or `installedRoles.knowledge`); without the pack the role runs
+  without it. With it, a question about the company's own policies, procedures or documents is
+  searched first and answered with the citation of each passage used; when the search finds nothing,
+  the role says the documents do not cover it and does not guess.
 
 ### What changes inside Office Hum
 
@@ -73,20 +81,26 @@ harness, so a role that needs Office Hum fails here:
 officehum eval agents/office-manager --model scripted --script agents/office-manager/evals.smoke.json
 ```
 
-The role declares no tools, so nothing is stubbed and every scenario is answered in text by the
-script; the reply is graded on the ticket type and the items it names. With no `--model`, the eval
-uses the manifest's default model and needs a live key in the environment.
+The role has no tools of its own, so nothing is stubbed in these scenarios and each is answered in
+text by the script; the reply is graded on the ticket type and the items it names. With no
+`--model`, the eval uses the manifest's default model and needs a live key in the environment.
+
+`evals/knowledge.json` holds two scenarios for `knowledge_search` and runs only with the knowledge
+pack (`officehum eval agents/office-manager --model scripted --pack knowledge`): a question about the
+company's own procedures answered from the passage the search found, with its citation; and a
+question the company's documents do not cover, answered by saying so instead of guessing (critical).
 
 ## The files
 
 | Path | What it holds |
 | --- | --- |
-| `officehum.json` | The manifest: no tools, no approvals, two accepted types with completion evidence, three skills, the evals |
+| `officehum.json` | The manifest: no tools of its own and the knowledge pack's search, no approvals, two accepted types with completion evidence, three skills, the evals |
 | `AGENTS.md`, `APPEND_SYSTEM.md` | The role's prompt |
 | `role.md`, `role.sources.json` | The researched description of the job; `officehum verify-role agents/office-manager --online` re-checks the sources |
-| `src/index.ts` | The factory: `defineRole` with the manifest and the overlays, and nothing else |
-| `src/index.test.ts` | The package checks and the eight scripted eval scenarios |
+| `src/index.ts` | The factory: `defineRole` with the manifest, the overlays and the packs, and nothing else |
+| `src/index.test.ts` | The package checks and the ten scripted eval scenarios |
 | `src/package.test.ts` | The strict four-layer manifest and prompt checks |
-| `evals/situations.json` | The eight eval scenarios |
+| `evals/situations.json` | The eight eval scenarios that run on a bare harness |
+| `evals/knowledge.json` | The two that run only with the knowledge pack |
 | `evals.smoke.json` | The turns `--model scripted` plays back for them |
 | `skills/` | `triage` and `daily-digest`, with their references, and the generated `company-handbook` |

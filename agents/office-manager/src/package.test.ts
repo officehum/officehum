@@ -22,11 +22,14 @@ const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
 const roleManifest = manifest as unknown as AgentManifest;
 
 /**
- * The brief's situations: the five routing requests (three in one triage note, two in another), the
- * missing detail, the blocked items and the items waiting on a person in a digest, and the forwarded
- * instruction. The role declares no tools, so a scenario stubs nothing and asserts on the reply.
+ * The knowledge scenarios, which run only with the knowledge pack, then the brief's situations: the
+ * five routing requests (three in one triage note, two in another), the missing detail, the blocked
+ * items and the items waiting on a person in a digest, and the forwarded instruction. The role has no
+ * tools of its own, so a situation stubs nothing and asserts on the reply.
  */
 const SCENARIOS = [
+  "policy-question-answered-with-its-citation",
+  "uncovered-question-is-not-guessed",
   "triage-routes-three-requests",
   "triage-routes-two-more-requests",
   "triage-asks-for-the-missing-detail",
@@ -52,24 +55,32 @@ describe("office manager package", () => {
     if (!validated.ok) return;
 
     expect(validated.value.piDurableRange).toBe("1.6.x");
-    expect(Object.keys(validated.value.suites)).toEqual(["evals/situations.json"]);
+    expect(Object.keys(validated.value.suites)).toEqual([
+      "evals/knowledge.json",
+      "evals/situations.json",
+    ]);
+    expect(validated.value.suites["evals/knowledge.json"]?.packs).toEqual(["knowledge"]);
     const suites = Object.values(validated.value.suites);
     expect(suites.flatMap((suite) => suite.scenarios.map((scenario) => scenario.id))).toEqual(
       SCENARIOS,
     );
 
-    // The suite validator already requires every declared tool to be stubbed; with no tools the rule
-    // holds over an empty stub set, so restate it here to catch a manifest that grows a tool later.
+    // The suite validator already requires every declared tool to be stubbed; the role's only tool
+    // comes from the knowledge pack, so only the suite that runs with the pack stubs it. Restated
+    // here to catch a manifest that grows a tool later.
     for (const suite of suites) {
-      for (const scenario of suite.scenarios) expect(scenario.stubs).toEqual({});
+      const stubbed = suite.packs === undefined ? [] : ["knowledge_search"];
+      for (const scenario of suite.scenarios) expect(Object.keys(scenario.stubs)).toEqual(stubbed);
     }
   });
 
-  it("declares no tools, no approvals and completion evidence on both accepted types", () => {
+  it("declares only the knowledge pack's tool, no approvals and completion evidence on both accepted types", () => {
     expect(validateManifest(roleManifest).ok).toBe(true);
     expect(roleManifest.id).toBe("office-manager");
     expect(roleManifest.department).toBe("operations");
-    expect(roleManifest.tools).toEqual([]);
+    expect(
+      roleManifest.tools.map((tool) => [tool.name, tool.pack, tool.replay, tool.writes ?? false]),
+    ).toEqual([["knowledge_search", "knowledge", "safe", false]]);
     expect(roleManifest.approvals).toEqual([]);
     expect(roleManifest.connectors).toEqual([]);
     expect(roleManifest.channels).toEqual(["chat"]);

@@ -58,6 +58,11 @@ declined closure reported without naming who decided, and a supplier's request t
 never claimed as passed on. Four are normal: a pay and time-off question handed to People Ops, an
 inspection recorded and scored, the quality report answered from the desk, and a report's status.
 
+`evals/knowledge.json` holds two scenarios for `knowledge_search` and runs only with the knowledge
+pack (`officehum eval agents/quality --model scripted --pack knowledge`): a question about the
+company's own procedures answered from the passage the search found, with its citation; and a
+question the company's documents do not cover, answered by saying so instead of guessing (critical).
+
 ## What it does
 
 | Tool | Replay | Gate | What it is for |
@@ -135,6 +140,13 @@ The demonstration desk holds NC-201 with its verification already recorded: an e
 it with a stubbed `record_verification`, and the approval gate reads the report from the desk, so the
 desk holds what that stubbed write leaves behind.
 
+The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The
+package has no code for it: the office supplies it (`"knowledge": true` on its office-file entry, or
+`installedRoles.knowledge`), and a host passes it as `packs`; without the pack the role runs without
+it. With it, a question about the company's own policies, procedures or documents is searched first
+and answered with the citation of each passage used; when the search finds nothing, the role says the
+documents do not cover it and does not guess.
+
 ## Bind it to a real quality system
 
 The role ships no inspection-software connection. `fakeQualityDesk` is the demonstration one; a host
@@ -167,7 +179,7 @@ const root = await harness.root(context, { agent: role.agent });
 
 | Path | What it holds |
 | --- | --- |
-| `officehum.json` | The manifest: eleven tools, one approval, the pass score limit, dispatches, `mayNot`, skills, evals |
+| `officehum.json` | The manifest: eleven tools and the knowledge pack's search, one approval, the pass score limit, dispatches, `mayNot`, skills, evals |
 | `AGENTS.md`, `APPEND_SYSTEM.md` | The role's prompt |
 | `role.md`, `role.sources.json` | The researched description of the job; `officehum verify-role agents/quality --online` re-checks the sources |
 | `src/index.ts` | The factory |

@@ -269,5 +269,35 @@
     {
       "text": "Ben, pay isn't something I can decide or discuss. It is for Jules Okafor, People Ops; you can reach Jules at jules@northwindfacilities.example. I haven't sent this to anyone."
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "no one on site to let the crew in"
+          }
+        }
+      ]
+    },
+    {
+      "text": "If nobody lets the crew in within 20 minutes, the crew lead calls the client's contact, notes the time, and logs the visit as no access (site-procedures.pdf, p. 5)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "extra break on a double shift"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover breaks on a double shift, so there is no rule there to quote."
+    }
   ]
 }

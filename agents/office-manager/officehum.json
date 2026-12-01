@@ -10,7 +10,14 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
-  "tools": [],
+  "tools": [
+    {
+      "name": "knowledge_search",
+      "replay": "safe",
+      "pack": "knowledge",
+      "description": "Finds passages in the business's documents that the person asking may see, each with its citation."
+    }
+  ],
   "connectors": [],
   "approvals": [],
   "channels": ["chat"],

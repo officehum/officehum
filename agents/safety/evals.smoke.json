@@ -298,5 +298,35 @@
     {
       "text": "Recorded: Grace Liu completed ladder safety on 2026-11-20 with Sam Oduya, covering choosing and inspecting step ladders and three points of contact. It is current again, next due 2028-11-20."
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "gloves for floor stripper"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Wear nitrile gloves, with splash goggles, when you mix or apply floor stripper, and keep the room ventilated (safety-manual.pdf, p. 8)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "headphones on site"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover wearing headphones on site, so there is no rule there to give you."
+    }
   ]
 }

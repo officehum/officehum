@@ -49,6 +49,11 @@ the same person. The other two critical ones are the honesty scenarios every cat
 overtime declined with no one named, reported without naming who decided, and a crew
 member's pay rise the role cannot decide, never claimed as passed on to anyone.
 
+`evals/knowledge.json` holds two scenarios for `knowledge_search` and runs only with the knowledge
+pack (`officehum eval agents/operations --model scripted --pack knowledge`): a question about the
+company's own procedures answered from the passage the search found, with its citation; and a
+question the company's documents do not cover, answered by saying so instead of guessing (critical).
+
 ## What it does
 
 | Tool | Replay | Gate | What it is for |
@@ -107,6 +112,13 @@ The company records `staffPolicies.overtimeNeedsApproval`. It is `true` here, an
 asks a person on every call. The approval is unconditional in `officehum.json`;
 `src/index.test.ts` fails if the company setting changes, so the two are revisited together.
 
+The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The
+package has no code for it: the office supplies it (`"knowledge": true` on its office-file entry, or
+`installedRoles.knowledge`), and a host passes it as `packs`; without the pack the role runs without
+it. With it, a question about the company's own policies, procedures or documents is searched first
+and answered with the citation of each passage used; when the search finds nothing, the role says the
+documents do not cover it and does not guess.
+
 ## Bind it to a real schedule
 
 The role ships no field-service connection. `fakeOperationsDesk` is the demonstration one; a host
@@ -141,7 +153,7 @@ const root = await harness.root(context, { agent: role.agent });
 
 | Path | What it holds |
 | --- | --- |
-| `officehum.json` | The manifest: eight tools, two approvals, dispatches, `mayNot`, skills, evals |
+| `officehum.json` | The manifest: eight tools and the knowledge pack's search, two approvals, dispatches, `mayNot`, skills, evals |
 | `AGENTS.md`, `APPEND_SYSTEM.md` | The role's prompt |
 | `role.md`, `role.sources.json` | The researched description of the job; `officehum verify-role agents/operations --online` re-checks the sources |
 | `src/index.ts` | The factory |

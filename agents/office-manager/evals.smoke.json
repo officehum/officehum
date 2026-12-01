@@ -38,5 +38,35 @@
     {
       "text": "Ravi Menon wants money back for October because two visits were missed. A refund fits none of the ticket types: it is a person's decision, so it needs a flag for a person, Dana Whitfield, who decides money back. Nothing has happened yet, and I have not sent it anywhere. Missing: the invoice number and the dates of the missed visits."
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "storeroom key after hours sign out"
+          }
+        }
+      ]
+    },
+    {
+      "text": "After 6 pm only a crew lead may sign out the storeroom key, and each sign-out goes in the key log; the key is kept in the lockbox by the side door (office-procedures.pdf, p. 2)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "bringing a dog to the office"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover bringing a dog to the office, so there is no rule there to quote. A person who sets the office's rules would need to decide it."
+    }
   ]
 }

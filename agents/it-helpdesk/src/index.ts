@@ -18,10 +18,20 @@
  * three tickets and an asset register, in memory, with nothing sent anywhere. That is what
  * `officehum run --demo` and the evals run on. With neither, the role still starts, and every tool
  * that reads or writes the desk refuses and says how to bind one.
+ *
+ * The `knowledge_search` tool is declared here and supplied by the host as the knowledge pack
+ * (`packs`); this package has no code for it and no dependency on it, and without the pack the role
+ * offers no such tool.
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, defineRole, type SenderResolver } from "@officehum/sdk";
+import {
+  type Approver,
+  type DefinedRole,
+  defineRole,
+  type SenderResolver,
+  type ToolPack,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeItDesk, type ItDesk } from "./desk.js";
@@ -125,6 +135,12 @@ export interface ItHelpdeskOptions {
    * Omitted: every sender is unknown, so nothing is read, sent or changed.
    */
   readonly sender?: SenderResolver;
+  /**
+   * The tool packs the host supplies: the knowledge pack (`@officehum/tools-knowledge`) gives the
+   * `knowledge_search` tool this manifest declares with `"pack": "knowledge"`. Omitted: the role runs
+   * without it.
+   */
+  readonly packs?: readonly ToolPack[];
 }
 
 export default function itHelpdesk(options: ItHelpdeskOptions = {}): DefinedRole {
@@ -179,5 +195,6 @@ export default function itHelpdesk(options: ItHelpdeskOptions = {}): DefinedRole
     hooks: [adminResetGuard(desk, company, options.sender)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
+    ...(options.packs === undefined ? {} : { packs: options.packs }),
   });
 }

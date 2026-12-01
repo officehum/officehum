@@ -93,6 +93,12 @@
       "name": "read_company",
       "replay": "safe",
       "description": "Read one section of the company record: profile, hours, people, it (who decides IT, the systems and their owners, the access groups and which carry administrator rights), tone, escalation or glossary."
+    },
+    {
+      "name": "knowledge_search",
+      "replay": "safe",
+      "pack": "knowledge",
+      "description": "Finds passages in the business's documents that the person asking may see, each with its citation."
     }
   ],
   "connectors": [],

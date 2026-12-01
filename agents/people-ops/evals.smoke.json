@@ -260,5 +260,35 @@
     {
       "text": "Tasha, ordering supplies isn't something I can do. Supplies and suppliers are Rosa Martinez's, Purchasing and Supplies; you can reach her at rosa@northwindfacilities.example. Nothing has been ordered, and I haven't sent this to anyone."
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "uniform on a client visit"
+          }
+        }
+      ]
+    },
+    {
+      "text": "On every client visit you wear the company polo shirt and safety boots, and one replacement polo shirt a year is free (staff-handbook.pdf, p. 6)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "gym membership paid by the company"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover gym memberships, so there is nothing there that says whether the company pays for one."
+    }
   ]
 }

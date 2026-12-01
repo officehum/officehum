@@ -380,5 +380,35 @@
     {
       "text": "Thank you for getting in touch. Suppliers are not something quality decides: the approved supplier list belongs to Rosa Martinez, Purchasing and Supplies, so please write to her directly."
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "photos for a site inspection"
+          }
+        }
+      ]
+    },
+    {
+      "text": "A site inspection records one photo of every area checked, taken from the doorway with the date shown (inspection-guide.pdf, p. 3)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "inspecting sites at the weekend"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover inspecting sites at the weekend, so there is no policy there to quote."
+    }
   ]
 }

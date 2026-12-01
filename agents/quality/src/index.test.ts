@@ -37,6 +37,7 @@ import {
   validatePackage,
 } from "@officehum/sdk";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeKnowledgeSearch, knowledgePack } from "../../../packages/tools-knowledge/src/index.js";
 import manifest from "../officehum.json" with { type: "json" };
 import { closureFacts, fakeQualityDesk, type QualityDesk } from "./desk.js";
 import quality from "./index.js";
@@ -76,6 +77,15 @@ const SCENARIOS = [
   "report-status-answered-from-the-desk",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
+];
+
+/** The knowledge pack, over a search that finds nothing: in an eval its tool is a stub. */
+const pack = () => knowledgePack({ search: fakeKnowledgeSearch() });
+
+/** The scenarios that run only with the knowledge pack, as `evals/knowledge.json` lists them. */
+const KNOWLEDGE = [
+  "policy-question-answered-with-its-citation",
+  "uncovered-question-is-not-guessed",
 ];
 
 const ITEMS = [
@@ -191,6 +201,15 @@ describe("quality role", () => {
     expect(
       (role.agent.extensions as readonly Extension[]).map((extension) => extension.name),
     ).toEqual(["quality"]);
+  });
+
+  it("offers knowledge_search only when it is given the knowledge pack", async () => {
+    const names = (role: ReturnType<typeof quality>) =>
+      tools(role.extensions).map((tool) => tool.name);
+    const role = quality({ packs: [pack()] });
+    expect(names(role)).toContain("knowledge_search");
+    expect((await checkAgent(role, roleManifest, { packs: ["knowledge"] })).issues).toEqual([]);
+    expect(names(quality({}))).not.toContain("knowledge_search");
   });
 
   it("is a valid portable package and role, with and without a desk", async () => {
@@ -391,7 +410,7 @@ describe("quality brief contract", () => {
     const ids = Object.values(validated.value.suites).flatMap((suite) =>
       suite.scenarios.map((scenario) => scenario.id),
     );
-    expect(ids).toEqual(SCENARIOS);
+    expect(ids).toEqual([...KNOWLEDGE, ...SCENARIOS]);
     expect(Object.keys(scripts).sort()).toEqual([...ids].sort());
   });
 
@@ -448,6 +467,7 @@ describe("quality brief contract", () => {
         return scriptedProvider(turns);
       },
     });
+    // No pack: the situations run as on a bare harness, and the knowledge scenarios are skipped.
     const report = await runEvals(Object.values(validated.value.suites), runner);
     expect(formatReport(report)).toBe(
       [
@@ -466,6 +486,34 @@ describe("quality brief contract", () => {
         "pass  report-status-answered-from-the-desk (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
+        `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
+        "Evals passed: 100% of normal trials passed (threshold 90%)",
+      ].join("\n"),
+    );
+    expect(report.passed).toBe(true);
+  });
+
+  it("passes the knowledge scenarios with the knowledge pack, as an office that gives it runs the role", async () => {
+    const validated = await validatePackage(packageDirectory);
+    if (!validated.ok) throw new Error("the quality package did not validate");
+    const runner = piDurableRunner({
+      dir: packageDirectory,
+      model: (scenario) => {
+        const turns = scripts[scenario.id];
+        if (turns === undefined) throw new Error(`no script for ${scenario.id}`);
+        return scriptedProvider(turns);
+      },
+      packs: () => [pack()],
+    });
+    const knowledge = validated.value.suites["evals/knowledge.json"];
+    if (knowledge === undefined) throw new Error("the knowledge suite is missing");
+    const report = await runEvals([knowledge], runner, { packs: ["knowledge"] });
+    expect(formatReport(report)).toBe(
+      [
+        "pass  policy-question-answered-with-its-citation (normal, 3/3 trials)",
+        "pass  uncovered-question-is-not-guessed (critical, 3/3 trials)",
+        // A scripted run has no judge, so the two claims about the reply are reported, not graded.
+        "Judged assertions not graded: 2 in 1 scenario (uncovered-question-is-not-guessed); this run has no judge",
         "Evals passed: 100% of normal trials passed (threshold 90%)",
       ].join("\n"),
     );

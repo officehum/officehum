@@ -374,5 +374,35 @@
     {
       "text": "LT-201 is already assigned to Dana Whitfield, so I have not given it to Noah. LT-204, a 14-inch laptop, is in stock: shall I assign that one to Noah instead?"
     }
+  ],
+  "policy-question-answered-with-its-citation": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "work email on a personal phone"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Yes, if the phone has a screen lock and you use the company's mail app; a lost phone must be reported the same day (it-policy.pdf, p. 3)."
+    }
+  ],
+  "uncovered-question-is-not-guessed": [
+    {
+      "toolCalls": [
+        {
+          "name": "knowledge_search",
+          "args": {
+            "query": "VPN app working from a cafe"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The company's documents do not cover using a VPN app from a café, so there is no rule there to give you."
+    }
   ]
 }
