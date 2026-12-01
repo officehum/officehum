@@ -69,10 +69,11 @@ const suite = interpreter === undefined ? describe.skip : describe;
  * A fixture test with an explicit budget. Each of these drives several real Python 3.13 subprocesses —
  * a deck is built by one run, then read, inspected, edited or composed by more — so the default
  * five-second budget is not enough for the larger ones under a loaded suite. A test that needs a real
- * interpreter is a test that spawns one.
+ * interpreter is a test that spawns one. Ninety seconds because the paging test ran past thirty twice
+ * on a loaded CI runner while passing in a few seconds otherwise.
  */
 const itSlow = (name: string, run: () => Promise<void>): void => {
-  it(name, run, 30_000);
+  it(name, run, 90_000);
 };
 
 if (interpreter === undefined) {
