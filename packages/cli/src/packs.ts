@@ -1,17 +1,22 @@
 /**
  * The tool packs an office gives its roles: tools a role declares in its manifest with
- * `"pack"` and the office supplies. There is one, the data pack (`@officehum/tools-data`): questions
- * over spreadsheets and exports answered by DuckDB, and charts.
+ * `"pack"` and the office supplies. There are two: the data pack (`@officehum/tools-data`), questions
+ * over spreadsheets and exports answered by DuckDB, and charts; and the knowledge pack
+ * (`@officehum/tools-knowledge`), passages of the business's own documents found through a search
+ * the host supplies, which already knows who is asking.
  *
  * The data pack is an optional peer of the CLI: its engine is tens of megabytes, so it is imported
  * only when an office file or an eval asks for it, and then only its light entry, which defines the
  * tools and loads the engine at a tool's first call. An eval's pack tools are stubs, so its engine
  * never loads at all.
+ *
+ * The knowledge pack is light (one tool, no engine), so it is an ordinary dependency.
  */
 import type { AgentManifest, ToolPack, VersionedFileStore } from "@officehum/sdk";
+import { type KnowledgeSearch, knowledgePack } from "@officehum/tools-knowledge";
 
 /** The packs `officehum eval --pack` and an office file can give a role, by id. */
-export const OFFICE_PACKS = ["data"] as const;
+export const OFFICE_PACKS = ["data", "knowledge"] as const;
 
 type DataPackModule = typeof import("@officehum/tools-data/pack");
 
@@ -42,4 +47,15 @@ export function dataPackFor(
   files: VersionedFileStore | undefined,
 ): ToolPack {
   return data.dataPack({ filesFor: async () => files, createdBy: `role:${manifest.id}` });
+}
+
+/** A search that finds nothing: an eval's, whose pack tools are stubs and never search. */
+const NO_SEARCH: KnowledgeSearch = { search: async () => [] };
+
+/**
+ * The knowledge pack over the host's search, which returns only what the person behind a call may
+ * see. Omitted in an eval: the tools are stubs there and search nothing.
+ */
+export function knowledgePackFor(search: KnowledgeSearch = NO_SEARCH): ToolPack {
+  return knowledgePack({ search });
 }

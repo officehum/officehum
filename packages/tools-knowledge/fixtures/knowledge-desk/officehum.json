@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../sdk/schema/officehum.schema.json",
+  "schemaVersion": 1,
+  "id": "knowledge-desk",
+  "name": "Knowledge Desk",
+  "department": "operations",
+  "role": "Answers colleagues' questions from the business's own documents, citing each passage it uses",
+  "defaultModel": {
+    "provider": "scripted",
+    "modelId": "scripted-1"
+  },
+  "tools": [
+    {
+      "name": "knowledge_search",
+      "replay": "safe",
+      "pack": "knowledge",
+      "description": "Finds passages in the business's documents that the person asking may see, each with its citation."
+    }
+  ],
+  "connectors": [],
+  "approvals": [],
+  "channels": ["chat"],
+  "accepts": [],
+  "skills": [],
+  "evals": "evals"
+}

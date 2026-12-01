@@ -59,11 +59,11 @@
  * that does not load is refused, naming the problem, before any trial runs. Without the flag the run
  * is unchanged.
  *
- * `--pack ID` (repeatable) gives the role a tool pack a host would supply, today only
- * `data`: the tools its manifest declares with `"pack": "data"` are offered, stubbed like every
- * declared tool, so the pack's engine never loads. A suite that declares `"packs": ["data"]` runs
- * only with it; without the flag the role has no pack and such a suite is skipped, and the report
- * says so.
+ * `--pack ID` (repeatable) gives the role a tool pack a host would supply, `data` or `knowledge`:
+ * the tools its manifest declares with that `"pack"` are offered, stubbed like every declared tool,
+ * so the data pack's engine never loads and the knowledge pack never searches. A suite that
+ * declares `"packs": ["data"]` runs only with it; without the flag the role has no pack and such a
+ * suite is skipped, and the report says so.
  */
 
 import { existsSync, rmSync } from "node:fs";
@@ -100,7 +100,7 @@ import {
 } from "@officehum/sdk";
 import type { CliDependencies, CliIo } from "./cli.js";
 import { loweredLines } from "./lowered.js";
-import { dataPackFor, importDataPack, OFFICE_PACKS } from "./packs.js";
+import { dataPackFor, importDataPack, knowledgePackFor, OFFICE_PACKS } from "./packs.js";
 import { parseModelRef, runModels } from "./run.js";
 import { UsageError } from "./usage-error.js";
 
@@ -189,8 +189,8 @@ export const DEFAULT_EVAL_MAX_OUTPUT_TOKENS = 8192;
 const EVAL_USAGE =
   "usage: officehum eval ROLE_DIR [--model provider/model] [--tag TAG] [--scenario ID]... " +
   "[--trials N] [--normal-trials N] [--retries N] [--max-output-tokens N] [--script FILE] " +
-  "[--suite FILE] [--report FILE] [--judge provider/model] [--overlay DIR]... [--pack data]...\n" +
-  "--pack gives the role a tool pack a host would supply (data), its tools stubbed; a suite that " +
+  "[--suite FILE] [--report FILE] [--judge provider/model] [--overlay DIR]... [--pack data|knowledge]...\n" +
+  "--pack gives the role a tool pack a host would supply (data, knowledge), its tools stubbed; a suite that " +
   "declares the pack runs only with it\n" +
   "--overlay evaluates the role under a business's overlay directories (lowest first); the run says so " +
   "and names each guardrail they lower\n" +
@@ -483,9 +483,14 @@ export async function runEvalCommand(
     model,
     ...(overlays.length === 0 ? {} : { overlays }),
     ...(judge === undefined ? {} : { judge }),
-    ...(data === undefined
+    ...(parsed.packs === undefined
       ? {}
-      : { packs: (manifest) => [dataPackFor(data, manifest, undefined)] }),
+      : {
+          packs: (manifest) => [
+            ...(data === undefined ? [] : [dataPackFor(data, manifest, undefined)]),
+            ...(parsed.packs?.includes("knowledge") === true ? [knowledgePackFor()] : []),
+          ],
+        }),
     maxOutputTokens: parsed.maxOutputTokens ?? DEFAULT_EVAL_MAX_OUTPUT_TOKENS,
   };
   const runner =

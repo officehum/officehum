@@ -21,7 +21,13 @@ export {
 } from "./eval.js";
 export { JUDGE_CHECK_USAGE } from "./judge-check.js";
 export { loweredLines, type StandingLowered } from "./lowered.js";
-export { dataPackFor, declaresDataTools, importDataPack, OFFICE_PACKS } from "./packs.js";
+export {
+  dataPackFor,
+  declaresDataTools,
+  importDataPack,
+  knowledgePackFor,
+  OFFICE_PACKS,
+} from "./packs.js";
 export {
   injectedRunModels,
   LIVE_PROVIDERS,

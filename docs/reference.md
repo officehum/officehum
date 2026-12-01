@@ -148,7 +148,7 @@ Flags:
 | `--tag TAG` | Run only the scenarios tagged `TAG` |
 | `--scenario ID` | Run only the scenario with this id; repeat it to run several. An unknown id is an error that lists the suite's ids and runs nothing. The report then covers only those scenarios, applies the pass threshold to them alone, prints a `Selected scenarios only` line and carries a `selected` list in the `--report` JSON, so a partial run never reads as a pass of the suite |
 | `--trials N` | Trials per scenario, overriding each scenario's own `trials` |
-| `--pack ID` | Give the role a tool pack its host would supply (today `data`), repeatable: the tools its manifest declares with `"pack"` are offered, stubbed like every declared tool, so the pack's engine never loads. A suite that declares `"packs": ["data"]` runs only with it; without it the run skips that suite and says so |
+| `--pack ID` | Give the role a tool pack its host would supply (`data` or `knowledge`), repeatable: the tools its manifest declares with `"pack"` are offered, stubbed like every declared tool, so the data pack's engine never loads and the knowledge pack never searches. A suite that declares `"packs": ["data"]` runs only with it; without it the run skips that suite and says so |
 | `--normal-trials N` | Trials per normal scenario instead, so critical scenarios keep `--trials` while normal ones run fewer; each scenario's line in the report says how many it ran |
 | `--retries N` | How many times a trial the model provider failed is run again, on the same provider and model; default 2, `0` turns retrying off |
 | `--max-output-tokens N` | The most output tokens, reasoning included, any model request of the run asks for, the judge's included; default 8192. A trial whose reply hits it is errored, not graded |
@@ -313,6 +313,20 @@ See [`packages/tools-data/README.md`](../packages/tools-data/README.md).
 A role declares the tools it uses with `"pack": "data"` in its `officehum.json` (the Finance
 Analyst and the Bookkeeper do, each with an `answering-from-spreadsheets` skill).
 `officehum eval --pack data` evaluates a role with them, stubbed.
+
+### Searching the company's documents
+
+`@officehum/tools-knowledge` gives a role `knowledge_search(query, department?, limit?)`: passages of
+the business's own documents (handbooks, policies, price lists) that answer a question, best first.
+The host supplies the search through one `KnowledgeSearch` interface and decides who may see what:
+it works out the person behind the call from the call's conversation, never from an argument, and
+returns only the passages that person may see. Each passage comes back fenced as a company document,
+with its citation (`handbook.pdf, p. 4`) and the link the host gives it; one from a file from outside
+the business says so. A search that finds nothing says so plainly and tells the agent not to guess.
+Arguments are checked in code (a question of 1 to 500 characters, a limit of 1 to 20, a department
+from the SDK's list), and every problem is reported with its path. A role declares the tool with
+`"pack": "knowledge"`; `officehum eval --pack knowledge` evaluates it, stubbed. See
+[`packages/tools-knowledge/README.md`](../packages/tools-knowledge/README.md).
 
 ### Sending documents for signature
 

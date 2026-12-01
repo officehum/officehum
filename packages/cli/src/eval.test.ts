@@ -538,7 +538,7 @@ describe("officehum eval", () => {
       const unknown = io();
       expect(await runCli(["eval", stockroom, "--pack", "charts"], unknown.io)).toBe(2);
       expect(unknown.errors.join("\n")).toContain(
-        '--pack must name a tool pack a host supplies: data (got "charts")',
+        '--pack must name a tool pack a host supplies: data, knowledge (got "charts")',
       );
       const undeclared = io();
       expect(
