@@ -6,7 +6,9 @@ import { validatePackage } from "../package.js";
 import {
   type AgentRunner,
   argsMatch,
+  formatDuration,
   formatReport,
+  formatTiming,
   gradeTrace,
   runEvals,
   type Trace,
@@ -1124,5 +1126,102 @@ describe("the sample role", () => {
         "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
+  });
+});
+
+describe("capability scenarios", () => {
+  const suite = (...scenarios: Scenario[]): EvalSuite => ({ scenarios });
+
+  it("scores them apart and never lets them fail or stall the run", async () => {
+    const failing = trace({ calls: [] });
+    const report = await runEvals(
+      [
+        suite(
+          scenario({ id: "floor", trials: 1 }),
+          scenario({
+            id: "hard",
+            severity: "capability",
+            trials: 3,
+            expect: { calls: [{ tool: "reserve" }] },
+          }),
+          scenario({ id: "harder", severity: "capability", trials: 1 }),
+        ),
+      ],
+      scriptedRunner({
+        floor: [trace({})],
+        hard: [failing, failing, trace({ calls: [{ tool: "reserve", args: {} }] })],
+        // An errored capability trial does not make the run incomplete.
+        harder: [trace({ error: "interrupted", errorSource: "setup" })],
+      }),
+    );
+    expect(report.outcome).toBe("passed");
+    expect(report.erroredTrials).toBe(0);
+    expect(report.capability).toMatchObject({
+      scenarios: 2,
+      gradedTrials: 3,
+      passedTrials: 1,
+    });
+    expect(report.capability?.passRate).toBeCloseTo(1 / 3, 5);
+    const text = formatReport(report);
+    expect(text).toContain("miss  hard (capability, 1/3 trials)");
+    expect(text).not.toContain("FAIL");
+    expect(text).toContain(
+      "Capability (reported, never fails the run): 1 of 3 graded trials passed across 2 scenarios, 33% (likely 6–80%)",
+    );
+    expect(text.split("\n").at(-1)).toBe(
+      "Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)",
+    );
+  });
+});
+
+describe("trial timing", () => {
+  const suite = (...scenarios: Scenario[]): EvalSuite => ({ scenarios });
+
+  it("times the role's runs and the judging apart, and prints them only when asked", async () => {
+    // A clock that moves 1.5 s per reading: each run and each judging spans one step.
+    let clock = 0;
+    const now = () => {
+      clock += 1500;
+      return clock;
+    };
+    const runner: AgentRunner = {
+      ...scriptedRunner({ judged: [trace({ reply: "Hello." })], plain: [trace({})] }),
+      judge: { model: "test/judge", ask: async () => ({ text: "ABSENT" }) },
+    };
+    const report = await runEvals(
+      [
+        suite(
+          scenario({
+            id: "judged",
+            trials: 1,
+            expect: {
+              reply: { judged: [{ claim: "The reply promises a call.", verdict: "absent" }] },
+            },
+          }),
+          scenario({ id: "plain", trials: 1 }),
+        ),
+      ],
+      runner,
+      { now },
+    );
+    expect(report.scenarios.map((s) => [s.durationMs, s.judgeMs])).toEqual([
+      [1500, 1500],
+      [1500, undefined],
+    ]);
+    expect(report.durationMs).toBe(3000);
+    expect(report.judgeMs).toBe(1500);
+    expect(formatReport(report)).not.toContain("1.5s");
+    expect(formatReport(report, { timing: true })).toContain(
+      "pass  judged (normal, 1/1 trials; 1.5s + 1.5s judging)",
+    );
+    expect(formatTiming(report)).toBe(
+      "Time: 3.0s running 2 trials (median 1.5s, slowest 1.5s); 1.5s judging",
+    );
+  });
+
+  it("reads durations as a person would", () => {
+    expect(formatDuration(840)).toBe("840ms");
+    expect(formatDuration(12_400)).toBe("12.4s");
+    expect(formatDuration(185_000)).toBe("3m 05s");
   });
 });

@@ -25,6 +25,8 @@ request you refused, belongs in your reply or the ticket's result, not in memory
 - One fact per record, about one subject. Two facts are two saves.
 - Pick the subject the fact is about: `customer:<system>:<id>`, `vendor:<system>:<id>`,
   `person:<id>`, `agent:<role>`, `topic:<slug>`, or `business` for what holds business-wide.
+- A fact about a customer or vendor goes under their own subject, never a topic, so whoever works
+  for them next finds it. If you do not have their id, look them up first.
 - Write it so it stands alone: name who, not "they"; give dates as YYYY-MM-DD, not "next week".
 - A temporary fact gets a `reviewAt` date, when someone should check whether it still holds.
 - A rule (how agents should act) or a procedure (how something is done) is only proposed: a person

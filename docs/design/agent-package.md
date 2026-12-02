@@ -1279,7 +1279,11 @@ Each file in the `evals` directory holds scenarios:
   `expect.dispatched`, `expect.notDispatched`, and the host's communication tools in `expect.calls`)
   are allowed only in an office-mode file; `validateSuite` reports each, with its path, in any other.
 - `critical` scenarios must pass every trial; `normal` scenarios count toward the suite pass rate
-  (default 90%). `trials` defaults to 3. Checks are fixed rules, except a judged reply assertion,
+  (default 90%). `capability` scenarios are hard tasks a role mostly fails today: they run and are
+  graded like any other, but they never decide the run (not even as incomplete). The report gives
+  them their own pass rate and likely range (`EvalReport.capability`), and their lines read `miss`
+  rather than `FAIL`. A capability scenario moves to `critical` once models pass it reliably.
+  `trials` defaults to 3. Checks are fixed rules, except a judged reply assertion,
   which is one closed question with two allowed answers and grades like any other check; there are
   no rubric scores.
 - A trial ends `passed`, `failed` (the run finished, or the runner stopped it, and an expectation was

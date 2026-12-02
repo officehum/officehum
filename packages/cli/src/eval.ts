@@ -53,7 +53,12 @@
  * run `--trials`; `--max-output-tokens N` (default 8192) caps every model request's output, so a
  * provider reserves that much balance per request rather than the model's whole limit, and a trial
  * whose reply hits the cap is errored, not graded. A live run ends with one line of model usage,
- * judge included: input tokens (cached), output tokens (reasoning) and the estimated cost.
+ * judge included: input tokens (cached), output tokens (reasoning) and the estimated cost; then one
+ * line of time: the role's runs in all, the median and slowest trial, and the judging apart. Each
+ * scenario line of a live run also gives its time.
+ *
+ * A `capability` scenario is a hard task a role mostly fails today: it runs and is reported with its
+ * own pass rate, marked `miss` rather than `FAIL`, and never changes the outcome or the exit code.
  *
  * `--overlay DIR` (repeatable, lowest first) evaluates the role under a business's overlay
  * directories, in either mode, as a host loads them: a house rule as an overlay `AGENTS.md`, a tool
@@ -91,6 +96,7 @@ import {
   type EvalSuite,
   formatIssue,
   formatReport,
+  formatTiming,
   formatUsage,
   loweredGuards,
   type RolePackage,
@@ -203,7 +209,8 @@ const EVAL_USAGE =
   "judged reply assertions are graded by --judge, else by the role's default model whatever --model is; a scripted run without " +
   "--judge skips them and says so\n" +
   "a live run ends with one line of model usage: input tokens (cached), output tokens (reasoning) " +
-  "and the estimated cost\n" +
+  "and the estimated cost, then one line of time: the trials' total, median and slowest, and judging apart\n" +
+  "capability scenarios are reported with their own pass rate and never change the exit code\n" +
   "exit codes: 0 passed, 1 failed, 2 usage error, 3 incomplete (the model provider did not " +
   "complete a trial, even after --retries, default 2, so repeat the run; or the scenario could not " +
   "grade one, so fix the scenario)";
@@ -542,11 +549,14 @@ export async function runEvalCommand(
     `Model: ${ref.provider}/${ref.modelId}${script === undefined ? "" : ` (script ${script.join(", ")})`}`,
   );
   if (judge !== undefined) io.output(`Judge: ${judge.model.provider}/${judge.model.modelId}`);
-  io.output(formatReport(report));
+  // A live run's times are the model's; a scripted run's say nothing, and would make its output
+  // differ on every run, so only a live run prints them. The --report file carries them either way.
+  io.output(formatReport(report, { timing: script === undefined }));
   for (const line of failingTrialLines(report)) io.output(line);
   // A scripted model's tokens are pi-ai's estimates and cost nothing, so only a live run prints them;
   // the --report file carries the usage either way.
   if (script === undefined && report.usage !== undefined) io.output(formatUsage(report.usage));
+  if (script === undefined) io.output(formatTiming(report));
   if (parsed.report !== undefined) {
     // The SDK report as is: traces carry calls, approvals and replies, and nothing reads the environment.
     try {

@@ -36,7 +36,7 @@ export {
 export const SubjectSchema = str({
   pattern: SUBJECT_PATTERN,
   description:
-    "Who or what it is about: business, customer:<system>:<id>, vendor:<system>:<id>, person:<id>, agent:<role> or topic:<slug>. The id is the whole id the connected system gives, unchanged: customer-42 is customer:quickbooks:customer-42",
+    "Who or what it is about: business, customer:<system>:<id>, vendor:<system>:<id>, person:<id>, agent:<role> or topic:<slug>. The id is the whole id the connected system gives, unchanged: customer-42 is customer:quickbooks:customer-42. A fact about a customer or vendor goes under their own subject, never a topic: look their id up first if you do not have it",
 });
 
 /**

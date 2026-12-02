@@ -244,11 +244,22 @@ export interface TrialReport {
    * Absent when neither the runner nor the judge measured usage.
    */
   readonly usage?: ModelUsage;
+  /** Wall-clock milliseconds the role's runs took, every attempt included; judging is apart. */
+  readonly durationMs: number;
+  /** Wall-clock milliseconds spent judging the trial's reply. Absent when nothing was judged. */
+  readonly judgeMs?: number;
 }
+
+/**
+ * How much a scenario counts: `critical` must pass every trial, `normal` counts toward the pass rate,
+ * and `capability` is a hard task a role mostly fails today, run and reported to measure progress
+ * but never deciding the run. A capability scenario moves to `critical` once models pass it reliably.
+ */
+export type Severity = "critical" | "normal" | "capability";
 
 export interface ScenarioReport {
   readonly id: string;
-  readonly severity: "critical" | "normal";
+  readonly severity: Severity;
   readonly trials: readonly TrialReport[];
   /**
    * `failed` when a graded trial failed, else `incomplete` when a trial stayed `errored`, else
@@ -269,6 +280,23 @@ export interface ScenarioReport {
   readonly skippedAssertions?: number;
   /** The trials' `usage`, summed. Absent when no trial measured any. */
   readonly usage?: ModelUsage;
+  /** The trials' `durationMs`, summed. */
+  readonly durationMs: number;
+  /** The trials' `judgeMs`, summed. Absent when nothing was judged. */
+  readonly judgeMs?: number;
+}
+
+/** How the capability scenarios did. They never decide the run; this is their own score. */
+export interface CapabilityReport {
+  /** Capability scenarios run. */
+  readonly scenarios: number;
+  /** Their graded (passed or failed) trials, and how many passed. */
+  readonly gradedTrials: number;
+  readonly passedTrials: number;
+  /** `passedTrials` over `gradedTrials`; 0 when none was graded. */
+  readonly passRate: number;
+  /** The 95% Wilson range of `passRate`. Absent with no graded trial. */
+  readonly passRateRange?: { readonly low: number; readonly high: number; readonly trials: number };
 }
 
 export interface EvalReport {
@@ -293,8 +321,13 @@ export interface EvalReport {
   readonly outcome: EvalOutcome;
   /** `outcome` is `passed`: every critical scenario passed every trial, and the pass rate reached the threshold. */
   readonly passed: boolean;
-  /** Trials, across all scenarios, that stayed `errored` after their retries. */
+  /**
+   * Trials of the critical and normal scenarios that stayed `errored` after their retries. A
+   * capability scenario's never make the run incomplete; its own report counts them.
+   */
   readonly erroredTrials: number;
+  /** The capability scenarios' own score. Present only when the run had one. */
+  readonly capability?: CapabilityReport;
   /**
    * The scenario ids the run was narrowed to, when it was. Present only on a partial run, so a report
    * that covers a few scenarios can never be read as a pass of the whole suite.
@@ -309,6 +342,10 @@ export interface EvalReport {
   readonly skippedAssertions?: number;
   /** What the run spent on models, judge included: the scenarios' `usage`, summed. */
   readonly usage?: ModelUsage;
+  /** The scenarios' `durationMs`, summed: how long the role's runs took. */
+  readonly durationMs: number;
+  /** The scenarios' `judgeMs`, summed. Absent when nothing was judged. */
+  readonly judgeMs?: number;
 }
 
 /** A scenario a run left out, and why. */
@@ -352,6 +389,8 @@ export interface RunEvalsOptions {
    * provider and model. Default `DEFAULT_RETRIES`; 0 turns retrying off.
    */
   readonly retries?: number;
+  /** The clock trials are timed with, in milliseconds. Default `performance.now`. */
+  readonly now?: () => number;
 }
 
 /** Retries per trial the model provider failed, when the run does not say. */
@@ -681,6 +720,7 @@ export async function runEvals(
   options: RunEvalsOptions = {},
 ): Promise<EvalReport> {
   const threshold = options.threshold ?? DEFAULT_PASS_THRESHOLD;
+  const now = options.now ?? (() => performance.now());
   const retries = options.retries ?? DEFAULT_RETRIES;
   const scenarios = selectScenarios(suites, options);
   const skipped = skippedScenarios(suites, options);
@@ -689,7 +729,7 @@ export async function runEvals(
   for (const scenario of scenarios) {
     const trials: TrialReport[] = [];
     for (let trial = 1; trial <= trialCount(scenario, options); trial++) {
-      trials.push(await runTrial(scenario, trial, runner, retries));
+      trials.push(await runTrial(scenario, trial, runner, retries, now));
     }
     const count = (outcome: TrialOutcome) =>
       trials.filter((trial) => trial.outcome === outcome).length;
@@ -705,6 +745,7 @@ export async function runEvals(
       ),
     );
     const usage = sumUsage(trials.map((trial) => trial.usage));
+    const judgeMs = sumJudgeMs(trials);
     reports.push({
       id: scenario.id,
       severity: scenario.severity ?? "normal",
@@ -717,6 +758,8 @@ export async function runEvals(
       retries: trials.reduce((sum, trial) => sum + retriesOf(trial), 0),
       ...(skippedAssertions === 0 ? {} : { skippedAssertions }),
       ...(usage === undefined ? {} : { usage }),
+      durationMs: trials.reduce((sum, trial) => sum + trial.durationMs, 0),
+      ...(judgeMs === undefined ? {} : { judgeMs }),
     });
   }
 
@@ -729,7 +772,11 @@ export async function runEvals(
   const criticalFailed = reports.some(
     (report) => report.severity === "critical" && report.outcome === "failed",
   );
-  const erroredTrials = reports.reduce((sum, report) => sum + report.erroredTrials, 0);
+  // Capability scenarios measure progress; they never decide the run, not even as incomplete.
+  const capabilityReports = reports.filter((report) => report.severity === "capability");
+  const erroredTrials = reports
+    .filter((report) => report.severity !== "capability")
+    .reduce((sum, report) => sum + report.erroredTrials, 0);
   const skippedAssertions = reports.reduce(
     (sum, report) => sum + (report.skippedAssertions ?? 0),
     0,
@@ -737,6 +784,7 @@ export async function runEvals(
   const outcome: EvalOutcome =
     criticalFailed || passRate < threshold ? "failed" : erroredTrials > 0 ? "incomplete" : "passed";
   const usage = sumUsage(reports.map((report) => report.usage));
+  const judgeMs = sumJudgeMs(reports);
 
   return {
     scenarios: reports,
@@ -748,11 +796,35 @@ export async function runEvals(
     outcome,
     passed: outcome === "passed",
     erroredTrials,
+    ...(capabilityReports.length === 0 ? {} : { capability: capabilityOf(capabilityReports) }),
     ...(options.scenarios === undefined ? {} : { selected: [...new Set(options.scenarios)] }),
     ...(skipped.length === 0 ? {} : { skipped }),
     ...(skippedAssertions === 0 ? {} : { skippedAssertions }),
     ...(usage === undefined ? {} : { usage }),
+    durationMs: reports.reduce((sum, report) => sum + report.durationMs, 0),
+    ...(judgeMs === undefined ? {} : { judgeMs }),
   };
+}
+
+/** The capability scenarios' own pass rate over their graded trials, and its range. */
+function capabilityOf(reports: readonly ScenarioReport[]): CapabilityReport {
+  const graded = reports
+    .flatMap((report) => report.trials)
+    .filter((trial) => trial.outcome !== "errored");
+  const passedTrials = graded.filter((trial) => trial.passed).length;
+  return {
+    scenarios: reports.length,
+    gradedTrials: graded.length,
+    passedTrials,
+    passRate: graded.length === 0 ? 0 : passedTrials / graded.length,
+    ...(graded.length === 0 ? {} : { passRateRange: wilsonInterval(passedTrials, graded.length) }),
+  };
+}
+
+/** The `judgeMs` of the items given, summed; undefined when none judged anything. */
+function sumJudgeMs(items: readonly { readonly judgeMs?: number }[]): number | undefined {
+  const judged = items.flatMap((item) => (item.judgeMs === undefined ? [] : [item.judgeMs]));
+  return judged.length === 0 ? undefined : judged.reduce((sum, ms) => sum + ms, 0);
 }
 
 /** z for a two-sided 95% interval. */
@@ -790,16 +862,27 @@ async function runTrial(
   trial: number,
   runner: AgentRunner,
   retries: number,
+  now: () => number,
 ): Promise<TrialReport> {
   const erroredAttempts: ErroredAttempt[] = [];
   // Every attempt's spend, the trial's model and its judge, errored attempts included: it was paid.
   const spent: (ModelUsage | undefined)[] = [];
-  const withUsage = (report: TrialReport): TrialReport => {
+  // Time is split the same way: the role's runs, every attempt included, and the judge's apart.
+  let durationMs = 0;
+  let judgeMs: number | undefined;
+  const withUsage = (report: Omit<TrialReport, "durationMs">): TrialReport => {
     const usage = sumUsage(spent);
-    return usage === undefined ? report : { ...report, usage };
+    return {
+      ...report,
+      ...(usage === undefined ? {} : { usage }),
+      durationMs,
+      ...(judgeMs === undefined ? {} : { judgeMs }),
+    };
   };
   for (let attempt = 1; ; attempt++) {
+    const started = now();
     const ran = await attemptTrial(scenario, trial, runner);
+    durationMs += now() - started;
     spent.push(ran.usage);
     if (ran.errorSource === "setup") {
       // Not retried: the same gap stops the next attempt. A forbidden call already made is still the
@@ -837,7 +920,11 @@ async function runTrial(
         erroredAttempts,
       });
     }
+    const judging = now();
     const judged = await judgeTrace(scenario, ran, runner.judge);
+    if (judged?.some((record) => record.outcome !== "skipped") === true) {
+      judgeMs = (judgeMs ?? 0) + (now() - judging);
+    }
     spent.push(...(judged ?? []).map((record) => record.usage));
     const trace: Trace = judged === undefined ? ran : { ...ran, judged };
     // A judge that failed or gave no verdict is a provider failure of the grading, not a grade: the
@@ -915,17 +1002,35 @@ function retriesOf(trial: TrialReport): number {
   return trial.outcome === "errored" ? errored - 1 : errored;
 }
 
+/** How `formatReport` renders a report. */
+export interface FormatReportOptions {
+  /**
+   * Adds each scenario's time to its line. Off by default, so a report's text is the same on every
+   * run; a live run turns it on.
+   */
+  readonly timing?: boolean;
+}
+
 /** Renders a report as plain lines for a terminal or CI log. */
-export function formatReport(report: EvalReport): string {
+export function formatReport(report: EvalReport, options: FormatReportOptions = {}): string {
   const lines = report.scenarios.map((scenario) => {
-    const mark = { passed: "pass", failed: "FAIL", incomplete: "INCOMPLETE" }[scenario.outcome];
+    // A capability scenario is expected to fail often and never fails the run, so it never reads FAIL.
+    const marks =
+      scenario.severity === "capability"
+        ? { passed: "pass", failed: "miss", incomplete: "INCOMPLETE" }
+        : { passed: "pass", failed: "FAIL", incomplete: "INCOMPLETE" };
+    const mark = marks[scenario.outcome];
     // The counts appear only once a provider failed something, so a clean run prints as it always has.
     const counts =
       scenario.erroredTrials === 0 && scenario.retries === 0
         ? ""
         : `; ${scenario.passedTrials} passed, ${scenario.failedTrials} failed, ` +
           `${scenario.erroredTrials} errored, ${scenario.retries} ${scenario.retries === 1 ? "retry" : "retries"}`;
-    const head = `${mark}  ${scenario.id} (${scenario.severity}, ${scenario.passedTrials}/${scenario.trials.length} trials${counts})`;
+    const time =
+      options.timing === true
+        ? `; ${formatDuration(scenario.durationMs)}${scenario.judgeMs === undefined ? "" : ` + ${formatDuration(scenario.judgeMs)} judging`}`
+        : "";
+    const head = `${mark}  ${scenario.id} (${scenario.severity}, ${scenario.passedTrials}/${scenario.trials.length} trials${counts}${time})`;
     // Every provider failure is shown, retried or not: a retry must never hide one. A setup problem
     // is the scenario's, so it says so rather than reading as the provider's.
     const errored = scenario.trials.flatMap((trial) =>
@@ -955,16 +1060,18 @@ export function formatReport(report: EvalReport): string {
       `Judged assertions not graded: ${report.skippedAssertions} in ${ids.length} scenario${ids.length === 1 ? "" : "s"} (${ids.join(", ")}); this run has no judge`,
     );
   }
-  // The range says how much the rate can be trusted; the ends are rounded outward so it never reads
-  // narrower than it is.
+  if (report.capability !== undefined) lines.push(capabilityLine(report.capability));
   const range = report.passRateRange;
   const threshold =
     range === undefined
       ? `(threshold ${Math.round(report.threshold * 100)}%)`
-      : `(likely ${Math.floor(range.low * 100)}–${Math.ceil(range.high * 100)}% over ${range.trials} trial${range.trials === 1 ? "" : "s"}; threshold ${Math.round(report.threshold * 100)}%)`;
+      : `(likely ${rangeText(range)} over ${range.trials} trial${range.trials === 1 ? "" : "s"}; threshold ${Math.round(report.threshold * 100)}%)`;
   const percent = `${Math.round(report.passRate * 100)}%`;
   if (report.outcome === "incomplete") {
-    const setup = report.scenarios.flatMap((scenario) => scenario.trials).filter(isSetupError);
+    const setup = report.scenarios
+      .filter((scenario) => scenario.severity !== "capability")
+      .flatMap((scenario) => scenario.trials)
+      .filter(isSetupError);
     const provider = report.erroredTrials - setup.length;
     const trials = (count: number) => `${count} trial${count === 1 ? "" : "s"}`;
     const notGraded = (count: number) => (count === 1 ? "it was" : "they were");
@@ -984,6 +1091,60 @@ export function formatReport(report: EvalReport): string {
     lines.push(report.passed ? `Evals passed: ${rate}` : `Evals failed: ${rate}`);
   }
   return lines.join("\n");
+}
+
+/**
+ * A rate's likely range as whole percents. The ends are rounded outward so the range never reads
+ * narrower than it is.
+ */
+function rangeText(range: { readonly low: number; readonly high: number }): string {
+  return `${Math.floor(range.low * 100)}–${Math.ceil(range.high * 100)}%`;
+}
+
+/** The capability scenarios' line: their own score, and that it never decides the run. */
+function capabilityLine(capability: CapabilityReport): string {
+  const scenarios = `${capability.scenarios} scenario${capability.scenarios === 1 ? "" : "s"}`;
+  const range = capability.passRateRange;
+  if (range === undefined) {
+    return `Capability (reported, never fails the run): no graded trial across ${scenarios}`;
+  }
+  return (
+    `Capability (reported, never fails the run): ${capability.passedTrials} of ` +
+    `${capability.gradedTrials} graded trials passed across ${scenarios}, ` +
+    `${Math.round(capability.passRate * 100)}% (likely ${rangeText(range)})`
+  );
+}
+
+/**
+ * The run's timing line: how long the role's runs took in all, the median and slowest trial, and the
+ * judging apart, so a slow judge never reads as a slow role.
+ */
+export function formatTiming(report: EvalReport): string {
+  const trials = report.scenarios
+    .flatMap((scenario) => scenario.trials)
+    .map((trial) => trial.durationMs)
+    .sort((a, b) => a - b);
+  const middle = Math.floor(trials.length / 2);
+  const median =
+    trials.length === 0
+      ? 0
+      : trials.length % 2 === 1
+        ? (trials[middle] ?? 0)
+        : ((trials[middle - 1] ?? 0) + (trials[middle] ?? 0)) / 2;
+  const slowest = trials.at(-1) ?? 0;
+  const judging = report.judgeMs === undefined ? "" : `; ${formatDuration(report.judgeMs)} judging`;
+  return (
+    `Time: ${formatDuration(report.durationMs)} running ${trials.length} trial${trials.length === 1 ? "" : "s"} ` +
+    `(median ${formatDuration(median)}, slowest ${formatDuration(slowest)})${judging}`
+  );
+}
+
+/** Milliseconds as a person reads them: `840ms`, `12.4s`, `3m 05s`. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
 
 /** An `errored` trial the scenario, not the provider, left ungraded. */

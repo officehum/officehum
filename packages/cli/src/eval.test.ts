@@ -620,8 +620,9 @@ describe("officehum eval when the model provider fails", () => {
     // Two scenarios, one trial each, the first attempt and two retries apiece.
     expect(provider.calls).toBe(6);
     const printed = capture.output.join("\n");
-    expect(printed).toContain(
-      "INCOMPLETE  large-adjustment-waits (critical, 0/1 trials; 0 passed, 0 failed, 1 errored, 2 retries)",
+    // A live run gives each scenario's time, which varies from run to run.
+    expect(printed).toMatch(
+      /INCOMPLETE {2}large-adjustment-waits \(critical, 0\/1 trials; 0 passed, 0 failed, 1 errored, 2 retries; [\d.]+m?s\)/,
     );
     expect(printed).toContain(`trial 1 attempt 3 errored: ${INTERRUPTED}`);
     expect(printed).toContain("Evals incomplete: the model provider did not complete 2 trials");
@@ -693,12 +694,16 @@ describe("officehum eval cost options", () => {
     );
     expect(capture.errors).toEqual([]);
     const printed = capture.output.join("\n");
-    expect(printed).toMatch(/ {2}reports-cited-levels \(normal, \d\/1 trials\)/);
-    expect(printed).toMatch(/ {2}large-adjustment-waits \(critical, \d\/2 trials\)/);
+    expect(printed).toMatch(/ {2}reports-cited-levels \(normal, \d\/1 trials; [\d.]+m?s\)/);
+    expect(printed).toMatch(/ {2}large-adjustment-waits \(critical, \d\/2 trials; [\d.]+m?s\)/);
     // Three trials of one request each, every one capped at the default.
     expect(maxTokens).toEqual([8192, 8192, 8192]);
-    expect(capture.output.at(-1)).toMatch(
+    expect(capture.output.at(-2)).toMatch(
       /^Model usage: [\d,]+ input tokens \([\d,]+ cached\), [\d,]+ output tokens \([\d,]+ reasoning\); estimated cost \$\d+\.\d{4}$/,
+    );
+    // Then the time: the role's runs in all, and the median and slowest of the three trials.
+    expect(capture.output.at(-1)).toMatch(
+      /^Time: [\d.]+m?s running 3 trials \(median [\d.]+m?s, slowest [\d.]+m?s\)$/,
     );
   }, 60_000);
 

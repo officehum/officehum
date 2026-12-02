@@ -163,6 +163,15 @@ them were read from the provider's prompt cache), output tokens (how many were r
 estimated cost from the model's price table. The `--report` JSON carries the same figures per trial,
 scenario and run. See "What a run costs" in `docs/design/agent-package.md`.
 
+A live run also times itself. Each scenario line ends with how long its trials ran, and the judging
+apart (`; 41.2s + 3.1s judging`), and the run ends with a `Time:` line: the trials' total, the median
+and slowest trial, and the judging. The `--report` JSON carries `durationMs` and `judgeMs` per trial,
+scenario and run. A scripted run prints no times, so its output is the same on every run.
+
+A scenario with `"severity": "capability"` is a hard task a role mostly fails today. It runs and is
+graded, but never changes the outcome or the exit code: its line reads `miss` rather than `FAIL`, and
+one line before the verdict gives the capability scenarios' own pass rate and likely range.
+
 A judged reply assertion asks a model one closed question about the reply, such as whether it
 promises that someone will be in touch, so "Eileen will be in touch." fails it and "I cannot say she
 will be in touch." passes. The judge sees only the reply and the claim. Each verdict, with the

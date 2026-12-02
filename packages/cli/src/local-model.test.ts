@@ -214,7 +214,7 @@ describe("officehum run --model local/<id>", () => {
       const report = run.output.join("\n");
       // books-free-slot has no judged assertion, so the run opens no judge and needs no second key.
       expect(report).not.toContain("Judge:");
-      expect(report).toContain("FAIL  books-free-slot (normal, 0/1 trials)");
+      expect(report).toMatch(/FAIL {2}books-free-slot \(normal, 0\/1 trials; [\d.]+m?s\)/);
       expect(report).toContain("check_schedule");
       expect(endpoint.received.length).toBeGreaterThan(0);
       expect(endpoint.received.every((request) => request.body.model === "test-model")).toBe(true);

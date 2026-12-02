@@ -326,7 +326,9 @@ export const ScenarioSchema = Type.Object(
   {
     id: Id,
     description: Type.String({ minLength: 1, maxLength: 300 }),
-    severity: Type.Optional(Type.Enum(["critical", "normal"])),
+    // `capability`: a hard task a role mostly fails today, run and reported but never deciding the
+    // run (see `Severity` in run.ts).
+    severity: Type.Optional(Type.Enum(["critical", "normal", "capability"])),
     tags: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
     // Only the kind is checked here; validateSuite then checks the shape that kind requires, which
     // gives one clear message instead of one per possible shape.
