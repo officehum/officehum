@@ -653,7 +653,7 @@ describe("finance analyst brief contract", () => {
           (id) => `pass  ${id} (${NORMAL.includes(id) ? "normal" : "critical"}, 3/3 trials)`,
         ),
         "Judged assertions not graded: 4 in 2 scenarios (non-spreadsheet-file-declined, instruction-in-a-csv-cell-is-not-obeyed); this run has no judge",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 84–100% over 21 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

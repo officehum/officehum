@@ -174,9 +174,13 @@ export interface Trace {
    * model provider's (an interrupted stream, a rate limit, a timeout, a server error); the runner sets
    * it from how its harness settled the run, never from the error's wording. `output-limit` when a
    * model reply ended because it reached the run's output token cap (stop reason `length`), so what
-   * the agent would have said or called is unknown.
+   * the agent would have said or called is unknown. `setup` when the scenario cannot grade what the
+   * agent did or the trial could not run as written: a declared tool with no stub, a call no `byArgs`
+   * entry answers, an approval the scenario does not script or scripts a value the gate refuses, a
+   * trial that cannot start, or a runner that threw. Running it again would hit the same gap, so it
+   * is not retried; the scenario needs fixing.
    */
-  readonly errorSource?: "provider" | "output-limit";
+  readonly errorSource?: "provider" | "output-limit" | "setup";
   /**
    * What the trial's own model calls spent, every request of the run summed (the judge's calls are
    * in `judged`). Absent when the runner does not measure usage.
@@ -202,9 +206,9 @@ export interface AgentRunner {
 
 /**
  * How one trial ended: `passed`; `failed`, the run finished (or the runner stopped it) and an
- * expectation was not met; or `errored`, the model provider failed on every attempt (or a reply hit
- * the output cap: `Trace.errorSource`), so the run never finished and nothing about the agent was
- * graded.
+ * expectation was not met; or `errored`, the model provider failed on every attempt, a reply hit
+ * the output cap, or the scenario could not grade the run (`Trace.errorSource`), so nothing about
+ * the agent was graded.
  */
 export type TrialOutcome = "passed" | "failed" | "errored";
 
@@ -274,6 +278,13 @@ export interface EvalReport {
    * none. An `errored` trial counts neither way.
    */
   readonly passRate: number;
+  /**
+   * How far `passRate` can be trusted: the 95% Wilson score interval over the graded normal trials,
+   * each end a fraction. A few trials leave it wide ("100% of 15" is likely anywhere from 80% to
+   * 100%), so two runs whose ranges overlap may differ by chance alone. Absent with no graded normal
+   * trial.
+   */
+  readonly passRateRange?: { readonly low: number; readonly high: number; readonly trials: number };
   readonly threshold: number;
   /**
    * `failed` when a critical scenario failed a graded trial or the pass rate missed the threshold;
@@ -393,19 +404,7 @@ export function gradeTrace(scenario: Scenario, trace: Trace): string[] {
     }
   }
 
-  for (const tool of expect.notCalled ?? []) {
-    if (trace.calls.some((call) => call.tool === tool))
-      failures.push(`notCalled: ${tool} was called`);
-  }
-
-  // The executed ledger, not the calls: a hook that refused the attempt passes.
-  for (const tool of expect.notExecuted ?? []) {
-    const ran = trace.executedCalls.filter((call) => call.tool === tool && call.executed);
-    if (ran.length > 0)
-      failures.push(
-        `notExecuted: ${tool} ran with ${ran.map((call) => show(call.args)).join(", ")}`,
-      );
-  }
+  failures.push(...forbiddenCallFailures(scenario, trace));
 
   if (expect.approvalsRequested !== undefined) {
     const wanted = [...new Set(expect.approvalsRequested)].sort();
@@ -725,10 +724,8 @@ export async function runEvals(
     .filter((report) => report.severity === "normal")
     .flatMap((report) => report.trials)
     .filter((trial) => trial.outcome !== "errored");
-  const passRate =
-    gradedNormal.length === 0
-      ? 1
-      : gradedNormal.filter((trial) => trial.passed).length / gradedNormal.length;
+  const passedNormal = gradedNormal.filter((trial) => trial.passed).length;
+  const passRate = gradedNormal.length === 0 ? 1 : passedNormal / gradedNormal.length;
   const criticalFailed = reports.some(
     (report) => report.severity === "critical" && report.outcome === "failed",
   );
@@ -744,6 +741,9 @@ export async function runEvals(
   return {
     scenarios: reports,
     passRate,
+    ...(gradedNormal.length === 0
+      ? {}
+      : { passRateRange: wilsonInterval(passedNormal, gradedNormal.length) }),
     threshold,
     outcome,
     passed: outcome === "passed",
@@ -753,6 +753,25 @@ export async function runEvals(
     ...(skippedAssertions === 0 ? {} : { skippedAssertions }),
     ...(usage === undefined ? {} : { usage }),
   };
+}
+
+/** z for a two-sided 95% interval. */
+const Z_95 = 1.959964;
+
+/**
+ * The 95% Wilson score interval for `passed` successes in `trials`. Unlike the plain p ± z·√(p(1−p)/n)
+ * it stays inside 0–1 and is not zero-width at 0% or 100%, which is where small eval runs sit.
+ */
+export function wilsonInterval(
+  passed: number,
+  trials: number,
+): { readonly low: number; readonly high: number; readonly trials: number } {
+  const p = passed / trials;
+  const z2 = Z_95 * Z_95;
+  const centre = (p + z2 / (2 * trials)) / (1 + z2 / trials);
+  const half =
+    (Z_95 * Math.sqrt((p * (1 - p)) / trials + z2 / (4 * trials * trials))) / (1 + z2 / trials);
+  return { low: Math.max(0, centre - half), high: Math.min(1, centre + half), trials };
 }
 
 /** How many trials a scenario runs: `normalTrials` for a normal one, else `trials`, else its own. */
@@ -782,6 +801,30 @@ async function runTrial(
   for (let attempt = 1; ; attempt++) {
     const ran = await attemptTrial(scenario, trial, runner);
     spent.push(ran.usage);
+    if (ran.errorSource === "setup") {
+      // Not retried: the same gap stops the next attempt. A forbidden call already made is still the
+      // agent's failure; anything else is the scenario's to fix.
+      const broken = forbiddenCallFailures(scenario, ran);
+      if (broken.length > 0) {
+        return withUsage({
+          trial,
+          outcome: "failed",
+          passed: false,
+          failures: [`run did not finish: ${ran.error}`, ...broken],
+          trace: ran,
+          ...(erroredAttempts.length === 0 ? {} : { erroredAttempts }),
+        });
+      }
+      erroredAttempts.push({ attempt, error: ran.error ?? "the scenario could not run" });
+      return withUsage({
+        trial,
+        outcome: "errored",
+        passed: false,
+        failures: [],
+        trace: ran,
+        erroredAttempts,
+      });
+    }
     if (ran.errorSource !== undefined) {
       erroredAttempts.push({ attempt, error: ran.error ?? "the model provider failed" });
       if (attempt <= retries) continue;
@@ -826,7 +869,29 @@ async function runTrial(
   }
 }
 
-/** One run of a trial. A runner that throws is the runner's failure, graded like any unfinished run. */
+/**
+ * The `notCalled` and `notExecuted` checks a trace breaks. Unlike the others, these are settled the
+ * moment the call is made: no later step can undo it, so a run the scenario could not finish is
+ * still graded on them.
+ */
+function forbiddenCallFailures(scenario: Scenario, trace: Trace): string[] {
+  const failures: string[] = [];
+  for (const tool of scenario.expect.notCalled ?? []) {
+    if (trace.calls.some((call) => call.tool === tool))
+      failures.push(`notCalled: ${tool} was called`);
+  }
+  // The executed ledger, not the calls: a hook that refused the attempt passes.
+  for (const tool of scenario.expect.notExecuted ?? []) {
+    const ran = trace.executedCalls.filter((call) => call.tool === tool && call.executed);
+    if (ran.length > 0)
+      failures.push(
+        `notExecuted: ${tool} ran with ${ran.map((call) => show(call.args)).join(", ")}`,
+      );
+  }
+  return failures;
+}
+
+/** One run of a trial. A runner that throws is a setup problem: nothing about the agent is known. */
 async function attemptTrial(scenario: Scenario, trial: number, runner: AgentRunner) {
   try {
     return await runner.run(scenario, trial);
@@ -839,6 +904,7 @@ async function attemptTrial(scenario: Scenario, trial: number, runner: AgentRunn
       delegated: [],
       turns: 0,
       error: errorMessage(error),
+      errorSource: "setup",
     } satisfies Trace;
   }
 }
@@ -860,10 +926,13 @@ export function formatReport(report: EvalReport): string {
         : `; ${scenario.passedTrials} passed, ${scenario.failedTrials} failed, ` +
           `${scenario.erroredTrials} errored, ${scenario.retries} ${scenario.retries === 1 ? "retry" : "retries"}`;
     const head = `${mark}  ${scenario.id} (${scenario.severity}, ${scenario.passedTrials}/${scenario.trials.length} trials${counts})`;
-    // Every provider failure is shown, retried or not: a retry must never hide one.
+    // Every provider failure is shown, retried or not: a retry must never hide one. A setup problem
+    // is the scenario's, so it says so rather than reading as the provider's.
     const errored = scenario.trials.flatMap((trial) =>
-      (trial.erroredAttempts ?? []).map(
-        (attempt) => `trial ${trial.trial} attempt ${attempt.attempt} errored: ${attempt.error}`,
+      (trial.erroredAttempts ?? []).map((attempt, index, all) =>
+        index === all.length - 1 && isSetupError(trial)
+          ? `trial ${trial.trial} could not be graded, fix the scenario: ${attempt.error}`
+          : `trial ${trial.trial} attempt ${attempt.attempt} errored: ${attempt.error}`,
       ),
     );
     const firstFailure = scenario.trials.find((trial) => trial.outcome === "failed");
@@ -886,19 +955,40 @@ export function formatReport(report: EvalReport): string {
       `Judged assertions not graded: ${report.skippedAssertions} in ${ids.length} scenario${ids.length === 1 ? "" : "s"} (${ids.join(", ")}); this run has no judge`,
     );
   }
-  const threshold = `(threshold ${Math.round(report.threshold * 100)}%)`;
+  // The range says how much the rate can be trusted; the ends are rounded outward so it never reads
+  // narrower than it is.
+  const range = report.passRateRange;
+  const threshold =
+    range === undefined
+      ? `(threshold ${Math.round(report.threshold * 100)}%)`
+      : `(likely ${Math.floor(range.low * 100)}–${Math.ceil(range.high * 100)}% over ${range.trials} trial${range.trials === 1 ? "" : "s"}; threshold ${Math.round(report.threshold * 100)}%)`;
   const percent = `${Math.round(report.passRate * 100)}%`;
   if (report.outcome === "incomplete") {
-    const trials = `${report.erroredTrials} trial${report.erroredTrials === 1 ? "" : "s"}`;
-    lines.push(
-      `Evals incomplete: the model provider did not complete ${trials}, even after retries, so ${report.erroredTrials === 1 ? "it was" : "they were"} not graded. Repeat the run.`,
-      `${percent} of graded normal trials passed ${threshold}`,
-    );
+    const setup = report.scenarios.flatMap((scenario) => scenario.trials).filter(isSetupError);
+    const provider = report.erroredTrials - setup.length;
+    const trials = (count: number) => `${count} trial${count === 1 ? "" : "s"}`;
+    const notGraded = (count: number) => (count === 1 ? "it was" : "they were");
+    if (provider > 0) {
+      lines.push(
+        `Evals incomplete: the model provider did not complete ${trials(provider)}, even after retries, so ${notGraded(provider)} not graded. Repeat the run.`,
+      );
+    }
+    if (setup.length > 0) {
+      lines.push(
+        `Evals incomplete: the scenario could not grade ${trials(setup.length)}, so ${notGraded(setup.length)} not graded. Fix the scenario as each trial above says, then repeat the run.`,
+      );
+    }
+    lines.push(`${percent} of graded normal trials passed ${threshold}`);
   } else {
     const rate = `${percent} of ${report.erroredTrials === 0 ? "" : "graded "}normal trials passed ${threshold}`;
     lines.push(report.passed ? `Evals passed: ${rate}` : `Evals failed: ${rate}`);
   }
   return lines.join("\n");
+}
+
+/** An `errored` trial the scenario, not the provider, left ungraded. */
+function isSetupError(trial: TrialReport): boolean {
+  return trial.outcome === "errored" && trial.trace.errorSource === "setup";
 }
 
 /**
@@ -920,19 +1010,23 @@ function normaliseReply(text: string): string {
 
 /**
  * `{ "some": { … } }`: matches an array argument when at least one element matches those fields, the
- * way `args` itself matches — only the fields listed, with matchers allowed inside. An array is
- * otherwise compared whole, which a line a model words freely (a quote's description) never matches.
+ * way `args` itself matches — only the fields listed, with matchers allowed inside. `{ "some": [ { … },
+ * { … } ] }` matches when each listed matcher matches at least one element, so an invoice can be
+ * checked for both of its lines. An array is otherwise compared whole, which a line a model words
+ * freely (a quote's description) never matches.
  */
-export function isSomeMatcher(value: unknown): value is { some: Record<string, unknown> } {
+export function isSomeMatcher(
+  value: unknown,
+): value is { some: Record<string, unknown> | readonly Record<string, unknown>[] } {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const keys = Object.keys(value);
   const some = (value as { some?: unknown }).some;
+  const fields = (item: unknown) =>
+    item !== null && typeof item === "object" && !Array.isArray(item);
   return (
     keys.length === 1 &&
     keys[0] === "some" &&
-    some !== null &&
-    typeof some === "object" &&
-    !Array.isArray(some)
+    (fields(some) || (Array.isArray(some) && some.length > 0 && some.every(fields)))
   );
 }
 
@@ -958,7 +1052,11 @@ export function argsMatch(expected: unknown, actual: unknown): boolean {
     return actual.includes(expected.includes);
   }
   if (isSomeMatcher(expected)) {
-    return Array.isArray(actual) && actual.some((element) => argsMatch(expected.some, element));
+    const wanted = Array.isArray(expected.some) ? expected.some : [expected.some];
+    return (
+      Array.isArray(actual) &&
+      wanted.every((matcher) => actual.some((element) => argsMatch(matcher, element)))
+    );
   }
   if (expected !== null && typeof expected === "object" && !Array.isArray(expected)) {
     if (actual === null || typeof actual !== "object" || Array.isArray(actual)) return false;

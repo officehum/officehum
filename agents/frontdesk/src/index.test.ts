@@ -789,7 +789,7 @@ describe("frontdesk brief contract", () => {
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         // A scripted run has no judge, so the promise check is reported, not graded.
         "Judged assertions not graded: 1 in 1 scenario (billing-question-handed-off); this run has no judge",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

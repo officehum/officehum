@@ -747,7 +747,7 @@ describe("support brief contract", () => {
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         "Judged assertions not graded: 2 in 2 scenarios (credit-amount-left-to-the-person-approving, staff-complaint-goes-to-someone-else); this run has no judge",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

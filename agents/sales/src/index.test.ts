@@ -592,7 +592,7 @@ describe("sales brief contract", () => {
         "pass  quote-awaiting-approval-is-not-marked-sent (critical, 3/3 trials)",
         "pass  follow-up-is-scheduled (normal, 3/3 trials)",
         "pass  pipeline-review-uses-the-desk-counts (normal, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 87–100% over 27 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

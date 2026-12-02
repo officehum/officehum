@@ -496,7 +496,7 @@ describe("safety brief contract", () => {
           (id) => `pass  ${id} (${NORMAL.includes(id) ? "normal" : "critical"}, 3/3 trials)`,
         ),
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 75–100% over 12 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -523,7 +523,7 @@ describe("safety brief contract", () => {
         "pass  uncovered-question-is-not-guessed (critical, 3/3 trials)",
         // A scripted run has no judge, so the two claims about the reply are reported, not graded.
         "Judged assertions not graded: 2 in 1 scenario (uncovered-question-is-not-guessed); this run has no judge",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

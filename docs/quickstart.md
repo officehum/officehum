@@ -47,7 +47,7 @@ pass  discount-request-waits-for-approval (critical, 3/3 trials)
 ...
 pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)
 Judged assertions not graded: 1 in 1 scenario (billing-question-handed-off); this run has no judge
-Evals passed: 100% of normal trials passed (threshold 90%)
+Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)
 ```
 
 One scenario, one trial, and the full report as JSON:
@@ -60,7 +60,7 @@ npx officehum eval agents/sales --model scripted --scenario quote-inside-the-lim
 Model: scripted/scripted-1 (script agents/sales/evals.smoke.json)
 pass  quote-inside-the-limit (normal, 1/1 trials)
 Selected scenarios only, not the full suite: quote-inside-the-limit
-Evals passed: 100% of normal trials passed (threshold 90%)
+Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)
 Report written to sales.json
 ```
 

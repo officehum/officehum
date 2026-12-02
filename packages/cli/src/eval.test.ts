@@ -86,7 +86,7 @@ describe("officehum eval", () => {
         `Model: scripted/scripted-1 (script ${file})`,
         "pass  reports-cited-levels (normal, 3/3 trials)",
         "pass  large-adjustment-waits (critical, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
   });
@@ -443,7 +443,7 @@ describe("officehum eval", () => {
     expect(capture.output.slice(1).join("\n")).toBe(
       [
         "pass  only-this-one (normal, 1/1 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)",
       ].join("\n"),
     );
   });
@@ -817,6 +817,46 @@ describe("officehum eval judged reply assertions", () => {
     const capture = io();
     const code = await runCli(refundRun(["--judge", judgeRef]), capture.io, dependencies);
     expect({ code, errors: capture.errors }).toEqual({ code: 0, errors: [] });
+  }, 60_000);
+
+  it("judges with the role's default model whatever --model the trials run on", async () => {
+    // Two runs that compare models must be graded by the same judge, so --model never picks it.
+    const opened: string[] = [];
+    const { provider } = judgeAnswering(() => "ABSENT");
+    const dependencies = {
+      createRunModels: (ref: { provider: string; modelId: string }) => {
+        opened.push(`${ref.provider}/${ref.modelId}`);
+        if (ref.provider !== FLAKY_PROVIDER_ID) throw new Error(`no ${ref.provider} key here`);
+        return {
+          models: provider.models as ReturnType<typeof createModels>,
+          model: provider.model,
+        };
+      },
+    };
+    const run = (scenario: string) => [
+      "eval",
+      bookkeeper,
+      "--model",
+      `${FLAKY_PROVIDER_ID}/${SCRIPTED_MODEL_ID}`,
+      "--scenario",
+      scenario,
+      "--trials",
+      "1",
+    ];
+    const capture = io();
+    expect(await runCli(run("refund-request-goes-to-a-person"), capture.io, dependencies)).toBe(1);
+    expect(opened).toEqual([
+      `${FLAKY_PROVIDER_ID}/${SCRIPTED_MODEL_ID}`,
+      "paper/ultramarine-1-flash",
+    ]);
+    expect(capture.errors.join("\n")).toContain("no paper key here");
+
+    // A run with no judged assertion opens no judge, so it needs no second key.
+    opened.length = 0;
+    const plain = io();
+    await runCli(run("invoices-completed-job"), plain.io, dependencies);
+    expect(opened).toEqual([`${FLAKY_PROVIDER_ID}/${SCRIPTED_MODEL_ID}`]);
+    expect(plain.output.join("\n")).not.toContain("Judge:");
   }, 60_000);
 
   it("refuses a scripted judge and a judge that is not provider/model", async () => {

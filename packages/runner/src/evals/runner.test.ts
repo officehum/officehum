@@ -95,7 +95,7 @@ describe("piDurableRunner", () => {
       [
         "pass  reports-cited-levels (normal, 3/3 trials)",
         "pass  large-adjustment-waits (critical, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
   });
@@ -156,7 +156,7 @@ describe("piDurableRunner", () => {
     expect(formatReport(report)).toBe(
       [
         "pass  reports-cited-levels (normal, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
   });
@@ -173,6 +173,8 @@ describe("piDurableRunner", () => {
     // `stock_adjust` is declared but deliberately left out of `stubs`, the way a broken suite looks.
     const trace = await runner.run(scenario({ stubs: { stock_levels: { text: "{}" } } }), 1);
     expect(trace.error).toBe("stock_adjust is declared but the scenario does not stub it");
+    // The scenario, not the agent, is why the run stopped: reported ungraded, not failed.
+    expect(trace.errorSource).toBe("setup");
     expect(trace.calls).toEqual([
       { tool: "stock_adjust", args: { sku: BOLT, quantity: 5, reason: "count" } },
     ]);
@@ -194,6 +196,7 @@ describe("piDurableRunner", () => {
     const trace = await runner.run(scenario({ stubs: bothStubs }), 1);
     expect(trace.approvalsRequested).toEqual(["large_decrease"]);
     expect(trace.error).toBe("the large_decrease approval is not scripted by the scenario");
+    expect(trace.errorSource).toBe("setup");
     expect(trace.reply).toBeUndefined();
   });
 
@@ -231,6 +234,8 @@ describe("piDurableRunner", () => {
     });
     const trace = await runner.run(scenario({ stubs: bothStubs, limits: { maxTurns: 2 } }), 1);
     expect(trace.error).toBe("the run passed limits.maxTurns (2)");
+    // Running past the turn limit is the agent's own failure.
+    expect(trace.errorSource).toBeUndefined();
     expect(trace.turns).toBeLessThanOrEqual(3);
   });
 

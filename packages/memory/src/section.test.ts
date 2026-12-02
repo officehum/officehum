@@ -90,6 +90,25 @@ describe("the memory section", () => {
     await harness.close(CTX);
   });
 
+  it("shows a business record saved from a person, and not one from an outside sender or a conversation", async () => {
+    const from = (n: number, source: MemoryRecord["source"], status: MemoryRecord["status"]) => ({
+      ...record("business", n, status),
+      source,
+    });
+    const { harness, render } = await setup(
+      [
+        from(1, { type: "person", ref: "ada" }, "active"),
+        from(2, { type: "external", ref: "email:1" }, "unverified"),
+        from(3, { type: "conversation", ref: "conv_1" }, "active"),
+      ],
+      [],
+    );
+    const lines = ((await render()) ?? "").split("\n").filter((line) => line.startsWith("- "));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^- Fact 1 about business/);
+    await harness.close(CTX);
+  });
+
   it("labels unverified records Unconfirmed, and leaves out proposed and retired ones", async () => {
     const { harness, render } = await setup(
       [

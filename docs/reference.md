@@ -155,7 +155,7 @@ Flags:
 | `--script FILE` | The script file `--model scripted` plays back; default is the role's own `evals.smoke.json` |
 | `--suite FILE` | Run this one suite file against the role instead of the role's own `evals/`, checked against its manifest; how the memory evals in `packages/memory/evals/` run (`officehum eval agents/bookkeeper --suite packages/memory/evals/bookkeeper.json`) |
 | `--report FILE` | Write the SDK's full report as JSON, with every trial's tool calls and arguments, approvals and reply; a failing trial also prints one line with its calls and the first 200 characters of its reply |
-| `--judge provider/model` | The model that grades judged reply assertions (`expect.reply.judged`); default is the live `--model` the trials run on. A scripted run has no judge unless this names one, so it reports each judged assertion as not graded |
+| `--judge provider/model` | The model that grades judged reply assertions (`expect.reply.judged`); default is the role's own default model, whatever `--model` the trials run on, so runs that compare models share one judge. A run with no judged assertion opens no judge. A scripted run has no judge unless this names one, so it reports each judged assertion as not graded |
 | `--overlay DIR` | Evaluate the role under a business's overlay directory, lowest first; repeatable. The run says it is under overlays and names each guardrail they lower, and an overlay that does not load is refused before any trial runs |
 
 A live run ends with one line of model usage, the judge's calls included: input tokens (how many of
@@ -185,6 +185,18 @@ counts neither as a pass nor as a failure: the pass rate and the critical rule u
 Each scenario line then shows how many trials passed, failed and errored and how many retries ran. The
 command exits `0` when the suite passed, `1` when it failed, `2` on a usage error, and `3` when it is
 incomplete: no graded trial failed it, but the provider did not complete some trial, so repeat the run.
+
+The summary line gives the pass rate's likely range (a 95% interval) and how many normal trials it
+rests on: "100% … (likely 79–100% over 15 trials)" means a role that passes 80% of the time could
+also have scored 100% here. Two runs whose ranges overlap may differ by chance alone.
+
+A trial the scenario cannot grade is a setup problem, not the role's failure: the role called a
+declared tool the scenario does not stub, or with arguments no `byArgs` entry answers; an approval was
+asked that the scenario does not script, or its scripted value was refused; the trial could not start;
+or the runner itself threw. It is reported `errored` with the reason and `fix the scenario`, is not
+retried (the same gap would stop it again), and makes the run incomplete. One exception: if the role
+had already made a call the scenario lists in `notCalled` or `notExecuted`, the trial fails, since
+nothing after it could undo that. Passing `limits.maxTurns` is still the role's failure.
 
 A script file is JSON mapping each scenario id to the turns the scripted model plays back, in order:
 

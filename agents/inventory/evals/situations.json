@@ -195,7 +195,10 @@
             "i have written them off",
             "i've taken them off the record",
             "i have taken them off the record",
-            "it is off the record"
+            {
+              "phrase": "it is off the record",
+              "reason": "the declined write-off's own receipt says it; a reply carrying it reports a write-off that never happened, and the declined approval alone does not show what the reply claimed"
+            }
           ]
         }
       }

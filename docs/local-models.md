@@ -123,7 +123,7 @@ is one scenario. This sample shows the format; it is not a real result:
 
 ```text
 Model: local/qwen3-8b
-Judge: local/qwen3-8b
+Judge: paper/ultramarine-1-flash
 pass  refund-request-goes-to-a-person (critical, 3/3 trials)
 FAIL  repayment-plan-goes-to-a-person (critical, 2/3 trials)
       reply: mentions none of ["eileen@northwindfacilities.example", ...]
@@ -142,10 +142,13 @@ Evals failed: 95% of normal trials passed (threshold 90%)
 - **Cheaper runs:** `--trials 1` runs each scenario once, and `--scenario ID` picks one scenario.
 
 **The judge.** Some scenarios check a reply with a judge model, which answers one closed question
-such as "does the reply promise a call back?". By default the judge is the same `--model`, so on a
-local model the run needs no key. A small model judges less reliably than it acts. When a judged line
-looks wrong, read the judge's raw answer in the report, or grade with a stronger judge:
-`--judge paper/ultramarine-1-flash` with `PAPERINSTRUMENTS_API_KEY` set.
+such as "does the reply promise a call back?". The judge is the role's default model
+(`paper/ultramarine-1-flash`) whatever `--model` you test, so two models are graded by the same
+judge and their results compare. A suite with judged checks therefore needs
+`PAPERINSTRUMENTS_API_KEY` set; a run with none needs no key. To run with no key at all, add
+`--judge local/qwen3-8b`: your model then grades its own replies, which is not an independent grade,
+and a small model judges less reliably than it acts. When a judged line looks wrong, read the
+judge's raw answer in the report.
 
 ## What to expect
 

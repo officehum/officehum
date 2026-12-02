@@ -115,6 +115,28 @@ describe("validateSuite stubs", () => {
     expect(validateSuite(suite, manifest, "x").issues).toEqual([]);
   });
 
+  it("accepts a list of some matchers, and reports a bad one by its index", () => {
+    const suite = suiteWith({ get_invoice: { text: "{}" }, ...plain });
+    (suite.scenarios[0] as { expect: unknown }).expect = {
+      calls: [
+        { tool: "run_report", args: { period: { some: [{ month: "11" }, { year: "2026" }] } } },
+      ],
+    };
+    expect(validateSuite(suite, manifest, "x").issues).toEqual([]);
+    (suite.scenarios[0] as { expect: unknown }).expect = {
+      calls: [
+        { tool: "run_report", args: { period: { some: [{ month: "11" }, "2026"] } } },
+        { tool: "run_report", args: { period: { some: [{ month: { includes: "" } }] } } },
+        { tool: "run_report", args: { period: { some: [] } } },
+      ],
+    };
+    expect(validateSuite(suite, manifest, "x").issues.map((issue) => issue.path)).toEqual([
+      "scenarios[0].expect.calls[0].args.period.some[1]",
+      "scenarios[0].expect.calls[1].args.period.some[0].month.includes",
+      "scenarios[0].expect.calls[2].args.period.some",
+    ]);
+  });
+
   it("reports a malformed some matcher with its path", () => {
     const suite = suiteWith({ get_invoice: { text: "{}" }, ...plain });
     (suite.scenarios[0] as { expect: unknown }).expect = {

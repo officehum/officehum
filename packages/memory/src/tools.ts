@@ -78,7 +78,7 @@ export function memoryTools(options: MemoryOptions): ToolRegistration[] {
   const save = defineTool({
     name: "memory_save",
     description:
-      "Remember one fact, preference, rule or procedure about one subject, for later conversations. One fact per record; correct an old record by passing its id as supersedes.",
+      "Remember one fact, preference, rule or procedure about one subject, for later conversations. One fact per record; correct an old record by passing its id as supersedes. Not for what happened in one conversation, such as a request you refused: that belongs in your reply or the ticket's result.",
     parameters: obj(
       {
         about: SubjectSchema,

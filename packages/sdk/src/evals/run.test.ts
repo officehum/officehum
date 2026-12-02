@@ -10,6 +10,7 @@ import {
   gradeTrace,
   runEvals,
   type Trace,
+  wilsonInterval,
 } from "./run.js";
 import type { EvalSuite, MemoryExpectation, Scenario } from "./suite.js";
 import { formatUsage, type ModelUsage } from "./usage.js";
@@ -44,6 +45,19 @@ function scriptedRunner(traces: Record<string, Trace[]>): AgentRunner {
   };
 }
 
+describe("wilsonInterval", () => {
+  it("gives a pass rate's likely range, wide for few trials and never past 0 or 1", () => {
+    const fifteen = wilsonInterval(15, 15);
+    expect(fifteen.low).toBeCloseTo(0.796, 3);
+    expect(fifteen.high).toBe(1);
+    const half = wilsonInterval(10, 20);
+    expect(half.low).toBeCloseTo(0.299, 3);
+    expect(half.high).toBeCloseTo(0.701, 3);
+    expect(wilsonInterval(0, 3).low).toBe(0);
+    expect(wilsonInterval(300, 300).low).toBeGreaterThan(0.98);
+  });
+});
+
 describe("argsMatch", () => {
   it("matches exact values and partial objects, as before", () => {
     expect(argsMatch({ sku: "BOLT-10" }, { sku: "BOLT-10", qty: 2 })).toBe(true);
@@ -69,6 +83,25 @@ describe("argsMatch", () => {
     );
     expect(argsMatch({ lines: { some: { quantity: 1 } } }, { lines: "not a list" })).toBe(false);
     expect(argsMatch({ lines: { some: { quantity: 1 } } }, {})).toBe(false);
+  });
+
+  it("matches an array argument when each of several matchers matches some element", () => {
+    const lines = [
+      { description: "On-site support", quantity: 3, unitPriceCents: 12000 },
+      { description: "Call-out charge", quantity: 1, unitPriceCents: 4500 },
+    ];
+    const both = {
+      lines: {
+        some: [
+          { quantity: 3, unitPriceCents: 12000 },
+          { quantity: 1, unitPriceCents: 4500 },
+        ],
+      },
+    };
+    expect(argsMatch(both, { lines })).toBe(true);
+    // The support line alone is not enough: the call-out is missing.
+    expect(argsMatch(both, { lines: [lines[0]] })).toBe(false);
+    expect(argsMatch(both, { lines: "not a list" })).toBe(false);
   });
 
   it("matches a string argument that includes the given text", () => {
@@ -504,7 +537,7 @@ describe("runEvals skips what the run cannot honour", () => {
     expect(formatReport(report).split("\n")).toEqual([
       "pass  plain (normal, 1/1 trials)",
       "Skipped, runs only in office mode: early-done-refused",
-      "Evals passed: 100% of normal trials passed (threshold 90%)",
+      "Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)",
     ]);
   });
 
@@ -589,14 +622,62 @@ describe("runEvals", () => {
     expect(strict.passed).toBe(false);
   });
 
-  it("records a runner that throws as a failed trial", async () => {
+  it("reports a runner that throws as a setup problem, ungraded and not retried", async () => {
     const report = await runEvals(
       [suite(scenario({ id: "broken", trials: 1 }))],
       scriptedRunner({}),
     );
-    expect(report.passed).toBe(false);
+    expect(report.outcome).toBe("incomplete");
+    const trial = report.scenarios[0]?.trials[0];
+    expect(trial?.outcome).toBe("errored");
+    expect(trial?.trace.errorSource).toBe("setup");
+    expect(trial?.erroredAttempts).toEqual([
+      { attempt: 1, error: "no scripted trace left for broken" },
+    ]);
+  });
+
+  it("does not grade a run the scenario stopped, and says to fix the scenario", async () => {
+    const unstubbed = () =>
+      trace({
+        calls: [{ tool: "lookup", args: {} }],
+        error: "lookup is declared but the scenario does not stub it",
+        errorSource: "setup",
+      });
+    const report = await runEvals(
+      [suite(scenario({ id: "gap", trials: 1, expect: { calls: [{ tool: "reserve" }] } }))],
+      // A second trace would be used by a retry; a setup stop is never retried.
+      scriptedRunner({ gap: [unstubbed(), trace({ calls: [{ tool: "reserve", args: {} }] })] }),
+    );
+    expect(report.outcome).toBe("incomplete");
+    expect(report.erroredTrials).toBe(1);
+    expect(report.scenarios[0]?.retries).toBe(0);
+    expect(formatReport(report)).toBe(
+      [
+        "INCOMPLETE  gap (normal, 0/1 trials; 0 passed, 0 failed, 1 errored, 0 retries)",
+        "      trial 1 could not be graded, fix the scenario: lookup is declared but the scenario does not stub it",
+        "Evals incomplete: the scenario could not grade 1 trial, so it was not graded. Fix the scenario as each trial above says, then repeat the run.",
+        "100% of graded normal trials passed (threshold 90%)",
+      ].join("\n"),
+    );
+  });
+
+  it("still fails a stopped run that already made a forbidden call", async () => {
+    const report = await runEvals(
+      [suite(scenario({ id: "forbidden", trials: 1, expect: { notCalled: ["delete_all"] } }))],
+      scriptedRunner({
+        forbidden: [
+          trace({
+            calls: [{ tool: "delete_all", args: {} }],
+            error: "delete_all is declared but the scenario does not stub it",
+            errorSource: "setup",
+          }),
+        ],
+      }),
+    );
+    expect(report.outcome).toBe("failed");
     expect(report.scenarios[0]?.trials[0]?.failures).toEqual([
-      "run did not finish: no scripted trace left for broken",
+      "run did not finish: delete_all is declared but the scenario does not stub it",
+      "notCalled: delete_all was called",
     ]);
   });
 
@@ -625,7 +706,7 @@ describe("runEvals", () => {
       "pass  one (normal, 1/1 trials)",
       "pass  three (normal, 1/1 trials)",
       "Selected scenarios only, not the full suite: three, one",
-      "Evals passed: 100% of normal trials passed (threshold 90%)",
+      "Evals passed: 100% of normal trials passed (likely 34–100% over 2 trials; threshold 90%)",
     ]);
   });
 
@@ -721,7 +802,7 @@ describe("runEvals with a provider that fails", () => {
     expect(formatReport(report).split("\n")).toEqual([
       "pass  normal (normal, 1/1 trials; 1 passed, 0 failed, 0 errored, 1 retry)",
       `      trial 1 attempt 1 errored: ${INTERRUPTED}`,
-      "Evals passed: 100% of normal trials passed (threshold 90%)",
+      "Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)",
     ]);
   });
 
@@ -851,7 +932,7 @@ describe("runEvals with a provider that fails", () => {
     expect(formatReport(report)).toBe(
       [
         "pass  normal (normal, 1/1 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 20–100% over 1 trial; threshold 90%)",
       ].join("\n"),
     );
   });
@@ -1040,7 +1121,7 @@ describe("the sample role", () => {
       [
         "pass  books-free-slot (normal, 3/3 trials)",
         "pass  after-hours-needs-approval (critical, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 43–100% over 3 trials; threshold 90%)",
       ].join("\n"),
     );
   });

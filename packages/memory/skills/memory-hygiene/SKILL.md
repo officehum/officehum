@@ -17,7 +17,8 @@ who were not there, so save little, word it plainly, and keep it true.
   the old record's id, rather than saving a second, conflicting one.
 
 Not worth remembering: anything already in the business's systems or company handbook, one-off
-details of a single request, and your own guesses.
+details of a single request, and your own guesses. What happened in one conversation, such as a
+request you refused, belongs in your reply or the ticket's result, not in memory.
 
 ## Wording a record
 

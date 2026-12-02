@@ -101,8 +101,11 @@ path, such as its protected form, and the tools never do.
 | `officehum.memory.index` | session singleton | each subject's count and last update; pinned record ids |
 | `officehum.memory.focus` | conversation, latest only; a fork starts with its parent's | the conversation's focus subjects |
 
-Session scope means rewinding, resetting or forking a conversation never loses a record. Active and
-unverified `business` records are pinned when saved and unpinned when retired or superseded.
+Session scope means rewinding, resetting or forking a conversation never loses a record. A
+`business` record is pinned only when a person stands behind it: when it is saved active from a
+`person` source, or when a person confirms it. One from any other source (`external`,
+`conversation`, `document`) is saved and found by `memory_recall`, but not pinned. Pinned records are
+unpinned when retired or superseded.
 
 ## The `memory` section
 

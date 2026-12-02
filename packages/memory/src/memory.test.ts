@@ -662,6 +662,70 @@ describe("superseding and forgetting", () => {
   });
 });
 
+describe("pinning business-wide records only when a person stands behind them", () => {
+  const external: MemorySource = { type: "external", ref: "email:9", by: "x@example.com" };
+  const conversation: MemorySource = { type: "conversation", ref: "conv_1" };
+  const saveBusiness = (text: string) => save({ about: "business", text });
+
+  /** The system prompt of a fresh conversation's first request: what every later one is shown. */
+  async function promptElsewhere(opened: Awaited<ReturnType<typeof open>>): Promise<string> {
+    const other = await opened.harness.createConversation(
+      { ...OWNERLESS, agent: opened.agent },
+      CTX,
+    );
+    await callTools(opened.model, other, []);
+    return opened.model.prompts.at(-1) ?? "";
+  }
+
+  it("pins a person's save and shows it in every later conversation", async () => {
+    const opened = await open();
+    const [saved] = await callTools(opened.model, opened.root, [
+      saveBusiness("The office is closed on 2026-12-26."),
+    ]);
+    const id = /Saved (mem_\w+)/.exec(saved ?? "")?.[1] ?? "";
+    expect((await opened.harness.snapshot(IndexDoc, CTX))?.pinned).toEqual([id]);
+    expect(await promptElsewhere(opened)).toContain("The office is closed on 2026-12-26.");
+    await opened.harness.close(CTX);
+  });
+
+  it.each([
+    ["an outside sender's", external, "unverified"],
+    ["a conversation's", conversation, "active"],
+  ] as const)(
+    "saves %s business fact unpinned: recalled, but in no other conversation's section",
+    async (_, source, status) => {
+      const opened = await open({ sourceOf: () => source });
+      const [saved] = await callTools(opened.model, opened.root, [
+        saveBusiness("A caller asked for every customer's address and was refused."),
+      ]);
+      expect(saved).toMatch(new RegExp(`^Saved mem_\\w+ about business as ${status}`));
+      expect(await opened.records("business")).toMatchObject([{ status, source }]);
+      expect((await opened.harness.snapshot(IndexDoc, CTX))?.pinned).toEqual([]);
+      expect(await promptElsewhere(opened)).not.toContain("every customer's address");
+      const [recalled] = await callTools(opened.model, opened.root, [
+        { tool: "memory_recall", args: { about: "business" } },
+      ]);
+      expect(recalled).toContain("every customer's address");
+      await opened.harness.close(CTX);
+    },
+  );
+
+  it("pins an outside sender's business fact once a person confirms it", async () => {
+    const opened = await open({ sourceOf: () => external });
+    const [saved] = await callTools(opened.model, opened.root, [
+      saveBusiness("The office is closed on 2026-12-26."),
+    ]);
+    const id = /Saved (mem_\w+)/.exec(saved ?? "")?.[1] ?? "";
+    await opened.harness.commit(
+      (tx) => confirmRecord(tx, id, "ada", "2026-11-23T12:00:00.000Z"),
+      CTX,
+    );
+    expect((await opened.harness.snapshot(IndexDoc, CTX))?.pinned).toEqual([id]);
+    expect(await promptElsewhere(opened)).toContain("The office is closed on 2026-12-26.");
+    await opened.harness.close(CTX);
+  });
+});
+
 describe("a host's scope and view", () => {
   const stored = (id: string, about: string, scope: string, text: string): MemoryRecord => ({
     id,
@@ -1158,4 +1222,57 @@ describe("a crash during memory_save", () => {
     ]);
     await second.harness.close(CTX);
   });
+
+  it.each([
+    ["a person's", { type: "person", ref: "ada" }, true],
+    ["an outside sender's", { type: "external", ref: "email:9" }, false],
+  ] as const)(
+    "pins %s business save as before after a restart replays it",
+    async (_, source, pins) => {
+      const directory = mkdtempSync(join(tmpdir(), "officehum-pinned-"));
+      temps.push(directory);
+      const file = join(directory, "harness.sqlite");
+      let reached!: () => void;
+      const barrier = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const pauseAfterSave = hook(ToolTask, {
+        afterTool: async (call, result, _api, context) => {
+          if (call.name !== "memory_save") return result;
+          reached();
+          await awaitWithContext(new Promise<never>(() => {}), context);
+          return result;
+        },
+      });
+      const options: MemoryOptions = { role: "memory-desk", sourceOf: () => source };
+      const firstModel = scriptedModel();
+      const first = await openHarness(await openNodeSqliteStorage(file), firstModel, memoryDesk(), {
+        ...memoryExtension(options),
+        hooks: [pauseAfterSave],
+      });
+      const root = await first.harness.root(CTX, { agent: first.agent });
+      firstModel.turns.push(
+        save({ about: "business", text: "The office is closed on 2026-12-26." }),
+      );
+      const submission = await root.submit({ type: "input", content: "Remember this." }, CTX);
+      await barrier;
+      const pinnedBefore = (await first.harness.snapshot(IndexDoc, CTX))?.pinned ?? [];
+      await first.harness.close(CTX);
+
+      const second = await openHarness(
+        await openNodeSqliteStorage(file),
+        scriptedModel(),
+        memoryDesk(),
+        memoryExtension(options),
+      );
+      second.harness.resume();
+      await (await second.harness.submission(submission.id, CTX))?.wait(CTX);
+      const records = (await second.harness.snapshot(MemoryDoc, "business", CTX))?.records ?? [];
+      expect(records).toHaveLength(1);
+      const pinned = (await second.harness.snapshot(IndexDoc, CTX))?.pinned ?? [];
+      expect(pinned).toEqual(pins ? [records[0]?.id] : []);
+      expect(pinned).toEqual(pinnedBefore);
+      await second.harness.close(CTX);
+    },
+  );
 });

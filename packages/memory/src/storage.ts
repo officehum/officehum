@@ -8,7 +8,8 @@
  * - `officehum.memory.archive`: the same family shape for superseded records, which move out of the
  *   subject's document in the commit that supersedes them.
  * - `officehum.memory.index`: a session singleton with each subject's record count and last update,
- *   and the pinned record ids the prompt section shows business-wide.
+ *   and the pinned record ids the prompt section shows business-wide: `business` records a person
+ *   saved or confirmed.
  * - `officehum.memory.focus`: a latest-only conversation document with the subjects the conversation
  *   is about; a fork starts with its parent's focus.
  *
@@ -207,9 +208,13 @@ export async function saveRecord(
   if (superseding) await archive(tx, doc, replaced, index);
   doc.records.push(record);
   index.subjects[record.about] = { count: doc.records.length, updatedAt: record.createdAt };
+  // A business-wide record reaches every conversation, customers' included, so only one a person
+  // stands behind is pinned. Any other is still saved and recalled, and `confirmRecord` pins it once
+  // a person confirms it.
   if (
     record.about === "business" &&
-    (record.status === "active" || record.status === "unverified")
+    record.status === "active" &&
+    record.source.type === "person"
   ) {
     index.pinned.push(record.id);
   }

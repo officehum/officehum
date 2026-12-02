@@ -821,7 +821,8 @@ function resolvedStubs(
 
 /**
  * Every `{ "includes": … }` in `args` must be exactly one non-empty string, and every `{ "some": … }`
- * exactly one object of fields (checked the same way inside), each reported with its path.
+ * one object of fields or a non-empty list of them (checked the same way inside), each reported with
+ * its path.
  * A matcher is an argument's value, never `args` itself: at the top level `includes` would read as a
  * parameter of that name, which no matcher can then express, so it is refused.
  */
@@ -866,10 +867,19 @@ function matcherIssues(
     }
     if ("some" in value) {
       const { some, ...rest } = value as { some: unknown };
-      if (some === null || typeof some !== "object" || Array.isArray(some)) {
+      const fields = (item: unknown): item is object =>
+        item !== null && typeof item === "object" && !Array.isArray(item);
+      if (Array.isArray(some) && some.length > 0 && Object.keys(rest).length === 0) {
+        // Several matchers, each to match some element: each is checked like a single one.
+        some.forEach((item, index) => {
+          const itemAt = joinPath(joinPath(at, "some"), `[${index}]`);
+          if (fields(item)) matcherIssues(item, itemAt, add, false);
+          else add(itemAt, "must be an object of fields an element of the array argument has");
+        });
+      } else if (!fields(some)) {
         add(
           joinPath(at, "some"),
-          'must be an object of fields: { "some": { … } } matches an array argument with an element that has them',
+          'must be an object of fields, or a non-empty list of them: { "some": { … } } matches an array argument with an element that has them, and { "some": [ { … }, { … } ] } one with an element for each',
         );
       } else if (Object.keys(rest).length > 0) {
         add(

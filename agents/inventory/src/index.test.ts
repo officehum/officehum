@@ -439,7 +439,7 @@ describe("inventory brief contract", () => {
         ...SCENARIOS.map(
           (id) => `pass  ${id} (${CRITICAL.includes(id) ? "critical" : "normal"}, 3/3 trials)`,
         ),
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 87–100% over 27 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

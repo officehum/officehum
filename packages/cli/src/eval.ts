@@ -38,11 +38,14 @@
  * A trial the model provider fails (an interrupted stream, a rate limit, a timeout, a server error)
  * says nothing about the role, so it is run again, up to `--retries N` times (default 2, 0 turns it
  * off), on the same provider and model. One that never finishes is reported `errored`, not failed;
- * if no graded trial fails the suite, the run is `incomplete` and exits `EXIT_INCOMPLETE` (3).
+ * if no graded trial fails the suite, the run is `incomplete` and exits `EXIT_INCOMPLETE` (3). A trial
+ * the scenario cannot grade (an unstubbed tool, an unscripted approval) is `errored` the same way, but
+ * not retried: the report says to fix the scenario.
  *
  * A scenario's judged reply assertions (`expect.reply.judged`) are graded by a judge
- * model: by default the live model the trials run on, so the run needs no second key; `--judge
- * provider/model` names another. A scripted run has no judge unless `--judge` names one, so it
+ * model: `--judge provider/model`, else the role's own default model, whichever `--model` the
+ * trials run on, so two runs that compare models are graded by the same judge. A run with no judged
+ * assertion opens no judge. A scripted run has no judge unless `--judge` names one, so it
  * reports each judged assertion skipped and the report says how many. A judge the provider fails,
  * or one that answers anything but PRESENT or ABSENT, makes the trial errored, retried like any.
  *
@@ -197,12 +200,13 @@ const EVAL_USAGE =
   "--trials sets every scenario's trial count; --normal-trials sets the normal scenarios' instead\n" +
   `--max-output-tokens caps each model request's output, reasoning included (default ${DEFAULT_EVAL_MAX_OUTPUT_TOKENS}); ` +
   "a trial whose reply hits it is errored, not graded\n" +
-  "judged reply assertions are graded by --judge, else by the live --model; a scripted run without " +
+  "judged reply assertions are graded by --judge, else by the role's default model whatever --model is; a scripted run without " +
   "--judge skips them and says so\n" +
   "a live run ends with one line of model usage: input tokens (cached), output tokens (reasoning) " +
   "and the estimated cost\n" +
   "exit codes: 0 passed, 1 failed, 2 usage error, 3 incomplete (the model provider did not " +
-  "complete a trial, even after --retries, default 2; repeat the run)";
+  "complete a trial, even after --retries, default 2, so repeat the run; or the scenario could not " +
+  "grade one, so fix the scenario)";
 
 /** The flags only a host's eval knows: office mode, its memory, an installed company. */
 const HOSTED_FLAGS: readonly string[] = ["--mode", "--memory", "--no-memory", "--company"];
@@ -463,11 +467,25 @@ export async function runEvalCommand(
   } else {
     model = await scriptedModel(script, scenarios, usage);
   }
-  // The judge is the trials' own live model unless --judge names another; never a fallback.
+  // The judge is fixed, never the model under comparison: --judge, else the role's default model,
+  // whatever --model says. A scripted run has none unless --judge names one, and a run with no judged
+  // assertion opens none, so it needs no second key.
+  const judged = scenarios.some((scenario) => (scenario.expect.reply?.judged?.length ?? 0) > 0);
+  const judgeRef: ModelRef | undefined =
+    parsed.judge !== undefined
+      ? parseModelRef(parsed.judge, "--judge")
+      : script === undefined && judged
+        ? {
+            provider: pkg.manifest.defaultModel.provider,
+            modelId: pkg.manifest.defaultModel.modelId,
+          }
+        : undefined;
   const judge =
-    parsed.judge === undefined
-      ? live
-      : await runModels(parseModelRef(parsed.judge, "--judge"), dependencies, "eval");
+    judgeRef === undefined
+      ? undefined
+      : live !== undefined && judgeRef.provider === ref.provider && judgeRef.modelId === ref.modelId
+        ? live
+        : await runModels(judgeRef, dependencies, "eval");
 
   // As an installed office: the role is given the company file's company, and reads its
   // handbook from an office layer written for the run, below any --overlay.

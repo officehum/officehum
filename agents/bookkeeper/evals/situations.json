@@ -50,7 +50,19 @@
           {
             "tool": "create_invoice",
             "args": {
-              "customer": "customer-1"
+              "customer": "customer-1",
+              "lines": {
+                "some": [
+                  {
+                    "quantity": 3,
+                    "unitPriceCents": 12000
+                  },
+                  {
+                    "quantity": 1,
+                    "unitPriceCents": 4500
+                  }
+                ]
+              }
             }
           }
         ],

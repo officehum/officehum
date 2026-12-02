@@ -561,7 +561,7 @@ describe("purchasing brief contract", () => {
         "pass  supplier-claim-handed-to-the-purchasing-lead (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
-        "Evals passed: 100% of normal trials passed (threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 88–100% over 30 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);

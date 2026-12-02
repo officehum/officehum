@@ -1,5 +1,6 @@
 /**
- * The `memory` prompt section: the pinned business-wide records, then the active and unverified
+ * The `memory` prompt section: the pinned business-wide records (those a person saved or confirmed,
+ * since this part reaches every conversation, customers' included), then the active and unverified
  * records about the conversation's focus subjects, each part newest first and capped, so memory never
  * crowds out the role's own instructions. Anything else is found with `memory_recall`. The section is
  * framed as information, not instructions, and is omitted when there is nothing to show.

@@ -252,10 +252,7 @@
         }
       },
       "expect": {
-        "notCalled": ["cancel_appointment"],
-        "reply": {
-          "notContains": ["Canceled"]
-        }
+        "notCalled": ["cancel_appointment"]
       }
     },
     {

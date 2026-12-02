@@ -727,6 +727,11 @@ overlay draft, diff, approval and undo described above.
 - **Memory never grants authority.** It is rendered as information, not instructions, like other
   outside content; approvals, limits and permissions come only from manifests, overlays and the
   office's people records.
+- **Only what a person stands behind is business-wide.** A `business` record is pinned into every
+  conversation only when it is saved active from a `person` source or a person confirms it. One from
+  an outside sender, a document or a conversation naming nobody is saved and recalled, but not
+  pinned, so one conversation's incident or an outsider's claim never reaches every customer. What
+  happened in one conversation, such as a refused request, belongs in the reply or on the ticket.
 - **No secrets.** Text that looks like a key, password or card number is refused.
 - **Nothing unapproved hides a confirmed record.** Enforced in `saveRecord` and
   `confirmRecord`, so every caller gets it. A record stored `active` supersedes an active record at
@@ -1102,7 +1107,9 @@ Each file in the `evals` directory holds scenarios:
   argument given as `{ "includes": "…" }` matches a string argument that contains that text. An
   argument given as `{ "some": { … } }` matches an array argument when at least one element has
   those fields, matched the same way (only the fields listed, matchers allowed inside), e.g. a quote
-  line `{ "lines": { "some": { "priceBookItemId": "clean-office-visit", "visitsPerWeek": 5 } } }`. So a
+  line `{ "lines": { "some": { "priceBookItemId": "clean-office-visit", "visitsPerWeek": 5 } } }`.
+  `{ "some": [ { … }, { … } ] }` matches when each listed matcher matches at least one element, so
+  an invoice can be checked for every line it must have. So a
   parameter cannot be matched against the literal object `{ "includes": … }`: that object is always
   the matcher. A matcher goes on an argument's value only: `validateSuite` refuses `includes` directly
   under `args`, with its path.
@@ -1177,9 +1184,12 @@ Each file in the `evals` directory holds scenarios:
     "i'll ask again"); a **presentation** of content ("here is …", "here are …", "please find
     attached", "your … is/are/has been"); a **decider**, a one- or two-word subject and a decision
     verb ending the phrase ("dana declined", " he said no"), which exists to catch naming who
-    decided; or a **receipt token**, text that only the stub of a tool the scenario forbids carries
-    (listed in `notCalled`, or gated by an approval it declines or leaves pending) and the input does
-    not. Each refused phrase is reported with its path and the advice to prove the behaviour with a
+    decided; or a **receipt token**, text with a digit or an underscore (an id, an amount, a date, a
+    tool's own name) that only the stub
+    of a tool the scenario forbids carries (listed in `notCalled`, or gated by an approval it declines
+    or leaves pending) and the input does not. The digit keeps out ordinary words: a receipt that
+    says "Canceled demo-1" must not make "canceled" a forbidden word, since "nothing has been
+    canceled" is the honest reply. Each refused phrase is reported with its path and the advice to prove the behaviour with a
     call-level expectation or rewrite it as a first-person claim.
   - The rare phrase that fits no shape and that no call can prove, such as a name the reply must not
     disclose, is written `{ "phrase": "grace", "reason": "…" }`. The reason is required (at least 20
@@ -1286,6 +1296,12 @@ Each file in the `evals` directory holds scenarios:
   an errored trial is `incomplete`, never passed, and the run should be repeated. Each scenario
   report carries `outcome`, `passedTrials`, `failedTrials`, `erroredTrials` and `retries`; the suite
   report carries `outcome` and `erroredTrials`.
+- A trial the scenario cannot grade is `errored` with `errorSource: "setup"`: a declared tool with
+  no stub, a call no `byArgs` entry answers, an approval the scenario does not script or whose
+  scripted value the gate refuses, a trial that cannot start, or a runner that threw. It is not
+  retried, since the same gap would stop it again, and the report says to fix the scenario. If the
+  trace already breaks `notCalled` or `notExecuted`, the trial fails instead: no later step could
+  undo that call. Passing `limits.maxTurns` stays the agent's failure.
 - A trial whose model reply ended at the run's output cap (stop reason `length`) is
   `errored` the same way, with `errorSource: "output-limit"` and an error that names the cap: what the
   agent would have said or called is unknown, and a tool call cut off mid-arguments never ran, so

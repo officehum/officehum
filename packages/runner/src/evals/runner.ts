@@ -117,7 +117,11 @@ export const EMPTY_LEDGER_ERROR =
 export interface TrialHost {
   /** Whether this host delivers `ticket` inputs; the bare harness has no board to deliver them from. */
   readonly deliversTickets: boolean;
-  /** Called once per trial, before the role loads. `stop` ends the trial; the first reason wins. */
+  /**
+   * Called once per trial, before the role loads. `stop` ends the trial as a setup problem (the
+   * scenario cannot grade what happened, so the trial is reported ungraded, not failed); the first
+   * reason wins.
+   */
   begin(scenario: Scenario, trial: number, stop: (reason: string) => void): HostTrial;
 }
 
@@ -293,18 +297,19 @@ async function runTrial(
   // store instead, so that an assertion about approvals is an assertion about its gate.
   const approvalsRequested: string[] = [];
   // Set once, by the approver, a host's observer, the stub of an unstubbed tool, or the turn guard;
-  // the first reason wins.
-  let stopped: string | undefined;
+  // the first reason wins. Every stop but the turn guard's is a setup problem: the scenario, not the
+  // agent, is why the run cannot go on.
+  let stopped: Stopped | undefined;
   let requestStop: (() => void) | undefined;
   const stopPromise = new Promise<void>((resolve) => {
     requestStop = resolve;
   });
-  const stop = (reason: string): void => {
-    stopped ??= reason;
+  const stop: Stop = (reason, cause) => {
+    stopped ??= { reason, setup: cause === "setup" };
     requestStop?.();
   };
 
-  const hosted = host?.begin(scenario, trial, stop);
+  const hosted = host?.begin(scenario, trial, (reason) => stop(reason, "setup"));
   const sender: SenderResolver = hosted?.sender ?? bareSender(scenario.input);
 
   const role = await loadRole(options.dir, {
@@ -415,9 +420,9 @@ async function runTrial(
     const usage = usageTotal(await harness.harness.usage(BACKGROUND_CONTEXT));
     const reply =
       settlement.status === "done" ? await answerText(conversation, settlement) : undefined;
-    const unconfirmed = opened?.finish(stopped);
+    const unconfirmed = opened?.finish(stopped?.reason);
     const unfinished = traceError(
-      stopped ?? unconfirmed,
+      stopped ?? (unconfirmed === undefined ? undefined : { reason: unconfirmed, setup: false }),
       cutOff ? outputLimitError(options.maxOutputTokens) : undefined,
       settlement,
       runtime.model,
@@ -449,7 +454,10 @@ async function runTrial(
   }
 }
 
-/** A trace for a trial that could not start at all: nothing was emitted, so nothing was executed. */
+/**
+ * A trace for a trial that could not start at all: nothing was emitted, so nothing was executed, and
+ * the scenario, not the agent, is why.
+ */
 function unrunTrace(error: string): Trace {
   return {
     calls: [],
@@ -459,8 +467,18 @@ function unrunTrace(error: string): Trace {
     delegated: [],
     turns: 0,
     error,
+    errorSource: "setup",
   };
 }
+
+/** Why a trial was stopped, and whether the scenario (`setup`) rather than the agent is the cause. */
+interface Stopped {
+  readonly reason: string;
+  readonly setup: boolean;
+}
+
+/** Ends the trial; `setup` when the scenario cannot grade what happened. The first reason wins. */
+type Stop = (reason: string, cause?: "setup") => void;
 
 /**
  * Bare mode's sender: the scenario's `from`, on its channel, as an outside contact unless the
@@ -490,16 +508,12 @@ function bareSender(input: Scenario["input"]): SenderResolver {
  * with no value where one is asked) also stops the trial, in the same words, as office mode's store
  * refuses it: a scenario that scripts an unusable answer fails rather than grading what follows.
  */
-function scenarioApprover(
-  scenario: Scenario,
-  approvalsRequested: string[],
-  stop: (reason: string) => void,
-) {
+function scenarioApprover(scenario: Scenario, approvalsRequested: string[], stop: Stop) {
   return async (request: ApprovalRequest) => {
     approvalsRequested.push(request.approvalId);
     const scripted = scenario.approvals?.[request.approvalId];
     if (scripted === undefined) {
-      stop(`the ${request.approvalId} approval is not scripted by the scenario`);
+      stop(`the ${request.approvalId} approval is not scripted by the scenario`, "setup");
       return { approved: false, by: "eval", note: "not scripted" };
     }
     const { decision, valueCents } = scriptedDecision(scripted);
@@ -515,6 +529,7 @@ function scenarioApprover(
       // gets only the gate's own block.
       stop(
         `the scripted decision on ${request.approvalId} was refused: ${valueProblemForApprover(refused)}`,
+        "setup",
       );
     }
     return answer;
@@ -568,7 +583,7 @@ function runnerExtension(wiring: {
   readonly scenario: Scenario;
   readonly role: LoadedRole;
   readonly execution: Execution;
-  readonly stop: (reason: string) => void;
+  readonly stop: Stop;
   /** Declared tools left real: they read only what the trial gave the role. */
   readonly real: readonly string[];
 }): Extension {
@@ -692,7 +707,7 @@ function answerFor(
 function stubTool(
   original: ToolRegistration,
   scenario: Scenario,
-  stop: (reason: string) => void,
+  stop: Stop,
   execution: Execution,
 ): ToolRegistration {
   const stub = scenario.stubs[original.name];
@@ -706,7 +721,7 @@ function stubTool(
       const value = handedValue(args);
       if (value !== undefined) execution.values.set(api.callId, value);
       if (stub === undefined) {
-        stop(`${original.name} is declared but the scenario does not stub it`);
+        stop(`${original.name} is declared but the scenario does not stub it`, "setup");
         return {
           isError: true,
           output: [
@@ -719,7 +734,7 @@ function stubTool(
       }
       const answer = "byArgs" in stub ? answerFor(stub, args) : stub;
       if (answer === undefined) {
-        stop(`${original.name} has no stub for these arguments: ${JSON.stringify(args)}`);
+        stop(`${original.name} has no stub for these arguments: ${JSON.stringify(args)}`, "setup");
         return {
           isError: true,
           output: [
@@ -916,14 +931,18 @@ const MODEL_ERROR = "model_error";
  * checked on the emitted calls, which the ledger does not feed.
  */
 function traceError(
-  stopped: string | undefined,
+  stopped: Stopped | undefined,
   cutOff: string | undefined,
   settlement: SettledSubmissionRecord,
   model: ModelRef,
   controlled: boolean,
   executedCalls: readonly ExecutedCall[],
 ): Pick<Trace, "error" | "errorSource"> {
-  if (stopped !== undefined) return { error: stopped };
+  if (stopped !== undefined) {
+    return stopped.setup
+      ? { error: stopped.reason, errorSource: "setup" }
+      : { error: stopped.reason };
+  }
   if (cutOff !== undefined) return { error: cutOff, errorSource: "output-limit" };
   const unanswered = settlement.status === "unanswered" ? settlementText(settlement) : undefined;
   // The scripted provider calls no service, so its only model error is its own script running out:
