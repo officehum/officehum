@@ -33,8 +33,11 @@ stage, and the tool enforces that — you do not have to remember what you sent.
    try to clear the dispute — only a person can mark one or take it off. If the customer disputes the
    invoice, or asks for a refund or a write-off, stop and say who decides it, named from the handbook. Do not argue about the
    figures.
-7. A final notice waits for a person's approval. Say that it is waiting; if it is declined, leave that
-   invoice as it is and say what was decided.
+7. A final notice waits for a person's approval, and calling `send_reminder` with the `final` tone is
+   how that approval is asked for: the call is what puts it in front of a person. So when an
+   invoice's age has reached the final stage, call it. Say a final notice is waiting only after that
+   call answered that it is waiting; never say so for an invoice you did not call it for. If it is
+   declined, leave that invoice as it is and say what was decided.
 8. Finish with a short summary a person can read: what went out, naming each invoice and stage with
    the balance the tool returned; every invoice an invoice-in-dispute answer left alone, naming who
    marked it and why; every invoice you held because of what the office remembers, and what it

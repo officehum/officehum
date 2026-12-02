@@ -162,6 +162,7 @@ function quoteDetails(quote: Quote) {
     currency: quote.currency,
     issuedOn: quote.issuedOn,
     validUntil: quote.validUntil,
+    createdAt: quote.createdAt,
     sentOn: quote.sentOn,
     acceptedOn: quote.acceptedOn,
     declinedOn: quote.declinedOn,
@@ -253,6 +254,11 @@ function quoteDetail(quote: Quote): string {
     `Subtotal ${money(quote.subtotalCents)}, ${discount}, total ${money(quote.totalCents)}.`,
     ...(quote.notes === null ? [] : [`Notes: ${quote.notes}`]),
   ].join("\n");
+}
+
+/** One of a client's quotes, on one line: where it stands, its total, and when the desk saved it. */
+function quoteLine(quote: Quote): string {
+  return `- ${quote.id} — ${statusText(quote)} — issued ${quote.issuedOn} — total ${money(quote.totalCents)} — saved ${quote.createdAt}`;
 }
 
 /** A quote's totals in one sentence: its lines, subtotal, discount, total and validity. */
@@ -471,14 +477,89 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     },
   });
 
+  /**
+   * A client's quotes, newest first, optionally only those saved since a time. `found` says whether
+   * any matched: `quote.request`'s completion check reads it with the ticket's client and the time
+   * the ticket was opened, so an older quote for the same client never shows the work was done.
+   */
+  const clientQuotes = async (desk: SalesDesk, client: string, createdSince?: string) => {
+    try {
+      const { lead, quotes } = await desk.listQuotes({
+        client,
+        ...(createdSince === undefined ? {} : { createdSince }),
+      });
+      const who = `${lead.company} (${lead.id})`;
+      const when = createdSince === undefined ? "" : ` made at or after ${createdSince}`;
+      const details = {
+        found: quotes.length > 0,
+        client: lead.id,
+        quotes: quotes.map(quoteDetails),
+      };
+      if (quotes.length === 0) {
+        return {
+          ...textResult(
+            createdSince === undefined
+              ? `${who} has no quotes.`
+              : `No quote for ${who} was made at or after ${createdSince}.`,
+          ),
+          details,
+        };
+      }
+      return {
+        ...textResult(
+          [
+            `Quotes for ${who}${when}${createdSince === undefined ? ", newest first" : ""}:`,
+            ...quotes.map(quoteLine),
+            "Read one with its quoteId for its lines.",
+          ].join("\n"),
+        ),
+        details,
+      };
+    } catch (error) {
+      if (!(error instanceof SalesDeskError)) throw error;
+      return refusal(error.message, { found: false, client });
+    }
+  };
+
   const getQuoteTool = defineTool({
     name: "get_quote",
     description:
-      "Read one quote by its id: its lead, lines, subtotal, discount, total and validity. Use it to re-quote an existing quote, for example with a discount, instead of guessing its quantities.",
-    parameters: obj({ quoteId: str({ description: "The quote's id, e.g. Q-3047" }) }),
+      "Read one quote by its id: its lead, lines, subtotal, discount, total and validity. Use it to re-quote an existing quote, for example with a discount, instead of guessing its quantities. Or give a client instead of an id to list that client's quotes, newest first, each with its status, total and when the desk saved it; with createdSince, only those saved at or after that time.",
+    parameters: obj({
+      quoteId: opt(
+        str({ description: "The quote's id, e.g. Q-3047. Give this or client, not both" }),
+      ),
+      client: opt(
+        str({
+          description:
+            "The client whose quotes to list: its lead id, e.g. L-204, or its company name as list_leads shows it. Give this or quoteId, not both",
+        }),
+      ),
+      createdSince: opt(
+        str({
+          description:
+            "With client only: list only quotes the desk saved at or after this time, ISO-8601, e.g. 2026-11-01T17:00:00.000Z",
+        }),
+      ),
+    }),
     replay: "safe",
     execute: async (args) => {
       const desk = requireDesk(dependencies.desk, "sales");
+      if (args.client !== undefined && args.quoteId === undefined) {
+        return clientQuotes(desk, args.client, args.createdSince);
+      }
+      if (args.quoteId === undefined || args.client !== undefined) {
+        return refusal(
+          "Give a quoteId to read one quote, or a client to list their quotes, not both and not neither.",
+          { found: false },
+        );
+      }
+      if (args.createdSince !== undefined) {
+        return refusal(
+          "createdSince applies to a client's quotes: give it with client, not with quoteId.",
+          { found: false, id: args.quoteId },
+        );
+      }
       try {
         const quote = await desk.getQuote(args.quoteId);
         return {

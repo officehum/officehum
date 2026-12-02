@@ -19,6 +19,7 @@ export {
   EXIT_INCOMPLETE,
   type InstalledCompany,
 } from "./eval.js";
+export type { HostJudge } from "./eval-judge.js";
 export { JUDGE_CHECK_USAGE } from "./judge-check.js";
 export { loweredLines, type StandingLowered } from "./lowered.js";
 export {

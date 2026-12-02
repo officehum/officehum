@@ -19,7 +19,7 @@
     {
       "name": "get_quote",
       "replay": "safe",
-      "description": "Read one quote by its id: its lead, lines, subtotal, discount, total and validity"
+      "description": "Read one quote by its id: its lead, lines, subtotal, discount, total and validity; or list one client's quotes, optionally only those saved since a time"
     },
     {
       "name": "search_price_book",
@@ -94,8 +94,15 @@
   "accepts": [
     {
       "type": "quote.request",
-      "description": "Quote a job for a prospect from the price book",
-      "done": [{ "person": true }]
+      "description": "Quote a job for a prospect from the price book. Name the client in the ticket's payload, by company name or lead id: { \"client\": \"Acme Dental\" }",
+      "done": [
+        {
+          "tool": "get_quote",
+          "args": { "client": "{ticket.data.client}", "createdSince": "{ticket.createdAt}" },
+          "expect": "found"
+        },
+        { "person": true }
+      ]
     },
     {
       "type": "lead.qualify",

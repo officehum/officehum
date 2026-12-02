@@ -2,8 +2,8 @@
  * Filling in a completion-evidence entry's arguments from the ticket it is checked against.
  *
  * `officehum.json` declares what must check out before a ticket is done (`accepts[].done`), and an
- * entry's arguments may name the ticket: `{ticket.id}` and `{ticket.data.<path>}`, the only two
- * placeholders the manifest validator admits. A host that runs the evidence resolves them here, so
+ * entry's arguments may name the ticket: `{ticket.id}`, `{ticket.createdAt}` and
+ * `{ticket.data.<path>}`, the only three placeholders the manifest validator admits. A host that runs the evidence resolves them here, so
  * every host reads a placeholder the same way and none of them substitutes anything else.
  */
 
@@ -17,6 +17,12 @@ export type EvidenceValue = string | number | boolean;
 export interface EvidenceTicket {
   readonly id: string;
   readonly data: unknown;
+  /**
+   * When the board opened the ticket, ISO-8601, for `{ticket.createdAt}`: a check can then ask for
+   * work done after the ticket, not an older record of the same kind. A ticket without it leaves the
+   * placeholder missing.
+   */
+  readonly createdAt?: string;
 }
 
 export type ResolvedEvidenceArgs =
@@ -35,6 +41,7 @@ function lookup(placeholder: string, ticket: EvidenceTicket): EvidenceValue | un
   if (!EVIDENCE_PLACEHOLDER.test(placeholder)) return undefined;
   const path = placeholder.slice(1, -1).split(".").slice(1);
   if (path[0] === "id") return ticket.id;
+  if (path[0] === "createdAt") return ticket.createdAt === "" ? undefined : ticket.createdAt;
   let current: unknown = ticket.data;
   for (const key of path.slice(1)) {
     if (current === null || typeof current !== "object" || Array.isArray(current)) return undefined;

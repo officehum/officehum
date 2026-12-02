@@ -141,6 +141,80 @@ describe("get_quote", () => {
     expect((result as { isError?: boolean }).isError).toBe(true);
     expect(details(result).found).toBe(false);
   });
+
+  // `quote.request`'s completion check (officehum.json): the board runs get_quote with the client the
+  // ticket names and the time the ticket was opened. Re-quoting a lead is normal, so it must find
+  // nothing before the work even when the client has an older quote, never another client's quote,
+  // and the new quote once it is made.
+  it("finds a client's quote made since a time, never an older one or another client's", async () => {
+    let now = new Date("2026-11-20T10:00:00.000Z");
+    const toolset = tools(fakeSalesDesk({ now: () => now }));
+    const quote = (leadId: string, id: string) =>
+      toolset.createQuote.execute(
+        { leadId, lines: [{ priceBookItemId: "hvac-filter", quantity: 2 }] },
+        call(id),
+        BACKGROUND_CONTEXT,
+      );
+    const check = (args: Record<string, string>, id: string) =>
+      toolset.getQuote.execute(args as never, call(id), BACKGROUND_CONTEXT);
+
+    const earlier = details(await quote("L-204", "earlier"));
+    now = new Date("2026-11-20T11:00:00.000Z");
+    const opened = now.toISOString();
+    const byName = { client: "Riverside Dental", createdSince: opened };
+
+    const before = await check(byName, "before");
+    expect(details(before)).toMatchObject({ found: false, quotes: [] });
+    expect((before as { isError?: boolean }).isError).toBeUndefined();
+    expect(text(before)).toBe(
+      `No quote for Riverside Dental (L-204) was made at or after ${opened}.`,
+    );
+
+    now = new Date("2026-11-20T11:05:00.000Z");
+    await quote("L-207", "other-client");
+    expect(details(await check(byName, "other"))).toMatchObject({ found: false, quotes: [] });
+
+    now = new Date("2026-11-20T11:10:00.000Z");
+    const made = details(await quote("L-204", "after"));
+    const after = await check(byName, "after");
+    expect(details(after)).toMatchObject({
+      found: true,
+      quotes: [{ id: made.id, leadId: "L-204", createdAt: "2026-11-20T11:10:00.000Z" }],
+    });
+    expect(details(after).quotes).toHaveLength(1);
+    expect(text(after)).toContain(
+      `Quotes for Riverside Dental (L-204) made at or after ${opened}:`,
+    );
+    expect(text(after)).toContain(`${String(made.id)} — draft, ready to send`);
+
+    // The lead id names the client too; with no time, every one of its quotes is listed, newest first.
+    const all = details(await check({ client: "l-204" }, "all"));
+    expect((all.quotes as { id: string }[]).map((entry) => entry.id)).toEqual([
+      made.id,
+      earlier.id,
+    ]);
+  });
+
+  it("asks for a quote id or a client, and a real time, before it reads anything", async () => {
+    const toolset = tools(desk());
+    const read = (args: Record<string, string>) =>
+      toolset.getQuote.execute(args as never, call("x"), BACKGROUND_CONTEXT);
+    for (const args of [
+      {},
+      { quoteId: "Q-3047", client: "L-211" },
+      { quoteId: "Q-3047", createdSince: "2026-11-01T00:00:00.000Z" },
+    ]) {
+      const result = await read(args);
+      expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(details(result).found).toBe(false);
+    }
+    const late = await read({ client: "L-211", createdSince: "after lunch" });
+    expect((late as { isError?: boolean }).isError).toBe(true);
+    expect(text(late)).toContain('"after lunch"');
+    const nobody = await read({ client: "Acme Widgets" });
+    expect((nobody as { isError?: boolean }).isError).toBe(true);
+    expect(text(nobody)).toContain("Riverside Dental");
+  });
 });
 
 describe("search_price_book", () => {

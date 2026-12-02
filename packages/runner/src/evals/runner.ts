@@ -69,6 +69,7 @@ import {
   type Engine,
   type ExecutedCall,
   engineArgs,
+  type ReplyJudge,
   type Scenario,
   type SenderResolver,
   type Stub,
@@ -92,6 +93,8 @@ export type { EvalModel } from "./judge.js";
 export interface TrialContext {
   /** The id of the ticket the trial's conversation works, in office mode; the board makes it at random. */
   readonly ticketId?: string;
+  /** When the board opened that ticket, ISO-8601: what a script's `{ticket.createdAt}` stands for. */
+  readonly ticketCreatedAt?: string;
 }
 
 /** The extension this runner installs; distinct from any role or skill extension name. */
@@ -190,11 +193,11 @@ export interface PiDurableRunnerOptions {
    */
   readonly company?: { readonly facts: CompanyRecord };
   /**
-   * The model that grades `expect.reply.judged`, through `modelJudge`. A live caller
-   * passes the model its trials run on unless told to use another. Omitted: the runner has no
-   * judge, and every judged assertion is reported skipped.
+   * What grades `expect.reply.judged`: a model, asked through `modelJudge`, or a ready judge a host
+   * supplies. Omitted: the runner has no judge, and every judged assertion is reported
+   * skipped.
    */
-  readonly judge?: EvalModel;
+  readonly judge?: EvalModel | ReplyJudge;
   /**
    * The most output tokens, reasoning included, any request of a trial or of its judge asks for
    *. A provider that reserves balance for a request's largest possible cost reserves
@@ -231,10 +234,14 @@ export function piDurableRunner(options: PiDurableRunnerOptions): AgentRunner {
     ...(options.judge === undefined
       ? {}
       : {
-          judge: modelJudge({
-            ...options.judge,
-            models: cappedModels(options.judge.models, options.maxOutputTokens),
-          }),
+          // A judge that is not a pi-ai model is used as it is.
+          judge:
+            "ask" in options.judge
+              ? options.judge
+              : modelJudge({
+                  ...options.judge,
+                  models: cappedModels(options.judge.models, options.maxOutputTokens),
+                }),
         }),
   };
 }

@@ -44,7 +44,8 @@
  *
  * A scenario's judged reply assertions (`expect.reply.judged`) are graded by a judge
  * model: `--judge provider/model`, else the role's own default model, whichever `--model` the
- * trials run on, so two runs that compare models are graded by the same judge. A run with no judged
+ * trials run on, so two runs that compare models are graded by the same judge. A host may supply its
+ * own judge and default (`EvalOffice.judge`). A run with no judged
  * assertion opens no judge. A scripted run has no judge unless `--judge` names one, so it
  * reports each judged assertion skipped and the report says how many. A judge the provider fails,
  * or one that answers anything but PRESENT or ABSENT, makes the trial errored, retried like any.
@@ -108,6 +109,7 @@ import {
   validateSuite,
 } from "@officehum/sdk";
 import type { CliDependencies, CliIo } from "./cli.js";
+import { type HostJudge, judgeName, openJudge } from "./eval-judge.js";
 import { loweredLines } from "./lowered.js";
 import { dataPackFor, importDataPack, knowledgePackFor, OFFICE_PACKS } from "./packs.js";
 import { parseModelRef, runModels } from "./run.js";
@@ -153,7 +155,7 @@ export interface InstalledCompany {
 
 /**
  * What a host adds to `officehum eval`: its office mode (`--mode`), its memory (`--memory`,
- * `--no-memory`) and an installed company (`--company FILE`). Without
+ * `--no-memory`), an installed company (`--company FILE`) and optionally its own judge. Without
  * one, those flags are unknown options and every run is bare.
  */
 export interface EvalOffice<Company extends InstalledCompany = InstalledCompany> {
@@ -169,6 +171,8 @@ export interface EvalOffice<Company extends InstalledCompany = InstalledCompany>
     readonly suites: readonly EvalSuite[];
     readonly scripts: readonly string[];
   };
+  /** The host's own judge and default judge, in place of the role's default model. */
+  readonly judge?: HostJudge;
   /** The runner for the run, in the mode and with the company asked for. */
   runner(
     options: Omit<PiDurableRunnerOptions, "company" | "host">,
@@ -474,25 +478,25 @@ export async function runEvalCommand(
   } else {
     model = await scriptedModel(script, scenarios, usage);
   }
-  // The judge is fixed, never the model under comparison: --judge, else the role's default model,
-  // whatever --model says. A scripted run has none unless --judge names one, and a run with no judged
-  // assertion opens none, so it needs no second key.
+  // The judge is fixed, never the model under comparison: --judge, else the host's default judge or
+  // the role's default model, whatever --model says. A scripted run has none unless --judge names one,
+  // and a run with no judged assertion opens none, so it needs no second key.
   const judged = scenarios.some((scenario) => (scenario.expect.reply?.judged?.length ?? 0) > 0);
   const judgeRef: ModelRef | undefined =
     parsed.judge !== undefined
       ? parseModelRef(parsed.judge, "--judge")
       : script === undefined && judged
-        ? {
+        ? (office?.judge?.defaultRef ?? {
             provider: pkg.manifest.defaultModel.provider,
             modelId: pkg.manifest.defaultModel.modelId,
-          }
+          })
         : undefined;
   const judge =
     judgeRef === undefined
       ? undefined
       : live !== undefined && judgeRef.provider === ref.provider && judgeRef.modelId === ref.modelId
         ? live
-        : await runModels(judgeRef, dependencies, "eval");
+        : await openJudge(judgeRef, dependencies, "eval", office?.judge);
 
   // As an installed office: the role is given the company file's company, and reads its
   // handbook from an office layer written for the run, below any --overlay.
@@ -548,7 +552,7 @@ export async function runEvalCommand(
   io.output(
     `Model: ${ref.provider}/${ref.modelId}${script === undefined ? "" : ` (script ${script.join(", ")})`}`,
   );
-  if (judge !== undefined) io.output(`Judge: ${judge.model.provider}/${judge.model.modelId}`);
+  if (judge !== undefined) io.output(`Judge: ${judgeName(judge)}`);
   // A live run's times are the model's; a scripted run's say nothing, and would make its output
   // differ on every run, so only a live run prints them. The --report file carries them either way.
   io.output(formatReport(report, { timing: script === undefined }));
@@ -612,7 +616,7 @@ function scriptFilesFor(parsed: EvalArguments, usage: string): readonly string[]
 
 /**
  * The scripted model factory: rebuilds the provider for every trial so the script replays each time,
- * with the trial's ticket for a script's `{ticket.id}`.
+ * with the trial's ticket for a script's `{ticket.id}` and `{ticket.createdAt}`.
  */
 async function scriptedModel(
   files: readonly string[],
@@ -631,10 +635,7 @@ async function scriptedModel(
   return (scenario: Scenario, _trial: number, trial: TrialContext): EvalModel => {
     const turns = script[scenario.id];
     if (turns === undefined) throw new Error(`No turns for ${scenario.id} in ${named}.`);
-    return scriptedProvider(
-      turns,
-      trial.ticketId === undefined ? {} : { ticketId: trial.ticketId },
-    );
+    return scriptedProvider(turns, trial);
   };
 }
 

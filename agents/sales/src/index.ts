@@ -30,7 +30,7 @@ import {
 } from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
-import { DEMO_NOW, fakeSalesDesk, type SalesDesk } from "./desk.js";
+import { fakeSalesDesk, type SalesDesk } from "./desk.js";
 import { closedDealGuard, salesTools } from "./tools.js";
 
 export {
@@ -67,6 +67,7 @@ export {
   type Activity,
   type ActivityDraft,
   type ActivityKind,
+  type ClientQuotes,
   DEMO_NOW,
   type FakeSalesDeskOptions,
   type FollowUp,
@@ -84,6 +85,7 @@ export {
   type Quote,
   type QuoteApprovalReason,
   type QuoteDraft,
+  type QuoteFilter,
   type QuoteLine,
   type QuoteLineDraft,
   type QuoteOutcome,
@@ -132,8 +134,9 @@ export interface SalesOptions {
   readonly approve?: Approver;
   /**
    * The clock the demonstration desk dates against: today for a quote, an outcome and a follow-up.
-   * Omitted: the demonstration date (`DEMO_NOW`), so the demo pipeline's dates stay coherent. A host's
-   * own desk keeps its own clock and ignores this.
+   * Omitted: the demonstration date (`DEMO_NOW`), so the demo pipeline's dates stay coherent, while a
+   * new quote's creation time is the real one (`FakeSalesDeskOptions.now`). A host's own desk keeps
+   * its own clock and ignores this.
    */
   readonly now?: () => Date;
 }
@@ -149,7 +152,7 @@ export default function sales(options: SalesOptions = {}): DefinedRole {
       ? fakeSalesDesk({
           priceBook: companyData(company, "priceBook"),
           weeksPerMonth: companyData(company, "quoting").weeksPerMonth,
-          now: options.now ?? (() => new Date(DEMO_NOW)),
+          ...(options.now === undefined ? {} : { now: options.now }),
           // "Today" on a quote, an outcome and a follow-up is the company's own day, not UTC's.
           timeZone: company.hours.timezone,
         })

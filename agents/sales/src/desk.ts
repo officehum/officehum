@@ -176,6 +176,11 @@ export interface Quote {
   readonly totalCents: number;
   readonly issuedOn: string;
   readonly validUntil: string;
+  /**
+   * When the desk saved the quote, ISO-8601: an instant, where `issuedOn` is only a day, so a quote
+   * made after a request can be told from one made earlier the same day.
+   */
+  readonly createdAt: string;
   readonly notes: string | null;
   /** `YYYY-MM-DD` the quote went to the client, or `null` while it has not. */
   readonly sentOn: string | null;
@@ -276,11 +281,32 @@ export interface PipelineReport {
   readonly quotes: readonly PipelineQuoteSummary[];
 }
 
+/** Which quotes `listQuotes` returns: one client's, optionally only those made since a time. */
+export interface QuoteFilter {
+  /** The client: its lead id, or its company name as the lead records it, in any case. */
+  readonly client: string;
+  /** ISO-8601: only quotes the desk saved at or after this time. */
+  readonly createdSince?: string;
+}
+
+/** One client's quotes, as `listQuotes` found them: the lead they belong to, and the quotes. */
+export interface ClientQuotes {
+  readonly lead: Lead;
+  /** Newest first. */
+  readonly quotes: readonly Quote[];
+}
+
 /** What the role needs from whatever system holds its leads and quotes. */
 export interface SalesDesk {
   listLeads(filter?: LeadFilter): Promise<readonly Lead[]>;
   /** One quote by its id, or a `SalesDeskError` naming the id when there is none. */
   getQuote(id: string): Promise<Quote>;
+  /**
+   * One client's quotes, newest first. A host desk must refuse a client that is no lead
+   * (`not_found`) and a `createdSince` that is not a time (`invalid`), never answer either with an
+   * empty list: an empty list says the client has no such quote.
+   */
+  listQuotes(filter: QuoteFilter): Promise<ClientQuotes>;
   /**
    * Prices a quote from the book and saves it: a `draft` ready to send, or `awaiting_approval` when it
    * carries a discount or its subtotal is above `quoteLimitCents`. A line with `visitsPerWeek` must
@@ -384,7 +410,12 @@ export interface FakeSalesDeskOptions {
   readonly priceBook?: readonly PriceBookItem[];
   /** The weeks in a month a recurring line is counted with; the company's own when omitted. */
   readonly weeksPerMonth?: number;
-  /** The clock, so a receipt's dates are reproducible in a test; `DEMO_NOW` when omitted. */
+  /**
+   * The clock, so a receipt's dates are reproducible in a test. Omitted, a quote's days are the
+   * demonstration date's (`DEMO_NOW`), so the demo pipeline stays coherent, but the time it is saved
+   * at (`createdAt`) is the real one: it is compared with when a request for the quote was opened,
+   * which is real.
+   */
   readonly now?: () => Date;
   /**
    * The IANA time zone the desk reads "today" in, for a quote's dates, an outcome and a follow-up;
@@ -453,6 +484,7 @@ export function fakeSalesDesk(options: FakeSalesDeskOptions = {}): SalesDesk {
   const weeksPerMonth =
     options.weeksPerMonth ?? companyData(loadCompanyFacts(), "quoting").weeksPerMonth;
   const clock = options.now ?? (() => new Date(DEMO_NOW));
+  const savedAt = options.now ?? (() => new Date());
   const timeZone = options.timeZone ?? loadCompanyFacts().hours.timezone;
   /** Today as `YYYY-MM-DD`, the company's own day: the only date form a receipt carries. */
   const today = (): string => localDate(clock(), timeZone);
@@ -479,6 +511,23 @@ export function fakeSalesDesk(options: FakeSalesDeskOptions = {}): SalesDesk {
       const known = leads.map((candidate) => `${candidate.id} (${candidate.company})`).join(", ");
       throw new SalesDeskError(
         `No lead has the id ${JSON.stringify(id)}. The pipeline holds: ${known}.`,
+        "not_found",
+      );
+    }
+    return lead;
+  };
+
+  /** A client named by its lead id or its company name, either in any case. */
+  const findClient = (client: string): Lead => {
+    const wanted = client.trim().toLowerCase();
+    const lead = leads.find(
+      (candidate) =>
+        candidate.id.toLowerCase() === wanted || candidate.company.toLowerCase() === wanted,
+    );
+    if (lead === undefined) {
+      const known = leads.map((candidate) => `${candidate.id} (${candidate.company})`).join(", ");
+      throw new SalesDeskError(
+        `No lead is ${JSON.stringify(client)}, by id or company name. The pipeline holds: ${known}.`,
         "not_found",
       );
     }
@@ -570,6 +619,21 @@ export function fakeSalesDesk(options: FakeSalesDeskOptions = {}): SalesDesk {
       return findQuote(id);
     },
 
+    async listQuotes(filter: QuoteFilter): Promise<ClientQuotes> {
+      const lead = findClient(filter.client);
+      const since = filter.createdSince === undefined ? undefined : Date.parse(filter.createdSince);
+      if (since !== undefined && Number.isNaN(since)) {
+        throw new SalesDeskError(
+          `createdSince must be a time written ISO-8601, e.g. 2026-11-01T17:00:00.000Z; ${JSON.stringify(filter.createdSince)} is not.`,
+        );
+      }
+      const quotes = [...quotesById.values()]
+        .filter((quote) => quote.leadId === lead.id)
+        .filter((quote) => since === undefined || Date.parse(quote.createdAt) >= since)
+        .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+      return { lead: { ...lead }, quotes };
+    },
+
     async createQuote(
       draft: QuoteDraft,
       {
@@ -628,6 +692,7 @@ export function fakeSalesDesk(options: FakeSalesDeskOptions = {}): SalesDesk {
         totalCents: subtotalCents - discountCents,
         issuedOn,
         validUntil: addDays(issuedOn, validForDays),
+        createdAt: savedAt().toISOString(),
         notes: draft.notes ?? null,
         sentOn: null,
         acceptedOn: null,

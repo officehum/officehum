@@ -185,6 +185,16 @@ describe("sales package", () => {
     for (const accept of roleManifest.accepts) {
       expect(accept.done?.length ?? 0).toBeGreaterThan(0);
     }
+    // The board checks a quote for the named client was made after the ticket before a person is
+    // asked: an older quote for the same client (a re-quote's starting point) does not count.
+    expect(roleManifest.accepts.find((accept) => accept.type === "quote.request")?.done).toEqual([
+      {
+        tool: "get_quote",
+        args: { client: "{ticket.data.client}", createdSince: "{ticket.createdAt}" },
+        expect: "found",
+      },
+      { person: true },
+    ]);
     const accepted = new Set(roleManifest.accepts.map((accept) => accept.type));
     for (const dispatch of roleManifest.dispatches ?? []) {
       expect(accepted.has(dispatch.type)).toBe(false);

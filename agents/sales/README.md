@@ -66,12 +66,23 @@ A scripted run counts the calls the model *intended*, including ones an approval
 says the wiring holds, not how the role behaves. Only a live run shows how the model acts on the same
 scenarios.
 
+**A quote request is checked before a person confirms it.** In an office, a `quote.request` ticket
+names the client in its payload, by company name or lead id (`{ "client": "Acme Dental" }`). When the
+role replies that it is done, the office runs `get_quote` for that client itself, limited to quotes
+saved at or after the moment the ticket was opened (`{ticket.createdAt}`). Re-quoting a client is
+normal, so an older quote for the same client does not count: until a new one is saved, the check
+finds nothing and the reply is refused with that reason. Once it is saved, the ticket waits for a
+person to confirm. A request that rightly ends with no quote never passes: the third refused reply
+blocks the ticket and hands it to a person, who cancels it. On the demonstration desk a quote's days
+are the demonstration date's, but the time it is saved at is the real one, so it compares with the
+ticket's.
+
 ## What it does
 
 | Tool | Replay | What it is for |
 | --- | --- | --- |
 | `list_leads` | safe | The pipeline, filtered by stage or by a search on the company, contact or site |
-| `get_quote` | safe | One existing quote by its id: lead, lines, subtotal, discount, total and validity |
+| `get_quote` | safe | One existing quote by its id: lead, lines, subtotal, discount, total and validity. Or, given a `client` (lead id or company name), that client's quotes, newest first, each with when the desk saved it; `createdSince` keeps only those saved at or after a time |
 | `search_price_book` | safe | The price book item a quote line is built from, with its unit, price and minimum |
 | `create_quote` | unsafe | A quote the desk prices from the book, one line per service: items and quantities (and `visitsPerWeek` for a recurring per-visit line), never prices or counts. A discounted or over-limit quote is saved awaiting approval (quoting skill) |
 | `request_quote_approval` | unsafe | Asks a person to approve a quote the desk held, by its id; on a yes it is a draft ready to send (quoting skill) |

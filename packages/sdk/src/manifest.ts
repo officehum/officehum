@@ -1096,14 +1096,17 @@ export function subagentIssues(
   });
 }
 
-/** `{ticket.id}` and `{ticket.data.<path>}` are the only interpolation a completion argument may use. */
+/**
+ * `{ticket.id}`, `{ticket.createdAt}` (when the board opened the ticket, ISO-8601) and
+ * `{ticket.data.<path>}` are the only interpolation a completion argument may use.
+ */
 export const EVIDENCE_PLACEHOLDER =
-  /^\{ticket\.(?:id|data\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\}$/;
+  /^\{ticket\.(?:id|createdAt|data\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\}$/;
 
 /**
  * Completion evidence must name a tool of this role that is safe to re-run and changes nothing — the
  * host runs it, never the model
- * — and interpolate only `{ticket.id}` and `{ticket.data.<path>}`.
+ * — and interpolate only `{ticket.id}`, `{ticket.createdAt}` and `{ticket.data.<path>}`.
  */
 function doneIssues(manifest: AgentManifest, add: (path: string, message: string) => void) {
   const tools = new Map(manifest.tools.map((tool) => [tool.name, tool]));
@@ -1135,7 +1138,7 @@ function doneIssues(manifest: AgentManifest, add: (path: string, message: string
           if (EVIDENCE_PLACEHOLDER.test(placeholder)) continue;
           add(
             `${at}.args.${flag}`,
-            `${show(placeholder)} is not an interpolation; the only two are {ticket.id} and {ticket.data.<path>}`,
+            `${show(placeholder)} is not an interpolation; the only three are {ticket.id}, {ticket.createdAt} and {ticket.data.<path>}`,
           );
         }
       }

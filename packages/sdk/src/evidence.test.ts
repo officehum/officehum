@@ -57,6 +57,30 @@ describe("resolveEvidenceArgs", () => {
     });
   });
 
+  it("fills the ticket's creation time, alone or inside other text", () => {
+    const created = { ...TICKET, createdAt: "2026-12-02T09:30:00.000Z" };
+    expect(
+      resolveEvidenceArgs(
+        { since: "{ticket.createdAt}", label: "after {ticket.createdAt}", id: "{ticket.id}" },
+        created,
+      ),
+    ).toEqual({
+      ok: true,
+      args: {
+        since: "2026-12-02T09:30:00.000Z",
+        label: "after 2026-12-02T09:30:00.000Z",
+        id: "t-1",
+      },
+    });
+  });
+
+  it("reports the creation time missing when the ticket carries none", () => {
+    expect(resolveEvidenceArgs({ since: "{ticket.createdAt}" }, TICKET)).toEqual({
+      ok: false,
+      missing: ["{ticket.createdAt}"],
+    });
+  });
+
   it("does not read inherited properties or a ticket with no data", () => {
     expect(resolveEvidenceArgs({ a: "{ticket.data.constructor}" }, { id: "t", data: {} })).toEqual({
       ok: false,

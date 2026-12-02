@@ -118,20 +118,37 @@ export type ScriptedProviderOptions = {
    */
   readonly ticketId?: string;
   /**
+   * When the board opened that ticket, ISO-8601. `{ticket.createdAt}` in a scripted tool call's
+   * string arguments becomes it, as `{ticket.id}` becomes the id: completion evidence's other
+   * placeholder that only the board knows.
+   */
+  readonly ticketCreatedAt?: string;
+  /**
    * Holds a request until the promise it returns resolves: how a test keeps a run in flight (a
    * restart mid-run, a timeout). Gets the request's 1-based number; undefined answers at once.
    */
   readonly hold?: (request: number) => Promise<void> | undefined;
 };
 
-/** The placeholder `ScriptedProviderOptions.ticketId` fills. */
-const TICKET_ID = "{ticket.id}";
+/** Each ticket placeholder a script may carry, with the value the options give it. */
+function ticketPlaceholders(options: ScriptedProviderOptions): ReadonlyMap<string, string> {
+  const filled = new Map<string, string>();
+  if (options.ticketId !== undefined) filled.set("{ticket.id}", options.ticketId);
+  if (options.ticketCreatedAt !== undefined) {
+    filled.set("{ticket.createdAt}", options.ticketCreatedAt);
+  }
+  return filled;
+}
 
-/** A turn with `{ticket.id}` filled in every string argument of its tool calls, at any depth. */
-function withTicket(turn: ScriptedTurn, ticketId: string | undefined): ScriptedTurn {
-  if (ticketId === undefined || "text" in turn) return turn;
+/** A turn with each ticket placeholder filled in every string argument of its tool calls, at any depth. */
+function withTicket(turn: ScriptedTurn, ticket: ReadonlyMap<string, string>): ScriptedTurn {
+  if (ticket.size === 0 || "text" in turn) return turn;
   const fill = (value: JsonValue): JsonValue => {
-    if (typeof value === "string") return value.replaceAll(TICKET_ID, ticketId);
+    if (typeof value === "string") {
+      let text = value;
+      for (const [placeholder, filled] of ticket) text = text.replaceAll(placeholder, filled);
+      return text;
+    }
     if (Array.isArray(value)) return value.map(fill);
     if (value !== null && typeof value === "object") {
       return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, fill(entry)]));
@@ -244,7 +261,7 @@ export function scriptedProvider(
     script,
     options.modelId ?? SCRIPTED_MODEL_ID,
     () => undefined,
-    options.ticketId,
+    ticketPlaceholders(options),
     options.hold,
   );
 }
@@ -274,7 +291,7 @@ export function flakyProvider(
     script,
     options.modelId ?? SCRIPTED_MODEL_ID,
     fail,
-    options.ticketId,
+    ticketPlaceholders(options),
   );
 }
 
@@ -284,7 +301,7 @@ function playback(
   script: ScriptedScript,
   modelId: string,
   fail: (request: number) => string | undefined,
-  ticketId: string | undefined,
+  ticket: ReadonlyMap<string, string>,
   hold?: (request: number) => Promise<void> | undefined,
 ): ScriptedModel {
   const faux = fauxProvider({
@@ -322,7 +339,7 @@ function playback(
       return { ...failed, provider: model.provider, model: model.id };
     }
     answered += 1;
-    return assistantFor(withTicket(turnFor(context.messages, answered - 1), ticketId), model);
+    return assistantFor(withTicket(turnFor(context.messages, answered - 1), ticket), model);
   };
   faux.setResponses([respond]);
 

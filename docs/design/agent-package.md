@@ -982,9 +982,12 @@ that finishes a ticket.
 | `file` | Looks up the file id the reply attached under that name | The host's file store holds it |
 | `person` | Moves the ticket to `awaiting_confirmation` and asks a person | That person confirms it |
 
-Arguments are filled from the ticket: `{ticket.id}`, and `{ticket.data.<path>}` from the data the
-ticket was opened with (`agent_dispatch`'s `payload`). A placeholder the ticket cannot fill fails
-the check; the host never runs a check half-addressed. A check the host has no means to run
+Arguments are filled from the ticket: `{ticket.id}`, `{ticket.createdAt}` (when the board opened
+the ticket, as an ISO-8601 time), and `{ticket.data.<path>}` from the data the ticket was opened
+with (`agent_dispatch`'s `payload`). These three are the only placeholders. The creation time lets a
+check ask for work done after the ticket, where an older record of the same kind would otherwise
+already match (a lead quoted before). A placeholder the ticket cannot fill fails the check; the
+host never runs a check half-addressed. A check the host has no means to run
 (no engine, no file store) fails too. It is never skipped.
 
 What happens next:
@@ -1205,8 +1208,10 @@ Each file in the `evals` directory holds scenarios:
     The SDK makes no model call: the runner supplies a `ReplyJudge` (`AgentRunner.judge`), and the
     Pi Durable runner's sends the prompt through the trial's provider path (`modelJudge`), at
     temperature 0 except on a reasoning model, whose provider fixes its sampling. `officehum eval`
-    judges with the live model the trials run on, or the one `--judge provider/model` names; it
-    never falls back to another provider. Each judged assertion is graded like any expectation: a
+    judges with the role's default model, whatever model the trials run on, or the one
+    `--judge provider/model` names; it
+    never falls back to another provider. A host's command line may supply a judge of its own and
+    its default (`EvalOffice.judge`), a `ReplyJudge` the runner uses as it is. Each judged assertion is graded like any expectation: a
     verdict other than the expected one fails the trial (for a `critical` scenario, the scenario).
     A judge the provider fails, or an answer that is neither word, is no verdict: the attempt is
     `errored` and retried under the rule below, never passed. Each trial's `trace.judged` records,

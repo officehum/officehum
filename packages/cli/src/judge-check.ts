@@ -5,9 +5,10 @@
  * trusted in a suite; `packages/sdk/src/fixtures/judged-promise-replies.json` is the set for the
  * promise claim the Bookkeeper and Front Desk suites judge.
  *
- * The judge defaults to the model new role conversations run on. It calls a live provider, so it
- * needs that provider's key; a provider failure stops the check, since it says nothing about
- * agreement. Exits 0 when every case agrees, 1 otherwise.
+ * The judge defaults to the model new role conversations run on, or to the host's default judge
+ * when the host's command line supplies one. A live provider needs that provider's key; a judge
+ * failure stops the check, since it says nothing about agreement. Exits 0 when every case agrees, 1
+ * otherwise.
  */
 
 import { readFile } from "node:fs/promises";
@@ -15,7 +16,8 @@ import { PAPER_MODEL_REF } from "@officehum/provider-paper";
 import { modelJudge } from "@officehum/runner";
 import { checkJudge, formatIssue, validateJudgeFixture } from "@officehum/sdk";
 import type { CliDependencies, CliIo } from "./cli.js";
-import { parseModelRef, runModels } from "./run.js";
+import { type HostJudge, openJudge } from "./eval-judge.js";
+import { parseModelRef } from "./run.js";
 import { UsageError } from "./usage-error.js";
 
 export const JUDGE_CHECK_USAGE = "officehum judge-check FIXTURE [--judge provider/model]";
@@ -24,6 +26,7 @@ export async function runJudgeCheckCommand(
   args: readonly string[],
   io: CliIo,
   dependencies: CliDependencies,
+  host?: HostJudge,
 ): Promise<number> {
   let file: string | undefined;
   let judgeSpec: string | undefined;
@@ -59,8 +62,12 @@ export async function runJudgeCheckCommand(
     for (const issue of checked.issues) io.error(formatIssue(issue));
     return 1;
   }
-  const ref = judgeSpec === undefined ? PAPER_MODEL_REF : parseModelRef(judgeSpec, "--judge");
-  const judge = modelJudge(await runModels(ref, dependencies, "judge-check"));
+  const ref =
+    judgeSpec === undefined
+      ? (host?.defaultRef ?? PAPER_MODEL_REF)
+      : parseModelRef(judgeSpec, "--judge");
+  const opened = await openJudge(ref, dependencies, "judge-check", host);
+  const judge = "ask" in opened ? opened : modelJudge(opened);
 
   const result = await checkJudge(checked.value, judge);
   io.output(`Judge: ${result.model} (prompt ${result.promptVersion})`);

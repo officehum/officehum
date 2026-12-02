@@ -131,6 +131,8 @@ function demoQuote(
   const discountCents = Math.round((subtotalCents * discountPercent) / 100);
   return {
     ...fields,
+    // Saved at the demonstration clock's time of day on the day it was issued.
+    createdAt: `${fields.issuedOn}T17:00:00.000Z`,
     status: approvalReasons.length > 0 ? "awaiting_approval" : sentOn === null ? "draft" : "sent",
     approvalReasons,
     quoteLimitCents: DEMO_QUOTE_LIMIT_CENTS,

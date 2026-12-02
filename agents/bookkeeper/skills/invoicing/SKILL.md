@@ -9,6 +9,9 @@ description: Turn a completed job into an invoice with the right lines. Use when
    looks like the same job with `get_invoice`.
 3. Build the lines from the job: one line per piece of work, each with a description, a quantity and
    a unit price in the job's currency. Take the unit price from the job; never invent or round it.
+   If a line has no price in the job ("the usual call-out", "the standard rate"), stop before
+   creating anything: ask for that line's price and create no invoice until you have it. The price
+   list in the handbook is not the job's price; never fill a missing price from it.
 4. Create the invoice with `create_invoice`, passing the customer, the lines, how many days until it
    is due, and the job reference. The billing system works out each line amount and the total.
    On an `invoice.create` ticket, the job reference is the `jobReference` in the ticket's payload:

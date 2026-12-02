@@ -756,7 +756,29 @@ describe("validateManifest", () => {
       },
     ];
     expect(messages(withFields({ accepts }))).toEqual([
-      'officehum.json › accepts[0].done[0].args.sku: "{ticket.data}" is not an interpolation; the only two are {ticket.id} and {ticket.data.<path>}',
+      'officehum.json › accepts[0].done[0].args.sku: "{ticket.data}" is not an interpolation; the only three are {ticket.id}, {ticket.createdAt} and {ticket.data.<path>}',
+    ]);
+  });
+
+  it("accepts the ticket's creation time, and still reports an unknown placeholder with its path", () => {
+    const accepts = [
+      {
+        type: "booking.request",
+        description: "Book",
+        done: [
+          {
+            engine: ["levels"],
+            args: {
+              since: "{ticket.createdAt}",
+              label: "made after {ticket.createdAt}",
+              when: "{ticket.created}",
+            },
+          },
+        ],
+      },
+    ];
+    expect(messages(withFields({ accepts }))).toEqual([
+      'officehum.json › accepts[0].done[0].args.when: "{ticket.created}" is not an interpolation; the only three are {ticket.id}, {ticket.createdAt} and {ticket.data.<path>}',
     ]);
   });
 

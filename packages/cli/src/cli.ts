@@ -309,7 +309,8 @@ export async function runCli(
     if (command === "run") return await runRun(rest, io, dependencies);
     if (command === "review") return await runReview(rest, io);
     if (command === "eval") return await runEvalCommand(rest, io, dependencies, extension?.eval);
-    if (command === "judge-check") return await runJudgeCheckCommand(rest, io, dependencies);
+    if (command === "judge-check")
+      return await runJudgeCheckCommand(rest, io, dependencies, extension?.eval?.judge);
     if (command === "verify-role") return await runVerifyRoleCommand(rest, io, dependencies);
     const hosted = command === undefined ? undefined : extension?.commands[command];
     if (hosted !== undefined) {

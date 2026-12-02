@@ -122,7 +122,7 @@ Rules, enforced by `@officehum/sdk` (`validatePackage`, `checkAgent`, `checkFour
   agent replies to a ticket, never the model (a failed check keeps the ticket open; see "Completion
   evidence" in `docs/design/agent-package.md`): an engine check that returns findings, a declared tool that is safe to re-run and does not write, whose result reports
   `found`, a file the result attaches, or `{ "person": true }`. All entries must pass.
-  `{ticket.id}` and `{ticket.data.<path>}` are the only interpolation. A tool entry passes only
+  `{ticket.id}`, `{ticket.createdAt}` and `{ticket.data.<path>}` are the only interpolation. A tool entry passes only
   arguments its tool takes (`checkAgent` refuses the others), and it should ask about this ticket's
   work: a list that reads the same before the work as after proves nothing. Where no tool can show
   the work, declare `{ "person": true }` alone.
