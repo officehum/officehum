@@ -17,6 +17,7 @@
     "sync-company": "node scripts/sync-company.ts",
     "licences": "node scripts/licence-scan.ts",
     "publish-check": "node scripts/publish-check.ts",
+    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
     "test": "vitest run",
     "test:all-format": "npm run build && vitest run packages/tools-paper-office/src/all-format-acceptance.test.ts packages/tools-paper-office/src/fixtures.test.ts packages/tools-paper-office/src/word-fixtures.test.ts packages/tools-paper-office/src/pptx-fixtures.test.ts packages/tools-paper-office/src/xlsx-fixtures.test.ts packages/tools-paper-office/src/review-service.test.ts packages/tools-paper-office/src/review.test.ts packages/tools-paper-office/src/publish-tool.test.ts packages/tools-paper-office/src/portability.test.ts",
     "lint": "biome check .",

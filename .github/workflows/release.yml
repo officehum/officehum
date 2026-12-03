@@ -68,10 +68,9 @@ jobs:
       - run: npm ci
       - uses: changesets/action/version@v2.1.2
         with:
-          # The lockfile records each workspace's version, so it moves with the bumps.
-          script: >-
-            npx changeset version &&
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          # The action runs this without a shell, so the two steps live in one npm script: the
+          # version bumps, then the lockfile, which records each workspace's version.
+          script: npm run version-packages
           commit-message: Version packages
           pr-title: Version packages
 
