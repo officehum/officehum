@@ -23,7 +23,8 @@
     "dist",
     "python",
     "requirements.lock",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public",

@@ -61,9 +61,24 @@ describe("publish check catches", () => {
       .map((issue) => issue.message);
     expect(messages).toEqual([
       'publishConfig must be { "access": "public", "provenance": true }',
-      expect.stringContaining('dependencies.@officehum/sdk is "*"; pin it to "0.0.0"'),
+      // The SDK's own version, so the case still holds once a release has moved it.
+      expect.stringContaining(`dependencies.@officehum/sdk is "*"; pin it to "${sdk.pkg.version}"`),
       expect.stringContaining("@officehum/private-app is private"),
     ]);
+  });
+
+  it("a licence other than Apache 2.0", () => {
+    const messages = metadataIssues([{ ...sdk, pkg: { ...sdk.pkg, license: "MIT" } }]).map(
+      (issue) => issue.message,
+    );
+    expect(messages).toContain('license is "MIT"; set it to "Apache-2.0"');
+  });
+
+  it("a tarball without its LICENSE or NOTICE", () => {
+    const packed = new Map([[sdk.pkg.name, ["package.json", "README.md", "dist/index.js"]]]);
+    const messages = tarballIssues([sdk], packed).map((issue) => issue.message);
+    expect(messages).toContain("the tarball has no LICENSE");
+    expect(messages).toContain('the tarball has no NOTICE; add "NOTICE" to files');
   });
 
   it("a test file and a missing entry point in a tarball", () => {

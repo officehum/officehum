@@ -34,7 +34,8 @@
     "role.sources.json",
     "skills",
     "evals",
-    "evals.smoke.json"
+    "evals.smoke.json",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public",

@@ -23,7 +23,8 @@
     "dist",
     "python",
     "tessdata",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public",

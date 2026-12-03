@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "schema"
+    "schema",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public",

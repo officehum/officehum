@@ -1,0 +1,116 @@
+# Releases the @officehum/* packages to npm with changesets. See docs/releasing.md.
+#
+# On every push to main:
+#   plan     builds, runs the pre-publish check, and asks changesets what to do: "version" when
+#            changesets are pending, "publish" when a package's version is not on npm yet, else
+#            "none".
+#   version  opens or updates the "Version packages" pull request. Publishes nothing. A pull request
+#            opened with the workflow's own token starts no other workflow, so close and reopen it
+#            before merging to run the required check.
+#   publish  runs in the `npm` environment, which waits for a maintainer's approval, then runs
+#            `changeset publish` (dependency order, with provenance) and pushes the release tags.
+#            npm authenticates it with trusted publishing (this workflow's GitHub OIDC identity), so
+#            no token is needed. For a package's very first version, which trusted publishing cannot
+#            create, a short-lived token can be stored as the `npm` environment's NPM_TOKEN secret
+#            and deleted after that release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# One release run at a time, and a newer push never cancels a publish half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Nothing by default; each job asks for what it needs.
+permissions: {}
+
+jobs:
+  plan:
+    # Releases come from the public repository only; a copy of this file anywhere else does nothing.
+    if: github.repository == 'officehum/officehum'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run publish-check
+      - id: mode
+        uses: changesets/action/select-mode@v2.1.2 # it has no moving v2 tag
+
+  version:
+    needs: plan
+    if: needs.plan.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the changeset-release/main branch
+      pull-requests: write # open or update the "Version packages" pull request
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: changesets/action/version@v2.1.2
+        with:
+          # The lockfile records each workspace's version, so it moves with the bumps.
+          script: >-
+            npx changeset version &&
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          commit-message: Version packages
+          pr-title: Version packages
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment make every publish wait for approval.
+    environment: npm
+    permissions:
+      contents: write # push the release tags
+      id-token: write # trusted publishing and provenance use this workflow's GitHub OIDC identity
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          # Writes an .npmrc that reads a token from NODE_AUTH_TOKEN, used only when the npm
+          # environment holds NPM_TOKEN; npm tries trusted publishing first.
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install --global npm@11.21.3
+      - run: npm ci
+      - run: npm run build
+      - run: npm run publish-check
+      - name: Set the tagger for release tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Publish to npm
+        env:
+          # Empty unless the npm environment holds NPM_TOKEN (first release of a new package only).
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+        run: npx changeset publish
+      - name: Push release tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --tags

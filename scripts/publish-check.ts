@@ -4,12 +4,13 @@
  * (the release job runs it before publishing). It reads the built `dist/` folders, so it runs after
  * `npm run build`.
  *
- * - **Metadata.** Every publishable workspace carries the repository's licence (field and `LICENSE`
- *   file), a README, `repository` with its directory, `engines`, Pi keywords and a public, provenance-
+ * - **Metadata.** Every publishable workspace is Apache 2.0: `"license": "Apache-2.0"`, and copies
+ *   of the root `LICENSE` and `NOTICE` (which the licence requires to travel with the code), a README, `repository` with its directory, `engines`, Pi keywords and a public, provenance-
  *   signed `publishConfig`. A sibling dependency is pinned to that sibling's version (never `*` or a
  *   `workspace:` range, which npm would publish as written), and never names a private workspace. The
  *   changesets ignore list is exactly the private workspaces.
- * - **Tarballs.** What `npm pack` would ship holds the package's entry points, README and licence, and
+ * - **Tarballs.** What `npm pack` would ship holds the package's entry points, README, `LICENSE` and
+ *   `NOTICE`, and
  *   no tests, fixtures, env files or secrets (common API key and token shapes, and PEM private
  *   keys), and no source map that points outside the package.
  * - **Roles.** `validatePackage` passes on every role in `agents/`.
@@ -84,6 +85,12 @@ export const ROLE_THIRD_PARTY = [
   "yaml",
 ] as const;
 
+/** The licence every published package carries, with the root `LICENSE` and `NOTICE` copied in. */
+export const LICENSE_ID = "Apache-2.0";
+
+/** Files every tarball ships: npm adds the first three itself, `NOTICE` only when `files` lists it. */
+export const REQUIRED_TARBALL_FILES = ["package.json", "README.md", "LICENSE", "NOTICE"] as const;
+
 /** Keywords every published package carries, so it is found next to other Pi packages. */
 export const REQUIRED_KEYWORDS = ["officehum", "pi-durable"] as const;
 
@@ -103,8 +110,10 @@ export function workspaces(): Workspace[] {
 /** Package metadata, sibling ranges, private dependencies and the changesets ignore list. */
 export function metadataIssues(all: readonly Workspace[] = workspaces()): PublishIssue[] {
   const issues: PublishIssue[] = [];
-  const rootLicense = readJson<{ license?: string }>(join(root, "package.json")).license;
-  const licenseText = readFileSync(join(root, "LICENSE"), "utf8");
+  const copies = ["LICENSE", "NOTICE"].map((name) => ({
+    name,
+    text: readFileSync(join(root, name), "utf8"),
+  }));
   const byName = new Map(all.map((workspace) => [workspace.pkg.name, workspace]));
 
   for (const { dir, pkg } of all) {
@@ -112,13 +121,15 @@ export function metadataIssues(all: readonly Workspace[] = workspaces()): Publis
     const add = (message: string): void => {
       issues.push({ package: pkg.name, message });
     };
-    if (pkg.license !== rootLicense) {
-      add(`license is ${show(pkg.license)}; set it to the repository's ${show(rootLicense)}`);
+    if (pkg.license !== LICENSE_ID) {
+      add(`license is ${show(pkg.license)}; set it to ${show(LICENSE_ID)}`);
     }
-    const licenseFile = join(root, dir, "LICENSE");
-    if (!existsSync(licenseFile)) add(`${dir}/LICENSE is missing; copy the root LICENSE into it`);
-    else if (readFileSync(licenseFile, "utf8") !== licenseText) {
-      add(`${dir}/LICENSE differs from the root LICENSE; copy the root one over it`);
+    for (const { name, text } of copies) {
+      const file = join(root, dir, name);
+      if (!existsSync(file)) add(`${dir}/${name} is missing; copy the root ${name} into it`);
+      else if (readFileSync(file, "utf8") !== text) {
+        add(`${dir}/${name} differs from the root ${name}; copy the root one over it`);
+      }
     }
     if (!existsSync(join(root, dir, "README.md"))) add(`${dir}/README.md is missing`);
     if (pkg.repository?.directory !== dir || pkg.repository.url === undefined) {
@@ -208,7 +219,7 @@ export function dryRunPack(): Map<string, string[]> {
   return new Map(results.map((result) => [result.name, result.files.map((file) => file.path)]));
 }
 
-/** Tarball contents of every publishable workspace: entry points, README, licence, nothing private. */
+/** What every publishable tarball holds: entry points, README, LICENSE, NOTICE, nothing private. */
 export function tarballIssues(
   all: readonly Workspace[] = workspaces(),
   packed: ReadonlyMap<string, readonly string[]> = dryRunPack(),
@@ -225,8 +236,14 @@ export function tarballIssues(
       continue;
     }
     const shipped = new Set(files);
-    for (const required of ["package.json", "README.md", "LICENSE"]) {
-      if (!shipped.has(required)) add(`the tarball has no ${required}`);
+    for (const required of REQUIRED_TARBALL_FILES) {
+      if (!shipped.has(required)) {
+        add(
+          required === "NOTICE"
+            ? 'the tarball has no NOTICE; add "NOTICE" to files'
+            : `the tarball has no ${required}`,
+        );
+      }
     }
     if (!files.some((file) => file.startsWith("dist/"))) {
       add("the tarball has no dist/; run npm run build first");

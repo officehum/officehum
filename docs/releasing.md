@@ -1,11 +1,11 @@
 # Releasing the `@officehum/*` packages
 
 Each `@officehum/*` package has its own version (independent versioning with
-[changesets](https://github.com/changesets/changesets)). Maintainers will cut releases: the intent is that
-they publish to npm from CI, never from a laptop, every release carries npm's signed provenance (a
-public record tying the tarball to the commit and the workflow run that built it), and nothing
-publishes until the pre-publish check passes. The release workflow is not added yet (CI runs only
-`ci.yml`, the check), and nothing is published to npm yet.
+[changesets](https://github.com/changesets/changesets)). Maintainers cut releases: they publish to npm
+from CI (`.github/workflows/release.yml`), never from a laptop, every release carries npm's signed
+provenance (a public record tying the tarball to the commit and the workflow run that built it), every
+publish waits for a maintainer's approval, and nothing publishes until the pre-publish check passes.
+Nothing is published to npm yet; the first release is 0.1.0 for every package.
 
 As a contributor you add a changeset with your change; you never bump a version or publish.
 
@@ -38,19 +38,21 @@ uses the package; it becomes the changelog entry. Commit the file with the chang
 Changesets merge to `main` with the changes they describe. When maintainers cut a release, `changeset
 version` turns the pending changesets into version bumps, moves the pins in dependents and writes each
 package's `CHANGELOG.md`, in a "Version packages" pull request where every version and changelog is
-read before anything goes public. Once that pull request merges, a release workflow (not added yet)
-is to publish the new versions in dependency order and tag each release (`@officehum/sdk@0.1.0`).
+read before anything goes public. Once that pull request merges, the release workflow publishes the
+new versions in dependency order, after a maintainer approves it, and tags each release
+(`@officehum/sdk@0.1.0`).
 
 ## The pre-publish check
 
 `npm run publish-check` (after `npm run build`) and `scripts/publish-check.test.ts` in the normal
 suite check:
 
-- every publishable package's metadata: the licence (field and a `LICENSE` copy), a README,
+- every publishable package's metadata: `"license": "Apache-2.0"`, copies of the root `LICENSE` and
+  `NOTICE` (with `"NOTICE"` in `files`, since npm adds only the licence by itself), a README,
   `repository`, `engines`, the `officehum` and `pi-durable` keywords, and
   `publishConfig: { "access": "public", "provenance": true }`;
 - sibling dependencies pinned to the sibling's current version, never `*`;
-- each `npm pack` tarball holds its entry points, README and licence, and no tests, fixtures, env
+- each `npm pack` tarball holds its entry points, README, `LICENSE` and `NOTICE`, and no tests, fixtures, env
   files, npm config, Python bytecode, secret-shaped strings or source maps pointing outside the
   package;
 - `validatePackage` on every role;
@@ -61,7 +63,7 @@ suite check:
   so it runs offline; it also checks the published dependency list of the role and everything it
   brings needs nothing outside that set.
 
-`LICENSE` in each package is a copy of the root one; if the root licence changes, copy it again
+`LICENSE` and `NOTICE` in each package are copies of the root ones; if either changes, copy it again
 (the check fails until every copy matches).
 
 ## Which packages are published
