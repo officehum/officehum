@@ -148,7 +148,7 @@ describe("safety package", () => {
   });
 
   it("keeps the decisions with a person in mayNot, and accepts safety work", () => {
-    expect(roleManifest.department).toBe("operations");
+    expect(roleManifest.department).toBe("quality-safety");
     expect(roleManifest.channels).toEqual(["email", "chat"]);
     const mayNot = (roleManifest.mayNot ?? []).map((rule) => rule.action).join("\n");
     for (const phrase of [

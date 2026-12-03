@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "purchasing",
   "name": "Purchasing",
-  "department": "operations",
+  "department": "supply-chain",
   "role": "Buys supplies from approved suppliers inside the spending limit; asks a person above it or for a new supplier",
   "defaultModel": {
     "provider": "paper",

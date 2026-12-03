@@ -176,7 +176,7 @@ directories untouched.
 | `schema` | `1`. Bumped only with a migration. |
 | `role.id` | Kebab-case. The role extension's name and the board's assignee id. |
 | `role.name`, `role.role` | Display name; one-line job description (≤ 120 characters). |
-| `role.department` | `front-office`, `finance`, `operations`, `sales`, `marketing` or `people`. |
+| `role.department` | `front-office`, `finance`, `operations`, `sales`, `marketing`, `people`, `it`, `supply-chain` or `quality-safety`. |
 | `role.defaultModel` | `provider`, `modelId` and an optional `thinkingLevel`. |
 | `role.runtimes[]` | Programs the host must provide: `name` and a version range, e.g. `python3` `>=3.10`. |
 | `role.engine` | The `command` run from the package root. Its program must be a declared runtime. |

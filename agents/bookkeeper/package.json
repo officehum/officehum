@@ -10,7 +10,7 @@
     "ai-agents",
     "officehum-role"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/officehum/officehum.git",

@@ -320,7 +320,7 @@ describe("generateRole", () => {
     expect(pkg.name).toBe("@officehum/sample-index");
     expect(pkg.version).toBe("0.1.0");
     expect(pkg.type).toBe("module");
-    expect(pkg.license).toBe("MIT");
+    expect(pkg.license).toBe("Apache-2.0");
     // Pi Durable, pi-ai and pi-schema are peers at the repo's range; the SDK is a dependency.
     expect(pkg.peerDependencies).toEqual({
       "@earendil-works/pi-ai": "1.7.x",

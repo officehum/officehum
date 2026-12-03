@@ -44,7 +44,10 @@
         "operations",
         "sales",
         "marketing",
-        "people"
+        "people",
+        "it",
+        "supply-chain",
+        "quality-safety"
       ]
     },
     "role": {

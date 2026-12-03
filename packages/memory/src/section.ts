@@ -23,7 +23,7 @@ import { tokensOf } from "@officehum/sdk";
 import type { MemoryOptions } from "./extension.js";
 import { framedRecords, newestFirst, recordLine } from "./format.js";
 import type { MemoryRecord } from "./record.js";
-import { readFocus, readIndex, readRecords } from "./storage.js";
+import { readFocus, readIndex, readRecords, type TextCodec } from "./storage.js";
 import { type MemoryView, visibleIn } from "./view.js";
 
 type Context = Parameters<ToolExecutionApi["commit"]>[1];
@@ -45,7 +45,9 @@ export interface MemorySectionContent {
 }
 
 /** The section, showing only what the host's `viewOf` lets this conversation see. */
-export function memorySection(options: Pick<MemoryOptions, "viewOf"> = {}): PromptSection {
+export function memorySection(
+  options: Pick<MemoryOptions, "viewOf" | "codec"> = {},
+): PromptSection {
   return section(MEMORY_SECTION_KEY, async (input, context) => {
     const view = await options.viewOf?.({
       conversationId: input.conversationId,
@@ -53,7 +55,15 @@ export function memorySection(options: Pick<MemoryOptions, "viewOf"> = {}): Prom
       context,
     });
     const focus = await readFocus(input.read, input.conversationId, context);
-    return (await memorySectionContent({ read: input.read, focus, view, context })).text;
+    return (
+      await memorySectionContent({
+        read: input.read,
+        focus,
+        view,
+        context,
+        ...(options.codec === undefined ? {} : { codec: options.codec }),
+      })
+    ).text;
   });
 }
 
@@ -65,18 +75,20 @@ export async function memorySectionContent(input: {
   /** What the conversation may see; undefined in a bare harness, which sees every record. */
   readonly view: MemoryView | undefined;
   readonly context: Context;
+  /** How the host keeps record text at rest; omitted: as written. */
+  readonly codec?: TextCodec;
 }): Promise<MemorySectionContent> {
-  const { read, view, context } = input;
+  const { read, view, context, codec } = input;
   const shown = (record: MemoryRecord) => SHOWN.has(record.status) && visibleIn(view, record);
   const index = await readIndex(read, context);
   const pinned = new Set(index.pinned);
-  const business = (await readRecords(read, "business", context)).filter(
+  const business = (await readRecords(read, "business", context, codec)).filter(
     (record) => pinned.has(record.id) && shown(record),
   );
   const focus: MemoryRecord[] = [];
   for (const about of input.focus) {
     if (about === "business") continue;
-    focus.push(...(await readRecords(read, about, context)).filter(shown));
+    focus.push(...(await readRecords(read, about, context, codec)).filter(shown));
   }
   const parts = [
     capped("Business-wide:", business, BUSINESS_TOKENS),

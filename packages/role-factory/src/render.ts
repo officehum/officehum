@@ -159,7 +159,7 @@ export function packageJson(spec: RoleSpec): string {
     name: `@officehum/${spec.role.id}`,
     version: PACKAGE_VERSION,
     description: oneLine(spec.role.role),
-    license: "MIT",
+    license: "Apache-2.0",
     type: "module",
     main: "./src/index.ts",
     peerDependencies: Object.fromEntries(

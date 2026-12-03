@@ -24,6 +24,9 @@ export const DEPARTMENTS = [
   "sales",
   "marketing",
   "people",
+  "it",
+  "supply-chain",
+  "quality-safety",
 ] as const;
 
 /** Where a role may face the business's own customers. */

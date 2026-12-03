@@ -26,6 +26,7 @@ const TOP_LEVEL = new Set([
   "CODE_OF_CONDUCT.md",
   "CONTRIBUTING.md",
   "LICENSE",
+  "NOTICE",
   "README.md",
   "SECURITY.md",
   "THIRD_PARTY_NOTICES.md",

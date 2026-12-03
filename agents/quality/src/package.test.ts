@@ -162,7 +162,7 @@ describe("quality package", () => {
   });
 
   it("hands credits, staff matters, concessions and contracts to a person, and accepts quality work", () => {
-    expect(roleManifest.department).toBe("operations");
+    expect(roleManifest.department).toBe("quality-safety");
     expect(roleManifest.channels).toEqual(["email", "chat"]);
     const mayNot = (roleManifest.mayNot ?? []).map((rule) => rule.action).join("\n");
     expect(mayNot).toContain("credit");

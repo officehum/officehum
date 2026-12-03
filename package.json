@@ -2,7 +2,7 @@
   "name": "officehum",
   "private": true,
   "description": "Office Hum's free agents: portable Pi Durable roles for a business, each installable, runnable and testable on its own.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=22.19.0"

@@ -24,6 +24,7 @@ import { guardToolResult } from "@officehum/sdk";
 import type { Category, Kind, MemoryRecord, MemorySource } from "./record.js";
 import type { ScanResult } from "./scan.js";
 import { memorySection } from "./section.js";
+import type { TextCodec } from "./storage.js";
 import { memoryTools } from "./tools.js";
 import type { MemoryView, ViewInput } from "./view.js";
 
@@ -119,6 +120,12 @@ export interface MemoryOptions {
    * not call it again. Omitted: nothing more is written.
    */
   readonly onSaved?: (input: SavedInput) => void | Promise<void>;
+  /**
+   * How the host keeps each record's text at rest (sealed with a key of the host's, say): applied
+   * where records are written and read, so tools and the section see plain text, and a record the
+   * codec cannot open is left out of every read. Omitted, for a bare harness: stored as written.
+   */
+  readonly codec?: TextCodec;
   /** The clock records are dated by. Omitted: the system clock. */
   readonly now?: () => Date;
   /**

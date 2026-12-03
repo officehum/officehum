@@ -5,7 +5,7 @@ Status: accepted (2026-10-07) · Applies to every package under `agents/`
 ## Decision
 
 Every Office Hum role (Front Desk, Bookkeeper, Office Manager, and every department role after them)
-is a **portable Pi Durable agent**: a free, MIT-licensed package, on GitHub, to be published on npm, that anyone can
+is a **portable Pi Durable agent**: a free, Apache 2.0-licensed package, on GitHub, to be published on npm, that anyone can
 install into **any** Pi Durable 1.7.x harness, with or without Office Hum. Roles are part of Office
 Hum's free offering.
 
@@ -23,7 +23,7 @@ Hosts: officehum run · your own Pi Durable harness · Office Hum's office
   hand a role its approver, verified sender, clock, app clients and tool packs; apply overlays
         │ installs, composes and configures; never modifies
         ▼
-Role packages — portable Pi Durable agents (MIT, on npm and GitHub)
+Role packages — portable Pi Durable agents (Apache 2.0, on npm and GitHub)
   AGENTS.md · APPEND_SYSTEM.md · skills/ · officehum.json · tools · approval gate · evals
         │ run on
         ▼
@@ -689,6 +689,16 @@ transcript. The extension works in a bare Pi Durable harness with no extra datab
 office harness shares the same memory, and rewinding or forking a conversation does not lose it.
 A host may add a search index and a review queue on top.
 
+**A host may seal the text.** `memoryExtension({ codec })` takes a `TextCodec` (`seal(id, text)`,
+`open(id, sealed)`), applied where a record is written (`saveRecord`) and where records are read, so
+the tools, the section and the storage functions a host calls (which take the same codec as their
+last argument) only ever see plain text. When `open` answers undefined (the host destroyed that
+record's key) the record is left out of every read. A host makes a record deletable this way:
+Pi Durable keeps every version of a document, so text edited out of one stays in its history,
+but text sealed under a key the host can destroy does not stay readable. `removeRecord` takes a
+record out of its subject's records or archive for the host's own deletion. With no codec, text is
+stored as written.
+
 A record has a subject (`business`, `customer:<system>:<id>`, `vendor:…`, `person:<id>`,
 `agent:<role>`, `topic:<slug>`; the memory tools lower-case a customer's or vendor's system, so
 `customer:QuickBooks:42` and `customer:quickbooks:42` are one subject), a kind (`fact`, `preference`, `rule`, `procedure`), a category, its
@@ -741,7 +751,10 @@ overlay draft, diff, approval and undo described above.
   declining it leaves the old record untouched. An `unverified` save (an outside sender's) naming an
   active record is refused; the claim can still be saved as an unconfirmed note beside it.
 - **History is kept.** A correction supersedes the old record; temporary facts carry a review date;
-  people can see, correct and permanently delete what agents remember about them.
+  people can see and correct what agents remember about them. Deleting a record for good is a
+  host's: with a codec, it destroys the record's key. What it cannot reach is the host's to say:
+  conversations that saved, recalled or were shown the record keep its text, as do backups and
+  whatever was sent to a model provider.
 
 The prompt section is capped (about 600 tokens of business-wide records plus about 800 for the
 subjects of the current ticket), so memory never crowds out the role's own instructions; anything
@@ -909,7 +922,7 @@ connectors and skills, asking a person (`approvals`) and release gates (`evals`)
 | `schemaVersion` | `1`. Bumped only with a migration; the Office reads the previous version for one more release. |
 | `id` | Kebab-case. The role extension's name and the board's assignee id. |
 | `name`, `role` | Display name; one-line job description (≤ 120 characters). |
-| `department` | `front-office`, `finance`, `operations`, `sales`, `marketing` or `people`. |
+| `department` | `front-office`, `finance`, `operations`, `sales`, `marketing`, `people`, `it`, `supply-chain` or `quality-safety`. |
 | `defaultModel` | `provider` and `modelId`, optional `thinkingLevel`. Overlays can change it. |
 | `runtimes[]` | Programs the host must provide: `name` and a version range, e.g. `python3` `>=3.10`. |
 | `engine` | `command` run from the package root, e.g. `["python3", "engine/engine.py"]`. Its program must be a declared runtime. |

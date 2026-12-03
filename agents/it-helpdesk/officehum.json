@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "it-helpdesk",
   "name": "IT Help Desk",
-  "department": "operations",
+  "department": "it",
   "role": "Logs IT tickets, resets a sender's own password, keeps the asset register, and asks a person before account changes",
   "defaultModel": {
     "provider": "paper",

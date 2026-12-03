@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "quality",
   "name": "Quality",
-  "department": "operations",
+  "department": "quality-safety",
   "role": "Scores inspections from the checklist, runs non-conformance reports to verification, and asks a person to close them",
   "defaultModel": {
     "provider": "paper",

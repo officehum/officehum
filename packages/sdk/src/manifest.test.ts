@@ -22,6 +22,10 @@ describe("validateManifest", () => {
     expect(result.ok && result.value.id).toBe("sample-desk");
   });
 
+  it.each(["it", "supply-chain", "quality-safety"])("accepts the %s department", (department) => {
+    expect(messages(withFields({ department }))).toEqual([]);
+  });
+
   it("explains a bad replay value with the allowed values and what it got", () => {
     const tools = [
       { name: "check_schedule", replay: "safe" },
@@ -76,7 +80,7 @@ describe("validateManifest", () => {
     expect(messages(manifest)).toEqual(
       expect.arrayContaining([
         'officehum.json › id: must be kebab-case, like "front-desk" (got "Sample Desk")',
-        'officehum.json › department: must be one of "front-office", "finance", "operations", "sales", "marketing", "people" (got "legal")',
+        'officehum.json › department: must be one of "front-office", "finance", "operations", "sales", "marketing", "people", "it", "supply-chain", "quality-safety" (got "legal")',
         "officehum.json › extra: is not a known field",
         "officehum.json › role: is required",
       ]),

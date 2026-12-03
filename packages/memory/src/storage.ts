@@ -15,6 +15,10 @@
  *
  * Reads outside a commit go through a `DocumentReader` (a tool's `api` or a section's `input.read`)
  * and treat an absent document as empty. Writes are functions of a commit's `tx`.
+ *
+ * A host may keep each record's text sealed at rest (`TextCodec`): it is sealed where a record is
+ * written (`saveRecord`) and opened where a record is handed out (`opened`), so everything else sees
+ * plain records. Without one, text is stored as written.
  */
 
 import {
@@ -27,6 +31,16 @@ import {
 import { type MemoryRecord, PROTECTED_CATEGORIES } from "./record.js";
 
 type Context = Parameters<ToolExecutionApi["commit"]>[1];
+
+/**
+ * How a host keeps record text at rest. `seal` gives what is stored for a new record's text; `open`
+ * gives the text back, or undefined when the record can no longer be opened (its host deleted it),
+ * and every read then leaves that record out. Omitted: text is stored as written.
+ */
+export interface TextCodec {
+  seal(id: string, text: string): string;
+  open(id: string, sealed: string): string | undefined;
+}
 
 /** The most records one subject keeps that are not superseded. */
 export const MAX_RECORDS = 200;
@@ -79,8 +93,22 @@ export async function readRecords(
   read: DocumentReader,
   about: string,
   context: Context,
+  codec?: TextCodec,
 ): Promise<readonly MemoryRecord[]> {
-  return (await read.snapshot(MemoryDoc, about, context))?.records ?? [];
+  return readable((await read.snapshot(MemoryDoc, about, context))?.records ?? [], codec);
+}
+
+/** A subject's current records, then its archive. */
+export async function readSubject(
+  read: DocumentReader,
+  about: string,
+  context: Context,
+  codec?: TextCodec,
+): Promise<readonly MemoryRecord[]> {
+  return [
+    ...(await readRecords(read, about, context, codec)),
+    ...readable((await read.snapshot(ArchiveDoc, about, context))?.records ?? [], codec),
+  ];
 }
 
 export async function readIndex(read: DocumentReader, context: Context): Promise<MemoryIndex> {
@@ -152,10 +180,15 @@ export async function saveRecord(
   record: MemoryRecord,
   visible: Visible = everyRecord,
   authority: WriteAuthority = {},
+  codec?: TextCodec,
 ): Promise<SaveOutcome> {
   const doc = await tx.doc(MemoryDoc, record.about, null);
   const existing = doc.records.find((candidate) => candidate.id === record.id);
   if (existing !== undefined) {
+    const shown = opened(existing, codec);
+    if (shown === undefined) {
+      return { kind: "refused", message: `${record.id} was deleted, so it is not saved again.` };
+    }
     // A replay says what holds now: a proposal still waiting on the confirmed record it names.
     const waiting =
       existing.status === "proposed" &&
@@ -163,8 +196,8 @@ export async function saveRecord(
         (candidate) => candidate.id === existing.supersedes && candidate.status === "active",
       );
     return waiting
-      ? { kind: "existing", record: plain(existing), pending: true }
-      : { kind: "existing", record: plain(existing) };
+      ? { kind: "existing", record: shown, pending: true }
+      : { kind: "existing", record: shown };
   }
 
   if (authority.owner !== true && isProtectedCategory(record.category)) {
@@ -173,9 +206,11 @@ export async function saveRecord(
   const replaced =
     record.supersedes === undefined
       ? -1
-      : doc.records.findIndex(
-          (candidate) => candidate.id === record.supersedes && visible(plain(candidate)),
-        );
+      : doc.records.findIndex((candidate) => {
+          if (candidate.id !== record.supersedes) return false;
+          const shown = opened(candidate, codec);
+          return shown !== undefined && visible(shown);
+        });
   if (record.supersedes !== undefined && replaced === -1) {
     return {
       kind: "refused",
@@ -206,7 +241,10 @@ export async function saveRecord(
 
   const index = await tx.doc(IndexDoc);
   if (superseding) await archive(tx, doc, replaced, index);
-  doc.records.push(record);
+  // The one place a record's text is written.
+  doc.records.push(
+    codec === undefined ? record : { ...record, text: codec.seal(record.id, record.text) },
+  );
   index.subjects[record.about] = { count: doc.records.length, updatedAt: record.createdAt };
   // A business-wide record reaches every conversation, customers' included, so only one a person
   // stands behind is pinned. Any other is still saved and recalled, and `confirmRecord` pins it once
@@ -255,11 +293,12 @@ export async function retireRecord(
   at: string,
   visible: Visible = everyRecord,
   authority: WriteAuthority = {},
+  codec?: TextCodec,
 ): Promise<RetireOutcome> {
-  const found = await locate(tx, id, visible);
+  const found = await locate(tx, id, visible, codec);
   if (found === undefined) return { kind: "missing" };
-  const { record, index } = found;
-  if (record.status === "retired") return { kind: "already", record: plain(record) };
+  const { record, index, text } = found;
+  if (record.status === "retired") return { kind: "already", record: withText(record, text) };
   if (authority.owner !== true && isProtectedCategory(record.category)) {
     return { kind: "refused", message: protectedRecordMessage(record) };
   }
@@ -267,7 +306,7 @@ export async function retireRecord(
   record.retiredReason = reason;
   unpin(index, id);
   touch(index, record.about, at);
-  return { kind: "retired", record: plain(record) };
+  return { kind: "retired", record: withText(record, text) };
 }
 
 export type ConfirmOutcome =
@@ -290,11 +329,12 @@ export async function confirmRecord(
   at: string,
   visible: Visible = everyRecord,
   authority: WriteAuthority = {},
+  codec?: TextCodec,
 ): Promise<ConfirmOutcome> {
-  const found = await locate(tx, id, visible);
+  const found = await locate(tx, id, visible, codec);
   if (found === undefined) return { kind: "missing" };
-  const { record, index, doc } = found;
-  if (record.status === "active") return { kind: "already", record: plain(record) };
+  const { record, index, doc, text } = found;
+  if (record.status === "active") return { kind: "already", record: withText(record, text) };
   if (record.status !== "unverified" && record.status !== "proposed") {
     return {
       kind: "refused",
@@ -327,7 +367,7 @@ export async function confirmRecord(
   if (replaced !== -1) await archive(tx, doc, replaced, index);
   if (record.about === "business" && !index.pinned.includes(id)) index.pinned.push(id);
   touch(index, record.about, at);
-  return { kind: "confirmed", record: plain(record) };
+  return { kind: "confirmed", record: withText(record, text) };
 }
 
 export type ReviewDateOutcome =
@@ -349,22 +389,25 @@ export async function setReviewDate(
   by: string,
   at: string,
   visible: Visible = everyRecord,
+  codec?: TextCodec,
 ): Promise<ReviewDateOutcome> {
-  const found = await locate(tx, id, visible);
+  const found = await locate(tx, id, visible, codec);
   if (found === undefined) return { kind: "missing" };
-  const { record, index } = found;
+  const { record, index, text } = found;
   if (record.status === "retired" || record.status === "superseded") {
     return {
       kind: "refused",
       message: `${id} is ${record.status}, so it has no review date to set.`,
     };
   }
-  if ((record.reviewAt ?? null) === reviewAt) return { kind: "already", record: plain(record) };
+  if ((record.reviewAt ?? null) === reviewAt) {
+    return { kind: "already", record: withText(record, text) };
+  }
   if (reviewAt === null) delete record.reviewAt;
   else record.reviewAt = reviewAt;
   record.reviewDates = [...(record.reviewDates ?? []), { reviewAt, by, at }];
   touch(index, record.about, at);
-  return { kind: "set", record: plain(record) };
+  return { kind: "set", record: withText(record, text) };
 }
 
 /**
@@ -374,13 +417,36 @@ export async function setReviewDate(
 export async function readAllRecords(
   read: DocumentReader,
   context: Context,
+  codec?: TextCodec,
 ): Promise<readonly MemoryRecord[]> {
   const records: MemoryRecord[] = [];
   for (const about of Object.keys((await readIndex(read, context)).subjects)) {
-    records.push(...(await readRecords(read, about, context)));
-    records.push(...((await read.snapshot(ArchiveDoc, about, context))?.records ?? []));
+    records.push(...(await readSubject(read, about, context, codec)));
   }
   return records;
+}
+
+/**
+ * Takes a record about `about` out of storage altogether, from its current records or its archive,
+ * unpinned. A host's deletion uses it; the extension never does. True when it was there.
+ */
+export async function removeRecord(tx: Tx, about: string, id: string): Promise<boolean> {
+  const index = await tx.doc(IndexDoc);
+  const subject = index.subjects[about];
+  if (subject === undefined) return false;
+  const current = await tx.doc(MemoryDoc, about, null);
+  const at = current.records.findIndex((record) => record.id === id);
+  if (at !== -1) {
+    current.records.splice(at, 1);
+    unpin(index, id);
+    index.subjects[about] = { ...subject, count: current.records.length };
+    return true;
+  }
+  const archived = await tx.doc(ArchiveDoc, about, null);
+  const old = archived.records.findIndex((record) => record.id === id);
+  if (old === -1) return false;
+  archived.records.splice(old, 1);
+  return true;
 }
 
 /** A current record by id, inside a commit, with the index it was found through. */
@@ -388,11 +454,14 @@ async function locate(
   tx: Tx,
   id: string,
   visible: Visible,
+  codec: TextCodec | undefined,
 ): Promise<
   | {
       readonly record: MemoryRecord;
       readonly index: MemoryIndex;
       readonly doc: { records: MemoryRecord[] };
+      /** The record's text, opened. */
+      readonly text: string;
     }
   | undefined
 > {
@@ -401,7 +470,10 @@ async function locate(
     const doc = await tx.doc(MemoryDoc, about, null);
     const record = doc.records.find((candidate) => candidate.id === id);
     if (record === undefined) continue;
-    return visible(plain(record)) ? { record, index, doc } : undefined;
+    const shown = opened(record, codec);
+    return shown !== undefined && visible(shown)
+      ? { record, index, doc, text: shown.text }
+      : undefined;
   }
   return undefined;
 }
@@ -440,7 +512,26 @@ function unpin(index: MemoryIndex, id: string): void {
   if (at !== -1) index.pinned.splice(at, 1);
 }
 
-/** A detached copy of a record read from a commit's draft. */
+/** A detached copy of a record read from a commit's draft, its text as stored. */
 function plain(record: MemoryRecord): MemoryRecord {
   return JSON.parse(JSON.stringify(record)) as MemoryRecord;
+}
+
+/**
+ * The one place a stored record is read: a detached copy with its text opened, or undefined when
+ * the codec cannot open it, which every read then leaves out.
+ */
+function opened(record: MemoryRecord, codec: TextCodec | undefined): MemoryRecord | undefined {
+  if (codec === undefined) return plain(record);
+  const text = codec.open(record.id, record.text);
+  return text === undefined ? undefined : withText(record, text);
+}
+
+function readable(records: readonly MemoryRecord[], codec: TextCodec | undefined): MemoryRecord[] {
+  return records.flatMap((record) => opened(record, codec) ?? []);
+}
+
+/** A detached copy of a stored record with its opened text. */
+function withText(record: MemoryRecord, text: string): MemoryRecord {
+  return { ...plain(record), text };
 }

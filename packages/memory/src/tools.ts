@@ -173,7 +173,7 @@ export function memoryTools(options: MemoryOptions): ToolRegistration[] {
       };
       const visible = await visibleTo(api, context);
       const outcome = await api.commit(async (tx) => {
-        const saved = await saveRecord(tx, record, visible);
+        const saved = await saveRecord(tx, record, visible, {}, options.codec);
         // Only a record written now: a replay finds it `existing`, and the host wrote its part then.
         if (saved.kind === "saved") {
           await options.onSaved?.({
@@ -249,7 +249,7 @@ export function memoryTools(options: MemoryOptions): ToolRegistration[] {
       const records: MemoryRecord[] = [];
       for (const about of subjects) {
         records.push(
-          ...(await readRecords(api, about, context)).filter(
+          ...(await readRecords(api, about, context, options.codec)).filter(
             (record) => !HIDDEN.has(record.status) && visible(record),
           ),
         );
@@ -300,7 +300,8 @@ export function memoryTools(options: MemoryOptions): ToolRegistration[] {
     execute: async (args, api, context) => {
       const visible = await visibleTo(api, context);
       const outcome = await api.commit(
-        (tx) => retireRecord(tx, args.id, args.reason, now().toISOString(), visible),
+        (tx) =>
+          retireRecord(tx, args.id, args.reason, now().toISOString(), visible, {}, options.codec),
         context,
       );
       if (outcome.kind === "missing") {

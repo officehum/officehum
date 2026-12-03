@@ -105,5 +105,5 @@ overlays, evals and the Role Factory. For a role in this repository's catalog:
 
 ## Licence
 
-This repository is MIT licensed (see [LICENSE](LICENSE)). The licences of the packages it depends on
+This repository is licensed under the Apache License, Version 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). The licences of the packages it depends on
 are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

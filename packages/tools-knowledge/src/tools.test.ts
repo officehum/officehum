@@ -104,7 +104,7 @@ describe("knowledge_search", () => {
       [
         "knowledge_search refused: the request has 3 problem(s):",
         "  query: must be a question of 1 to 500 characters",
-        "  department: must be one of front-office, finance, operations, sales, marketing, people",
+        "  department: must be one of front-office, finance, operations, sales, marketing, people, it, supply-chain, quality-safety",
         "  limit: must be a whole number from 1 to 20",
       ].join("\n"),
     );

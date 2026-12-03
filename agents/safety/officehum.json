@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "safety",
   "name": "Compliance and Safety",
-  "department": "operations",
+  "department": "quality-safety",
   "role": "Tracks training and incidents, works out reporting deadlines in code, and asks a person on exceptions and reports",
   "defaultModel": {
     "provider": "paper",

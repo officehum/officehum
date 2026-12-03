@@ -129,7 +129,7 @@ describe("inventory package", () => {
   });
 
   it("accepts counts and issues, never orders, and hands a reorder need to Purchasing", () => {
-    expect(roleManifest.department).toBe("operations");
+    expect(roleManifest.department).toBe("supply-chain");
     expect(roleManifest.channels).toEqual(["email", "chat"]);
     expect(roleManifest.accepts.map((accept) => [accept.type, accept.done])).toEqual([
       ["inventory.count", [{ person: true }]],

@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "inventory",
   "name": "Inventory and Warehouse",
-  "department": "operations",
+  "department": "supply-chain",
   "role": "Keeps the stock record: issues, transfers, blind counts and holds; asks a person for a large adjustment or any write-off",
   "defaultModel": {
     "provider": "paper",

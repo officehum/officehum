@@ -1,10 +1,10 @@
 # Agents
 
-Each folder here is one Office Hum role, free under the MIT licence as `@officehum/<role>`. None is
+Each folder here is one Office Hum role, free under the Apache 2.0 licence as `@officehum/<role>`. None is
 published to npm yet: run them from a clone ([quickstart](../docs/quickstart.md)), or pack one to
 install elsewhere ([Build a role](../docs/build-a-role.md#use-a-role-in-your-own-harness)).
 
-Every role is a **portable Pi Durable agent**: an MIT package that installs into any Pi Durable 1.7.x
+Every role is a **portable Pi Durable agent**: an Apache 2.0 package that installs into any Pi Durable 1.7.x
 harness, with or without Office Hum. Office Hum composes, coordinates and configures roles; it never
 modifies them, and a role never depends on it.
 
@@ -143,7 +143,7 @@ See [docs/design/agent-package.md](../docs/design/agent-package.md). For a minim
 
 Each role's `role.md` cites the research behind it. `role.sources.json` records each source (`url`,
 `title`, `kind`, the date it was read) and, in `claims`, the short passages that support each claim.
-Those passages are quoted from their publishers and remain theirs: they are not covered by the MIT
+Those passages are quoted from their publishers and remain theirs: they are not covered by the Apache 2.0
 licence that covers the rest of each package. Reuse them under the source's own terms.
 
 ## Catalog

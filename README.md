@@ -191,7 +191,7 @@ separate hosted product at [officehum.com](https://officehum.com).
 ## The Role Factory
 
 Fifteen roles will not cover every business. The Role Factory
-([`@officehum/role-factory`](packages/role-factory/README.md), MIT like everything here) turns a
+([`@officehum/role-factory`](packages/role-factory/README.md), Apache 2.0 like everything here) turns a
 description of a job into a complete role package.
 
 ```mermaid
@@ -305,6 +305,10 @@ parser cannot prove; the generated evals are where they are tested
 ## Contributing and licence
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md); report security
-problems as [SECURITY.md](SECURITY.md) says. MIT licensed ([LICENSE](LICENSE)); the licences of the
-dependencies are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The passages quoted in each
-role's `role.sources.json` belong to their publishers and are not covered by the MIT licence.
+problems as [SECURITY.md](SECURITY.md) says. Licensed under the Apache License, Version 2.0
+([LICENSE](LICENSE), [NOTICE](NOTICE)); the licences of the dependencies are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The passages quoted in each role's
+`role.sources.json` belong to their publishers and are not covered by the Apache 2.0 licence.
+
+The software is provided as is, without warranty of any kind. It is not a hosted service: if you run
+an agent yourself, you are responsible for how it is set up and used.

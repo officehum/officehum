@@ -163,7 +163,7 @@ describe("purchasing package", () => {
   });
 
   it("hands contracts, claims and surplus to a person, and dispatches what it does not own", () => {
-    expect(roleManifest.department).toBe("operations");
+    expect(roleManifest.department).toBe("supply-chain");
     expect(roleManifest.channels).toEqual(["email", "chat"]);
     const mayNot = (roleManifest.mayNot ?? []).map((rule) => rule.action).join("\n");
     expect(mayNot).toContain("contract");
