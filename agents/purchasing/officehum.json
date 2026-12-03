@@ -29,7 +29,7 @@
     {
       "name": "list_purchase_orders",
       "replay": "safe",
-      "description": "List purchase orders, or one by its number: supplier, lines, total, status, dates, and what has been received against each line."
+      "description": "List purchase orders, or one by its number or by a reference in its request source: supplier, lines, total, status, dates, and what has been received against each line."
     },
     {
       "name": "raise_purchase_order",
@@ -86,8 +86,20 @@
   "channels": ["email", "chat"],
   "accepts": [
     {
-      "type": "purchasing.request",
-      "description": "Someone in the company needs supplies or equipment bought, or a different product or supplier",
+      "type": "purchasing.order",
+      "description": "Something has to be bought: an item at or below its reorder point, or supplies, equipment or software a colleague needs ordered",
+      "done": [
+        {
+          "tool": "list_purchase_orders",
+          "args": { "reference": "{ticket.id}", "status": "placed" },
+          "expect": "found"
+        },
+        { "person": true }
+      ]
+    },
+    {
+      "type": "purchasing.question",
+      "description": "A question about a supplier, an order, a different product or supplier, or whether something should be bought, where no order is expected",
       "done": [{ "person": true }]
     }
   ],

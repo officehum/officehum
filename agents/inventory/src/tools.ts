@@ -508,7 +508,7 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
   const reorderReport = defineTool({
     name: "reorder_report",
     description:
-      "List the items whose available stock across every location is at or below the reorder point, with the reorder quantity, worked out by the desk. It orders nothing: a reorder need goes to the Purchasing role as a purchasing.request.",
+      "List the items whose available stock across every location is at or below the reorder point, with the reorder quantity, worked out by the desk. It orders nothing: a reorder need goes to the Purchasing role as a purchasing.order.",
     parameters: obj({}),
     replay: "safe",
     execute: async () => {
@@ -527,7 +527,7 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
         ...textResult(
           [
             ...body,
-            "Nothing was ordered: ordering is the Purchasing role's. Hand the need on as a purchasing.request with agent_dispatch when that tool is available.",
+            "Nothing was ordered: ordering is the Purchasing role's. Hand the need on as a purchasing.order with agent_dispatch when that tool is available.",
           ].join("\n"),
         ),
         details: { found: lines.length > 0, lines: lines.map((line) => ({ ...line })) },

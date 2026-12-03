@@ -19,7 +19,7 @@
     {
       "name": "list_cases",
       "replay": "safe",
-      "description": "List the asking client's cases (a colleague may name any client), or one case: what it is about, its status, re-clean, credit and escalation, and the client's invoice lines a credit can go on. An unknown sender gets no case data."
+      "description": "List the asking client's cases (a colleague may name any client), or one case, or those whose source names a reference: what it is about, its status, re-clean, credit and escalation, and the client's invoice lines a credit can go on. An unknown sender gets no case data."
     },
     {
       "name": "log_case",
@@ -86,8 +86,16 @@
   "channels": ["email", "chat"],
   "accepts": [
     {
-      "type": "support.request",
-      "description": "A client has a question or a complaint about the service, a visit, a member of staff or a bill",
+      "type": "support.complaint",
+      "description": "A client complains about the service, a visit, a member of staff or a bill, or asks for a re-clean",
+      "done": [
+        { "tool": "list_cases", "args": { "reference": "{ticket.id}" }, "expect": "found" },
+        { "person": true }
+      ]
+    },
+    {
+      "type": "support.question",
+      "description": "A client's question that needs no case",
       "done": [{ "person": true }]
     }
   ],

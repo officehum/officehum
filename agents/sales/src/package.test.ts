@@ -200,7 +200,7 @@ describe("sales package", () => {
       expect(accepted.has(dispatch.type)).toBe(false);
     }
     expect((roleManifest.dispatches ?? []).map((dispatch) => dispatch.type)).toEqual([
-      "support.request",
+      "support.complaint",
       "finance.review",
       "operations.schedule",
     ]);

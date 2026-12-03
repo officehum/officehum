@@ -79,7 +79,7 @@ a location, an item and a number counted, never an amount. The reason codes are
 a reply is checked against the desk before the reply goes out (`src/reply-check.ts`).
 
 It accepts `inventory.count` and `inventory.issue` tickets, each closed with a person's confirmation,
-and dispatches a reorder need as `purchasing.request`. Receiving a delivery stays with the Purchasing
+and dispatches a reorder need as `purchasing.order`. Receiving a delivery stays with the Purchasing
 role.
 
 ## Bind it to a real stock system

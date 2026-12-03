@@ -274,6 +274,8 @@ export interface CaseFilter {
   readonly caseId?: string;
   /** `open` covers open and escalated cases: everything not closed. */
   readonly status?: "open" | "closed";
+  /** Words the case's source contains, such as the id of the ticket it was logged for. */
+  readonly reference?: string;
 }
 
 export interface LogCaseInput {
@@ -910,6 +912,7 @@ export function fakeSupportDesk(options: FakeSupportDeskOptions = {}): SupportDe
     },
 
     async listCases(filter: CaseFilter = {}): Promise<readonly SupportCase[]> {
+      const reference = filter.reference?.trim().toLowerCase() ?? "";
       return cases
         .filter(
           (entry) =>
@@ -926,6 +929,7 @@ export function fakeSupportDesk(options: FakeSupportDeskOptions = {}): SupportDe
             filter.status === undefined ||
             (filter.status === "closed" ? entry.status === "closed" : entry.status !== "closed"),
         )
+        .filter((entry) => reference === "" || entry.source.toLowerCase().includes(reference))
         .map(snapshot);
     },
 

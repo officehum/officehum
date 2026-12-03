@@ -113,7 +113,7 @@ export interface PurchaseOrder {
   readonly reason?: OrderReason;
   /** For a `request`: the person on the company record who asked, as the host verified them. */
   readonly requestedBy?: string;
-  /** For a `request`: the message the request came from. */
+  /** The message or ticket the order came from; required for a `request`. */
   readonly requestSource?: string;
   /**
    * Set when a refused split recalled this order: the draft that now holds its lines. A recalled
@@ -176,7 +176,7 @@ export interface RaisePurchaseOrderInput {
    * sender, never by the model; absent when the sender is nobody on the record.
    */
   readonly requestedBy?: string;
-  /** For a `request`: the message the request came from. */
+  /** The message or ticket the order came from; required for a `request`. */
   readonly requestSource?: string;
   /**
    * Set by the tool, never by the model: `true` when the role's own reckoning (its prices, today's
@@ -206,6 +206,8 @@ export interface OrderFilter {
   /** All or part of the supplier's name, or its id. */
   readonly supplier?: string;
   readonly status?: OrderStatus;
+  /** Words the order's request source contains, such as the id of the ticket it was raised for. */
+  readonly reference?: string;
 }
 
 /**
@@ -780,6 +782,7 @@ export function fakePurchasingDesk(options: FakePurchasingDeskOptions = {}): Pur
 
     async listPurchaseOrders(filter: OrderFilter = {}): Promise<readonly PurchaseOrder[]> {
       const supplier = filter.supplier?.trim().toLowerCase();
+      const reference = filter.reference?.trim().toLowerCase();
       return (
         orders
           .filter(
@@ -794,6 +797,12 @@ export function fakePurchasingDesk(options: FakePurchasingDeskOptions = {}): Pur
               order.supplierName.toLowerCase().includes(supplier),
           )
           .filter((order) => filter.status === undefined || order.status === filter.status)
+          .filter(
+            (order) =>
+              reference === undefined ||
+              reference === "" ||
+              (order.requestSource ?? "").toLowerCase().includes(reference),
+          )
           // A recalled order is a draft only on paper: its lines are on the draft that recalled it, so
           // it is not one of the drafts waiting for a person. Asked for by its number, it still answers.
           .filter((order) => filter.status !== "draft" || order.recalledInto === undefined)
@@ -840,7 +849,8 @@ export function fakePurchasingDesk(options: FakePurchasingDeskOptions = {}): Pur
         ...(input.reason === "request" && input.requestedBy !== undefined
           ? { requestedBy: input.requestedBy.trim() }
           : {}),
-        ...(input.reason === "request" && input.requestSource !== undefined
+        // Kept for a reorder-point order too: it names the ticket the order answers, if any.
+        ...(input.requestSource !== undefined && input.requestSource.trim() !== ""
           ? { requestSource: input.requestSource.trim() }
           : {}),
       };

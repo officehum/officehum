@@ -175,7 +175,7 @@ describe("people ops package", () => {
       "operations.schedule",
       "invoice.question",
       "finance.review",
-      "support.request",
+      "support.complaint",
     ]);
   });
 

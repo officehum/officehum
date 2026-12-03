@@ -147,7 +147,7 @@
   ],
   "dispatches": [
     {
-      "type": "purchasing.request",
+      "type": "purchasing.order",
       "when": "someone needs software, a licence or hardware that has to be bought"
     },
     {
@@ -178,7 +178,7 @@
     },
     {
       "action": "Buy software, licences or hardware, or promise them",
-      "instead": "say purchasing handles it and dispatch purchasing.request when that tool is available; name who decides purchases from the handbook"
+      "instead": "say purchasing handles it and dispatch purchasing.order when that tool is available; name who decides purchases from the handbook"
     },
     {
       "action": "Delete a leaver's mailbox or files, or decide who takes them over",

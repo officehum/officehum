@@ -173,10 +173,20 @@ describe("support package", () => {
     ]);
   });
 
-  it("accepts support requests and dispatches what it does not own", () => {
+  it("accepts complaints and questions and dispatches what it does not own", () => {
     expect(roleManifest.department).toBe("front-office");
     expect(roleManifest.channels).toEqual(["email", "chat"]);
-    expect(roleManifest.accepts.map((accept) => accept.type)).toEqual(["support.request"]);
+    expect(roleManifest.accepts.map((accept) => accept.type)).toEqual([
+      "support.complaint",
+      "support.question",
+    ]);
+    // The board checks a case was logged for a complaint's ticket before a person is asked; a
+    // question, which needs no case, waits for a person only.
+    expect(roleManifest.accepts[0]?.done).toEqual([
+      { tool: "list_cases", args: { reference: "{ticket.id}" }, expect: "found" },
+      { person: true },
+    ]);
+    expect(roleManifest.accepts[1]?.done).toEqual([{ person: true }]);
     const accepted = new Set(roleManifest.accepts.map((accept) => accept.type));
     for (const dispatch of roleManifest.dispatches ?? []) {
       expect(accepted.has(dispatch.type)).toBe(false);

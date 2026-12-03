@@ -66,7 +66,7 @@ passed on to anyone.
 | `list_stock` | safe | — | Each item: on hand, on order, reorder point and quantity, and `REORDER` worked out in code |
 | `list_suppliers` | safe | — | The suppliers on file, their lead times and items, and whether each is approved |
 | `compare_suppliers` | safe | — | One item's suppliers: unit cost and lead time from the price lists, cheapest first |
-| `list_purchase_orders` | safe | — | Orders by number, supplier or status: lines, total, dates, what was received |
+| `list_purchase_orders` | safe | — | Orders by number, supplier, status or a reference in the request source: lines, total, dates, what was received |
 | `raise_purchase_order` | unsafe | `noApproval`; the desk refuses an order nobody asked for, over the limit, or a split order; the role's own hook (`approvedSupplierGuard`) refuses a supplier not on file or not approved, read from `listSuppliers`, before any desk sees the call | Order items and quantities from one supplier, with the reason |
 | `request_po_approval` | unsafe | approval `po_over_limit`, every call | Place one draft the desk refused for the limit, named by its id |
 | `request_new_supplier` | unsafe | approval `new_supplier`, every call | Add a supplier on file to the approved list, named by its id, with the reason |
@@ -179,6 +179,18 @@ order, and updates the stock on hand. A receipt pays nothing.
 The person who decides purchasing is the one the company record puts in the `purchasing` department, so the role
 names whoever holds it. Supplier contracts and terms, claims and disputes with suppliers, and surplus
 or obsolete stock have no tool: the manifest's `mayNot` hands them to that person.
+
+**An order ticket is checked before a person confirms it.** In an office, the role takes two ticket
+types. A `purchasing.order` ticket means something has to be bought: the role names the ticket's id in
+the order's `requestSource` (the desk keeps it on a reorder-point order too, so a reorder ticket from
+Inventory counts). When the role replies that it is done, the office runs `list_purchase_orders` with
+`reference` set to the ticket's id and `status: "placed"` itself; until an order raised for that
+ticket is placed, it finds nothing and the reply is refused with that reason. A draft over the limit
+counts only once a person approves it and it is placed. Then the ticket waits for a person to
+confirm. A `purchasing.question` ticket (about a supplier, an order, a different product or supplier,
+or whether something should be bought) expects no order and only waits for a person. A ticket that
+should end with no order belongs in `purchasing.question`: sent as an order, it cannot pass the check
+and is blocked after three replies and handed to a person.
 
 ## Bind it to a real purchasing system
 

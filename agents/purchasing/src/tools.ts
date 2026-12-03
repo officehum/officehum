@@ -472,7 +472,7 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
   const listPurchaseOrders = defineTool({
     name: "list_purchase_orders",
     description:
-      "List purchase orders, or one by its number: supplier, status (draft, placed, partially received, received), when it was placed and is expected, each line with what has been received, and the total.",
+      "List purchase orders, or one by its number or by a reference in its request source: supplier, status (draft, placed, partially received, received), when it was placed and is expected, each line with what has been received, and the total.",
     parameters: obj({
       purchaseOrderId: opt(str({ description: "A purchase order number, e.g. PO-1001" })),
       supplier: opt(str({ description: "All or part of the supplier's name, or its id" })),
@@ -482,6 +482,9 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
           { description: "Only orders with this status" },
         ),
       ),
+      reference: opt(
+        str({ description: "Only orders whose request source names this, e.g. a ticket's id" }),
+      ),
     }),
     replay: "safe",
     execute: async (args) => {
@@ -490,6 +493,7 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
         ...(args.purchaseOrderId === undefined ? {} : { id: args.purchaseOrderId }),
         ...(args.supplier === undefined ? {} : { supplier: args.supplier }),
         ...(args.status === undefined ? {} : { status: args.status as OrderStatus }),
+        ...(args.reference === undefined ? {} : { reference: args.reference }),
       });
       const details = {
         found: orders.length > 0,
@@ -528,7 +532,7 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
         str({
           minLength: 1,
           description:
-            "For reason request: the message the request came from: its channel, sender and when",
+            "The message the request came from: its channel, sender and when, and the ticket's id when it came as a ticket. Required for reason request",
         }),
       ),
     }),

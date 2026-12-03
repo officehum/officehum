@@ -117,7 +117,7 @@
   ],
   "dispatches": [
     {
-      "type": "support.request",
+      "type": "support.complaint",
       "when": "a client complains about a visit, or asks for a re-clean"
     },
     {

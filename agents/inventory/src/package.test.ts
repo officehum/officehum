@@ -136,7 +136,7 @@ describe("inventory package", () => {
       ["inventory.issue", [{ person: true }]],
     ]);
     expect((roleManifest.dispatches ?? []).map((dispatch) => dispatch.type)).toEqual([
-      "purchasing.request",
+      "purchasing.order",
     ]);
     const mayNot = (roleManifest.mayNot ?? []).map((rule) => rule.action).join("\n");
     expect(mayNot).toContain("Order supplies");

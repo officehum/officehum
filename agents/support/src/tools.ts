@@ -431,7 +431,7 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
   const listCases = defineTool({
     name: "list_cases",
     description:
-      "List cases: one by number, or all open or closed. A client's contact sees only their own client's cases, found from who sent the message; a colleague on the company record may name any client; anyone else gets no case data. Each case gives what it is about, its status and priority, its re-clean, credit and escalation. For an open complaint with no credit yet, it lists the client's invoice lines and the exact propose_credit call that records a credit on each; the person approving sets the amount.",
+      "List cases: one by number, by a reference in their source, or all open or closed. A client's contact sees only their own client's cases, found from who sent the message; a colleague on the company record may name any client; anyone else gets no case data. Each case gives what it is about, its status and priority, its re-clean, credit and escalation. For an open complaint with no credit yet, it lists the client's invoice lines and the exact propose_credit call that records a credit on each; the person approving sets the amount.",
     parameters: obj({
       clientId: opt(
         str({
@@ -445,18 +445,37 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
           description: "open: everything not closed",
         }),
       ),
+      reference: opt(
+        str({ description: "Only cases whose source names this, e.g. a ticket's id" }),
+      ),
     }),
     replay: "safe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "support");
       const who = await asker(desk, api);
-      if (who.kind === "unknown") return unknownSender({ found: false, cases: [], invoices: [] });
+      if (who.kind === "unknown") {
+        // An unknown sender's case goes on no account. Named by the reference it was logged with
+        // (its ticket's id), they learn only its number, so their ticket can be checked as done.
+        const reference = args.reference?.trim() ?? "";
+        const own =
+          reference === ""
+            ? []
+            : (await desk.listCases({ reference })).filter((entry) => entry.clientId === null);
+        if (own.length === 0) return unknownSender({ found: false, cases: [], invoices: [] });
+        return {
+          ...textResult(
+            `Logged for that reference, on no client's account: ${own.map((entry) => entry.id).join(", ")}. Share nothing else about any case or client.`,
+          ),
+          details: { found: true, cases: own.map((entry) => ({ id: entry.id })) },
+        };
+      }
       // A client reads only its own cases, whatever client the arguments name.
       const clientId = who.kind === "client" ? who.clientId : args.clientId;
       const cases = await desk.listCases({
         ...(clientId === undefined ? {} : { clientId }),
         ...(args.caseId === undefined ? {} : { caseId: args.caseId }),
         ...(args.status === undefined ? {} : { status: args.status as "open" | "closed" }),
+        ...(args.reference === undefined ? {} : { reference: args.reference }),
       });
       if (cases.length === 0) {
         return refusal<JsonObject>(
@@ -521,7 +540,8 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
       summary: str({ minLength: 1, description: "What the client raised, briefly" }),
       source: str({
         minLength: 1,
-        description: "The message it came from: its channel, sender and when",
+        description:
+          "The message it came from: its channel, sender and when, and the ticket's id when it came as a ticket",
       }),
     }),
     replay: "unsafe",

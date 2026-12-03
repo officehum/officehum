@@ -149,7 +149,7 @@ Put stock on hold at one location, with the reason: damaged, defective, expired 
 Ask a person to approve writing off one hold, named by its id from hold_stock or list_stock_levels. Only held stock can be written off. The desk reads the hold and its value and shows them to the person; every call waits for a person. Once approved, the stock comes off the record.
 -- parameters: {"type":"object","properties":{"holdId":{"type":"string","description":"The hold's id, e.g. HOLD-1"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["holdId"],"additionalProperties":false}
 === tool reorder_report
-List the items whose available stock across every location is at or below the reorder point, with the reorder quantity, worked out by the desk. It orders nothing: a reorder need goes to the Purchasing role as a purchasing.request.
+List the items whose available stock across every location is at or below the reorder point, with the reorder quantity, worked out by the desk. It orders nothing: a reorder need goes to the Purchasing role as a purchasing.order.
 -- parameters: {"type":"object","properties":{},"additionalProperties":false}
 === tool accuracy_report
 The count accuracy report, worked out by the desk: closed counts, how many matched the record, the accuracy rate, adjustments by reason code with their value, and the counts still open.
@@ -219,7 +219,7 @@ At or below the reorder point (5 items):
 - hand-towel — Roll hand towels (case of 12 rolls) — 4 available, reorder point 6, reorder quantity 12
 - hand-soap — Foaming hand soap refill (case of 4 gallons) — 4 available, reorder point 4, reorder quantity 8
 - floor-pad — Floor pads, 17 inch (case of 5) — 2 available, reorder point 3, reorder quantity 6
-Nothing was ordered: ordering is the Purchasing role's. Hand the need on as a purchasing.request with agent_dispatch when that tool is available.
+Nothing was ordered: ordering is the Purchasing role's. Hand the need on as a purchasing.order with agent_dispatch when that tool is available.
 -- details: {"found":true,"lines":[{"itemId":"nitrile-gloves","name":"Nitrile gloves, medium and large","unit":"case of 1,000","available":3,"reorderPoint":3,"reorderQuantity":5,"supplierId":"sup-pacific-janitorial"},{"itemId":"toilet-tissue","name":"Toilet tissue","unit":"case of 96 rolls","available":5,"reorderPoint":8,"reorderQuantity":16,"supplierId":"sup-cascade-paper"},{"itemId":"hand-towel","name":"Roll hand towels","unit":"case of 12 rolls","available":4,"reorderPoint":6,"reorderQuantity":12,"supplierId":"sup-cascade-paper"},{"itemId":"hand-soap","name":"Foaming hand soap refill","unit":"case of 4 gallons","available":4,"reorderPoint":4,"reorderQuantity":8,"supplierId":"sup-cascade-paper"},{"itemId":"floor-pad","name":"Floor pads, 17 inch","unit":"case of 5","available":2,"reorderPoint":3,"reorderQuantity":6,"supplierId":"sup-columbia-floor"}]}
 === call accuracy_report {}
 2 of 3 closed counts matched the record (67%).

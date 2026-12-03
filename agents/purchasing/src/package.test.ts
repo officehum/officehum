@@ -171,7 +171,21 @@ describe("purchasing package", () => {
     expect(mayNot).toContain("surplus");
     expect(mayNot).toContain("split");
     expect(mayNot).toContain("supplier's own delivery notice");
-    expect(roleManifest.accepts.map((accept) => accept.type)).toEqual(["purchasing.request"]);
+    expect(roleManifest.accepts.map((accept) => accept.type)).toEqual([
+      "purchasing.order",
+      "purchasing.question",
+    ]);
+    // The board checks an order placed for the ticket is on the desk before a person is asked; a
+    // question, which rightly ends with no order, waits for a person only.
+    expect(roleManifest.accepts[0]?.done).toEqual([
+      {
+        tool: "list_purchase_orders",
+        args: { reference: "{ticket.id}", status: "placed" },
+        expect: "found",
+      },
+      { person: true },
+    ]);
+    expect(roleManifest.accepts[1]?.done).toEqual([{ person: true }]);
     const accepted = new Set(roleManifest.accepts.map((accept) => accept.type));
     for (const dispatch of roleManifest.dispatches ?? []) {
       expect(accepted.has(dispatch.type)).toBe(false);

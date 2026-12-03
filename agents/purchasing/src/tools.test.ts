@@ -205,6 +205,74 @@ describe("list_purchase_orders", () => {
     expect(isError(result)).toBe(true);
     expect(details(result).found).toBe(false);
   });
+
+  // `purchasing.order`'s completion check (officehum.json): the board runs list_purchase_orders
+  // with only the ticket's id, so it must find nothing before the work and the placed order after.
+  const TICKET = "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c";
+  const check = { reference: TICKET, status: "placed" };
+  const source = `ticket ${TICKET}, chat message from Priya Raman`;
+
+  it("finds a ticket's order only once it is placed", async () => {
+    const set = tools(desk(), PRIYA);
+    const before = await set.listPurchaseOrders.execute(check, call("r0"), BACKGROUND_CONTEXT);
+    expect(details(before)).toMatchObject({ found: false });
+
+    await set.raisePurchaseOrder.execute(
+      {
+        reason: "request",
+        requestSource: source,
+        supplierId: "sup-pacific-janitorial",
+        lines: [{ itemId: "neutral-cleaner", quantity: 2 }],
+      },
+      call("r1"),
+      BACKGROUND_CONTEXT,
+    );
+    const after = await set.listPurchaseOrders.execute(check, call("r2"), BACKGROUND_CONTEXT);
+    expect(details(after)).toMatchObject({
+      found: true,
+      orders: [{ id: "PO-1005", status: "placed", requestSource: source }],
+    });
+    expect(text(after)).toContain("PO-1005");
+  });
+
+  it("does not find a ticket's draft over the limit until a person approves it", async () => {
+    const set = tools(desk());
+    await set.raisePurchaseOrder.execute(
+      { ...CASCADE, requestSource: source },
+      call("r3"),
+      BACKGROUND_CONTEXT,
+    );
+    const draft = await set.listPurchaseOrders.execute(check, call("r4"), BACKGROUND_CONTEXT);
+    expect(details(draft)).toMatchObject({ found: false });
+    const drafts = await set.listPurchaseOrders.execute(
+      { reference: TICKET },
+      call("r5"),
+      BACKGROUND_CONTEXT,
+    );
+    expect(details(drafts)).toMatchObject({ found: true, orders: [{ id: "PO-1005" }] });
+
+    await set.requestPoApproval.execute(
+      await approvedDraftCall(set, "PO-1005"),
+      call("r6"),
+      BACKGROUND_CONTEXT,
+    );
+    const placed = await set.listPurchaseOrders.execute(check, call("r7"), BACKGROUND_CONTEXT);
+    expect(details(placed)).toMatchObject({ found: true, orders: [{ id: "PO-1005" }] });
+  });
+
+  it("keeps the source of a reorder-point order, so a reorder ticket can be checked", async () => {
+    const set = tools(desk());
+    await set.raisePurchaseOrder.execute(
+      { ...PACIFIC, requestSource: source },
+      call("r8"),
+      BACKGROUND_CONTEXT,
+    );
+    const after = await set.listPurchaseOrders.execute(check, call("r9"), BACKGROUND_CONTEXT);
+    expect(details(after)).toMatchObject({
+      found: true,
+      orders: [{ id: "PO-1005", reason: "reorder_point", requestSource: source }],
+    });
+  });
 });
 
 describe("the approved supplier guard", () => {

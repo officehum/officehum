@@ -351,7 +351,7 @@ describe("reports and read_company", () => {
   it("reports reorder needs and says it orders nothing", async () => {
     const result = await run(tools(fakeInventoryDesk()), "reorderReport", {});
     expect(text(result)).toContain("hand-towel");
-    expect(text(result)).toContain("purchasing.request");
+    expect(text(result)).toContain("purchasing.order");
     expect(text(result)).toContain("Nothing was ordered");
   });
 

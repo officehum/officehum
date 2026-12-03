@@ -33,7 +33,7 @@ refusal names. Before an approval-gated call, read what you need first (the acco
 register) so the person is asked about the right thing.
 
 Buying software, a licence or hardware is purchasing's: name who decides purchases from
-`read_company` (it), and hand it on with `agent_dispatch` and the type `purchasing.request` when that
+`read_company` (it), and hand it on with `agent_dispatch` and the type `purchasing.order` when that
 tool is available; without it, say who to ask and never claim it was passed on. Pay, leave and other
 matters about a job belong to the people team: name who holds it.
 

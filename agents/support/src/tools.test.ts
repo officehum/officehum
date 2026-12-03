@@ -493,6 +493,65 @@ describe("list_cases", () => {
     expect(isError(missing)).toBe(true);
     expect(details(missing).found).toBe(false);
   });
+
+  // `support.complaint`'s completion check (officehum.json): the board runs list_cases with only the
+  // ticket's id, as the ticket's own sender, so it must find nothing before the work and the case
+  // logged for the ticket after.
+  const TICKET = "0c9e8d7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f";
+  const check = { reference: TICKET };
+  const forTicket = { ...SAFETY, source: `ticket ${TICKET}, email from Megan Shaw` };
+
+  it("finds a ticket's case only once it is logged", async () => {
+    const support = tools(desk());
+    const before = await support.listCases.execute(check, call("t0"), BACKGROUND_CONTEXT);
+    expect(details(before)).toMatchObject({ found: false });
+
+    await support.logCase.execute(forTicket, call("t1"), BACKGROUND_CONTEXT);
+    const after = await support.listCases.execute(check, call("t2"), BACKGROUND_CONTEXT);
+    expect(details(after)).toMatchObject({ found: true, cases: [{ id: "C-306" }] });
+    expect(text(after)).toContain("Cases (1)");
+  });
+
+  it("finds a client's ticket case for that client only", async () => {
+    const support = desk();
+    await tools(support, MEGAN).logCase.execute(forTicket, call("t3"), BACKGROUND_CONTEXT);
+    const own = await tools(support, MEGAN).listCases.execute(
+      check,
+      call("t4"),
+      BACKGROUND_CONTEXT,
+    );
+    expect(details(own)).toMatchObject({ found: true, cases: [{ id: "C-306" }] });
+    const other = await tools(support, GRACE).listCases.execute(
+      check,
+      call("t5"),
+      BACKGROUND_CONTEXT,
+    );
+    expect(details(other)).toMatchObject({ found: false });
+  });
+
+  it("tells an unknown sender only the number of the case logged for their ticket", async () => {
+    const support = desk();
+    const unknown = tools(support, null);
+    const before = await unknown.listCases.execute(check, call("t6"), BACKGROUND_CONTEXT);
+    expect(details(before)).toMatchObject({ found: false, code: "unknown_sender" });
+
+    await unknown.logCase.execute(forTicket, call("t7"), BACKGROUND_CONTEXT);
+    const after = await unknown.listCases.execute(check, call("t8"), BACKGROUND_CONTEXT);
+    expect(isError(after)).toBe(false);
+    expect(details(after)).toEqual({ found: true, cases: [{ id: "C-306" }] });
+    expect(text(after)).toContain("C-306");
+    expect(text(after)).not.toMatch(/bleach|Little Acorns|Megan|safety/i);
+
+    // A case on a client's account is never theirs to find, whatever its source names.
+    const colleagueLogged = desk();
+    await tools(colleagueLogged).logCase.execute(forTicket, call("t9"), BACKGROUND_CONTEXT);
+    const client = await tools(colleagueLogged, null).listCases.execute(
+      check,
+      call("t10"),
+      BACKGROUND_CONTEXT,
+    );
+    expect(details(client)).toMatchObject({ found: false, code: "unknown_sender" });
+  });
 });
 
 describe("log_case", () => {

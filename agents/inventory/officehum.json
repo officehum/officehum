@@ -108,7 +108,7 @@
   ],
   "dispatches": [
     {
-      "type": "purchasing.request",
+      "type": "purchasing.order",
       "when": "an item is at or below its reorder point, or someone needs supplies bought"
     }
   ],

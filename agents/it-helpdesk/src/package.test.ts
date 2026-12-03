@@ -152,7 +152,7 @@ describe("it help desk package", () => {
       { person: true },
     ]);
     expect((roleManifest.dispatches ?? []).map((dispatch) => dispatch.type)).toContain(
-      "purchasing.request",
+      "purchasing.order",
     );
     const accepted = new Set(roleManifest.accepts.map((accept) => accept.type));
     for (const dispatch of roleManifest.dispatches ?? []) {

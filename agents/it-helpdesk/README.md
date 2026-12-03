@@ -119,7 +119,7 @@ equipment, the ticket waits for a person to confirm. The role's other ticket typ
 only.
 
 Buying software or hardware has no tool: the role names whoever decides purchases and dispatches
-`purchasing.request` where the office provides `agent_dispatch`. Deleting a leaver's mailbox or files
+`purchasing.order` where the office provides `agent_dispatch`. Deleting a leaver's mailbox or files
 and switching off a security control have no tool either.
 
 The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The

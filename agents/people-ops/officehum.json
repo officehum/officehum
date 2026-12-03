@@ -97,7 +97,7 @@
       "when": "someone asks for a credit for a client, or disputes a client's invoice"
     },
     {
-      "type": "support.request",
+      "type": "support.complaint",
       "when": "a client complains about a visit or a member of staff"
     }
   ],

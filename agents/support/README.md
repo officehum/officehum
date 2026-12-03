@@ -68,7 +68,7 @@ passed on to anyone.
 | Tool | Replay | Gate | What it is for |
 | --- | --- | --- | --- |
 | `find_client` | safe | — | A client by name, contact, email, contract or site, with its open cases |
-| `list_cases` | safe | — | The asking client's cases (a colleague may name any client) or one case: status, re-clean, credit, escalation; each invoice line a credit can go on. An unknown sender gets no case data |
+| `list_cases` | safe | — | The asking client's cases (a colleague may name any client) or one case, or those whose source names a reference: status, re-clean, credit, escalation; each invoice line a credit can go on. An unknown sender gets no case data |
 | `log_case` | unsafe | `noApproval`; an internal record | Log a complaint or question: kind, category, summary and where; who raised it comes from the verified sender |
 | `book_reclean` | unsafe | `noApproval`; re-work is the standard remedy, inside the window the desk enforces | Book a return visit at no charge for work that fell short |
 | `propose_credit` | unsafe | `noApproval`; records a proposed credit for a person to decide, issues nothing | A credit on one invoice line for one complaint, at the desk's proposed amount, recorded as pending |
@@ -157,6 +157,18 @@ handed to someone (it is theirs to close).
 put to a person (`askedOn`, set through `markCreditAsked` as the approval's facts are read, just
 before the person is asked). Until then `list_cases` reports the credit as proposed with nobody asked
 and names `offer_credit` as the next step; only afterwards does it say the person has it.
+
+**A complaint ticket is checked before a person confirms it.** In an office, the role takes two ticket
+types. For a `support.complaint` ticket (a complaint about the service, a visit, a member of staff or
+a bill, or a re-clean asked for) the role names the ticket's id in the case's `source`. When the role
+replies that it is done, the office runs `list_cases` with `reference` set to the ticket's id itself,
+as the ticket's own sender; until a case logged for that ticket is on the desk, it finds nothing and
+the reply is refused with that reason. A sender the desk does not know gets no case data, but a
+reference finds the numbers of the cases on no client's account that name it, so their ticket can be
+checked too. Then the ticket waits for a person to confirm. A `support.question` ticket (a client's
+question that needs no case) only waits for a person. A ticket that should end with no new case
+belongs in `support.question`: sent as a complaint, it cannot pass the check and is blocked after
+three replies and handed to a person.
 
 ## Bind it to a real support system
 
