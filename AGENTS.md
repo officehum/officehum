@@ -52,7 +52,10 @@ CI runs the same `check` job on every pull request, and `main` requires it to pa
   types. Role packages author directly with `defineTool`, `hook` and `defineRole`. One exception: the
   SDK's local board (`packages/sdk/src/local-board.ts`) lets roles on a standalone harness hand work
   to each other, so its tools submit a ticket into the assignee's conversation through their own tool
-  API (`api.conversation(id).submit`). No other SDK code submits.
+  API (`api.conversation(id).submit`). A second exception: a role's declared sub-agents may start a run
+  (`api.conversation(id).submit` or `.admit`) in a child conversation that the `delegate` tool itself
+  created and owns (`ownership: { kind: "task", taskId: api.taskId }`), and in no other conversation.
+  This is the sub-agent pattern Pi Durable documents. No other SDK code submits.
 - **Roles are portable.** A role package's `dependencies` never include `@officehum/runner` or
   `@officehum/cli`; `@officehum/runner` may be a devDependency for its tests. Pi Durable and pi-ai
   are peer dependencies. Its evals must pass in a bare Pi Durable harness (`officehum eval`).
