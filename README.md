@@ -6,7 +6,7 @@ own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/agents-board-dark.svg">
-  <img alt="The fifteen agents by department. Customers: Front Desk, Sales, Support, Marketing. Operations: Operations, Purchasing, Inventory, Quality, Safety. Finance: Bookkeeper, Payroll, Finance Analyst. People and IT: People Ops, IT Help Desk. Coordination: Office Manager." src="docs/assets/agents-board-light.svg" width="600">
+  <img alt="The fifteen agents by department. Front office: Front Desk, Support. Sales: Sales. Marketing: Marketing. Finance: Bookkeeper, Finance Analyst. Operations: Operations, Office Manager. Supply chain: Purchasing, Inventory. Quality and safety: Quality, Safety. People: People Ops, Payroll. IT: IT Help Desk." src="docs/assets/agents-board-light.svg" width="600">
 </picture>
 
 > Status: nothing is published to npm yet. Everything below runs from a clone of this repository.
@@ -68,45 +68,65 @@ Every role ships the same fictitious company, Northwind Facilities (`company/def
 every eval run out of the box. The [catalogue](agents/README.md#catalog) lists every tool and every
 approval.
 
-### Customers
+### Front office
 
 | Role | What it does | Asks a person before |
 | --- | --- | --- |
-| [Front Desk](agents/frontdesk/README.md) | Contacts, messages and appointments | A new or corrected contact, a reply or first message, a booking, a discount, a change or a cancellation |
+| [Front Desk](agents/frontdesk/README.md) | Contacts, messages and appointments | A new or corrected contact; a reply, a first message or a message no one on staff asked for; a booking, a move or a cancellation; a discount above your set rate |
+| [Support](agents/support/README.md) | Logs complaints as cases, books re-cleans, proposes credits | Issuing any credit note to a client |
+
+### Sales
+
+| Role | What it does | Asks a person before |
+| --- | --- | --- |
 | [Sales](agents/sales/README.md) | Qualifies leads, quotes from the price book, keeps the pipeline | A quote with a discount or above the quote limit |
-| [Support](agents/support/README.md) | Logs complaints as cases, books re-cleans, proposes credits | Issuing a credit note |
-| [Marketing](agents/marketing/README.md) | Drafts posts and campaign emails from approved claims | Using a new claim, and every publication |
+
+### Marketing
+
+| Role | What it does | Asks a person before |
+| --- | --- | --- |
+| [Marketing](agents/marketing/README.md) | Drafts posts and campaign emails from approved claims | A new claim in a draft, and every publication |
+
+### Finance
+
+| Role | What it does | Asks a person before |
+| --- | --- | --- |
+| [Bookkeeper](agents/bookkeeper/README.md) | Invoices jobs, chases overdue invoices, records and pays supplier bills | An invoice over your set amount, an invoice sent to an address other than the one on file, a final notice, and every supplier payment |
+| [Finance Analyst](agents/finance-analyst/README.md) | Budget against actuals, margins, the cash forecast, the management report | Releasing a report, and revising a forecast |
 
 ### Operations
 
 | Role | What it does | Asks a person before |
 | --- | --- | --- |
 | [Operations](agents/operations/README.md) | Schedules and dispatches the field crews | Overtime, and moving a visit on a recurring contract |
-| [Purchasing](agents/purchasing/README.md) | Buys supplies from approved suppliers inside the spending limit | An order over the limit, and a new supplier |
-| [Inventory](agents/inventory/README.md) | Keeps the stock record by location | A large adjustment, and any write-off |
-| [Quality](agents/quality/README.md) | Inspections and non-conformance reports | Closing a report |
-| [Safety](agents/safety/README.md) | Training, incidents and reporting deadlines | A training exception, a recordable incident, a regulator report |
+| [Office Manager](agents/office-manager/README.md) | Says what a request is and where it belongs; writes the daily digest | Nothing: it has no tools that act and answers only in words |
 
-### Finance
+### Supply chain
 
 | Role | What it does | Asks a person before |
 | --- | --- | --- |
-| [Bookkeeper](agents/bookkeeper/README.md) | Invoices jobs, chases overdue invoices, records and pays supplier bills | A large invoice, a new recipient, a final notice, and every payment |
-| [Payroll](agents/payroll/README.md) | Prepares pay runs and records benefit changes | Submitting a pay run, a benefit change outside enrolment, a pay correction |
-| [Finance Analyst](agents/finance-analyst/README.md) | Budget against actuals, margins, the cash forecast, the management report | Releasing a report, and revising a forecast |
+| [Purchasing](agents/purchasing/README.md) | Buys supplies from approved suppliers inside the spending limit | A purchase order over the spending limit, and a new supplier |
+| [Inventory](agents/inventory/README.md) | Keeps the stock record by location | A large stock adjustment, and any write-off |
 
-### People and IT
-
-| Role | What it does | Asks a person before |
-| --- | --- | --- |
-| [People Ops](agents/people-ops/README.md) | Hiring, onboarding and time off | Time off at short notice; who is hired is always a person's decision |
-| [IT Help Desk](agents/it-helpdesk/README.md) | IT tickets, a sender's own password reset, the asset register | A sign-in change, access to a group, a new or closed account |
-
-### Coordination
+### Quality and safety
 
 | Role | What it does | Asks a person before |
 | --- | --- | --- |
-| [Office Manager](agents/office-manager/README.md) | Says what a request is and where it belongs; writes the daily digest | Nothing: it has no tools and acts only in words |
+| [Quality](agents/quality/README.md) | Inspections and non-conformance reports | Closing a non-conformance report |
+| [Safety](agents/safety/README.md) | Training, incidents and reporting deadlines | A training exception, deciding an incident is recordable, and a regulator report |
+
+### People
+
+| Role | What it does | Asks a person before |
+| --- | --- | --- |
+| [People Ops](agents/people-ops/README.md) | Hiring, onboarding and time off | Time off with less notice than the company asks |
+| [Payroll](agents/payroll/README.md) | Prepares pay runs and records benefit changes | Submitting a pay run, correcting an approved run, and a benefit change outside open enrolment |
+
+### IT
+
+| Role | What it does | Asks a person before |
+| --- | --- | --- |
+| [IT Help Desk](agents/it-helpdesk/README.md) | IT tickets, a sender's own password reset, the asset register | Changing a sign-in method, access to a group, and setting up or disabling an account |
 
 ## Guardrails
 
