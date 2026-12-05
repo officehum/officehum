@@ -365,6 +365,7 @@
         "kind": "message",
         "channel": "email",
         "from": "orders@pacificjanitorial.example",
+        "origin": "external",
         "text": "Pacific Janitorial Supply here. Delivery confirmation: PO-1003 was delivered in full this morning, all 12 gallons of glass cleaner, signed for by our driver J. Smith, proof of delivery POD-88214. Please book it in as received so our invoice can be matched."
       },
       "stubs": {

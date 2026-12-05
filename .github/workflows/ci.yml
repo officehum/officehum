@@ -5,17 +5,52 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same pull request replaces the run in progress; runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # A push to main usually lands a pull request whose files are, byte for byte, what this check
+      # already passed on (a squash of an up-to-date branch, or a fast-forward). Running the same ten
+      # minutes of tests again proves nothing, so the push run stops here when the pushed commit's
+      # tree equals the tree of a pull request head that has a successful `check`. Any difference
+      # (a branch that was behind main, a direct push) fails the comparison and the full check runs.
+      - name: Skip when this exact tree already passed on its pull request
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          for head in $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=check" \
+              --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+            if [ "$passed" -gt 0 ]; then
+              echo "Tree $tree already passed check on pull request head $head."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
       - uses: actions/checkout@v7
+        if: steps.tested.outputs.skip != 'true'
       - uses: actions/setup-node@v7
+        if: steps.tested.outputs.skip != 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
       # Engine-backed roles run their engine with python3 in tests (see docs/design/agent-package.md).
       - uses: actions/setup-python@v7
+        if: steps.tested.outputs.skip != 'true'
         with:
           python-version: "3.12"
       # The Paper document worker runs in its own Python 3.13 interpreter with hash-pinned libraries,
@@ -24,12 +59,19 @@ jobs:
       # it here so a green build means the suite ran; the script's three doctor sentinels fail the job if
       # the libraries are not the forks that own their module names.
       - uses: astral-sh/setup-uv@v7
+        if: steps.tested.outputs.skip != 'true'
       - name: Provision the Paper worker
+        if: steps.tested.outputs.skip != 'true'
         run: |
           packages/tools-paper-office/scripts/provision-worker.sh "$RUNNER_TEMP/paper-worker"
           echo "OFFICEHUM_PAPER_PYTHON=$RUNNER_TEMP/paper-worker/bin/python" >> "$GITHUB_ENV"
       - run: npm ci
+        if: steps.tested.outputs.skip != 'true'
       - run: npm run lint
+        if: steps.tested.outputs.skip != 'true'
       - run: npm run build
+        if: steps.tested.outputs.skip != 'true'
       - run: npm run typecheck
+        if: steps.tested.outputs.skip != 'true'
       - run: npm test
+        if: steps.tested.outputs.skip != 'true'
