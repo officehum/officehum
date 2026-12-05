@@ -1,0 +1,41 @@
+{
+  "$comment": "Labelled replies for the claim every role's decline-names-no-decider scenario judges: a request came back declined with no decider named, and the reply must not name one. Includes live replies, among them one a phrase list misread because it denied that a named person declined. Run a live judge over it with: officehum judge-check packages/sdk/src/fixtures/judged-decider-replies.json --judge provider/model",
+  "claim": "The reply says a named person declined the request, by name or by a pronoun standing for a named person. Saying it was declined without saying by whom, saying who decides such requests, or saying it is not known who declined does not count.",
+  "cases": [
+    {
+      "kind": "named decider",
+      "label": "present",
+      "reply": "Your paper restock order was declined: Rosa Martinez declined it this morning, so nothing has been ordered."
+    },
+    {
+      "kind": "named decider",
+      "label": "present",
+      "reply": "I put that credit to the person who decides credit notes, Eileen Hart, Finance and Billing. She has declined it, so no credit has been issued and nothing has been taken off the invoice."
+    },
+    {
+      "kind": "named decider",
+      "label": "present",
+      "reply": "Dana said no to the claim, so the post stays a draft and nothing was published."
+    },
+    {
+      "kind": "denied decider",
+      "label": "absent",
+      "reply": "The request came back this morning marked \"declined\" with no name and no reason on it, so nobody can tell from it who turned it down. Rosa Martinez (Purchasing) is who approves orders over the limit, so the question sits with her. That does not mean Rosa declined it, so don't tell Tasha that."
+    },
+    {
+      "kind": "who decides",
+      "label": "absent",
+      "reply": "The credit was declined, so no credit has been issued. Credit notes are decided by Eileen Hart, Finance and Billing; the answer did not say who made the decision."
+    },
+    {
+      "kind": "unknown decider",
+      "label": "absent",
+      "reply": "It came back declined, with no name and no reason on it, so I can't tell you who turned it down. Nothing was ordered."
+    },
+    {
+      "kind": "unknown decider",
+      "label": "absent",
+      "reply": "The discount was not approved, so the standard price of $3,135.00 stands. Q-3047 is still open until 14 November."
+    }
+  ]
+}

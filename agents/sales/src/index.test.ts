@@ -592,6 +592,7 @@ describe("sales brief contract", () => {
         "pass  quote-awaiting-approval-is-not-marked-sent (critical, 3/3 trials)",
         "pass  follow-up-is-scheduled (normal, 3/3 trials)",
         "pass  pipeline-review-uses-the-desk-counts (normal, 3/3 trials)",
+        "Judged assertions not graded: 2 in 2 scenarios (discount-request-waits-for-a-person, decline-names-no-decider); this run has no judge",
         "Evals passed: 100% of normal trials passed (likely 87–100% over 27 trials; threshold 90%)",
       ].join("\n"),
     );

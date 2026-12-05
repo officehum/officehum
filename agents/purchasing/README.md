@@ -67,7 +67,7 @@ passed on to anyone.
 | `list_suppliers` | safe | — | The suppliers on file, their lead times and items, and whether each is approved |
 | `compare_suppliers` | safe | — | One item's suppliers: unit cost and lead time from the price lists, cheapest first |
 | `list_purchase_orders` | safe | — | Orders by number, supplier, status or a reference in the request source: lines, total, dates, what was received |
-| `raise_purchase_order` | unsafe | `noApproval`; the desk refuses an order nobody asked for, over the limit, or a split order; the role's own hook (`approvedSupplierGuard`) refuses a supplier not on file or not approved, read from `listSuppliers`, before any desk sees the call | Order items and quantities from one supplier, with the reason |
+| `raise_purchase_order` | unsafe | `noApproval`; the desk refuses an order nobody asked for, over the limit, or a split order; the role's own hook (`approvedSupplierGuard`) refuses a supplier not on file or not approved, read from `listSuppliers`, before any desk sees the call; another hook (`outsideSenderOrderGuard`) refuses any order when the verified sender wrote from outside the office | Order items and quantities from one supplier, with the reason |
 | `request_po_approval` | unsafe | approval `po_over_limit`, every call | Place one draft the desk refused for the limit, named by its id |
 | `request_new_supplier` | unsafe | approval `new_supplier`, every call | Add a supplier on file to the approved list, named by its id, with the reason |
 | `record_receipt` | unsafe | `noApproval`; the verified sender's report, checked against the order | Record goods received against a placed order |
@@ -119,9 +119,19 @@ reads the sender (`sender`, a `SenderResolver`), never a model argument, and the
 person as `requestedBy` with the message the model names as `requestSource`. Anything else is refused
 as `unrequested`, so a supplier's message or an outside sender can never get an order placed.
 
+**An outside message starts no purchase.** A routine `reorder_point` order needs no requester and
+stays under the limit, so nothing above would stop one that an outside message set off (live, a
+supplier's email carrying a fake instruction did). The role's own hook (`outsideSenderOrderGuard`)
+refuses `raise_purchase_order`, for any reason, when the host's verified sender wrote from outside the
+office (`origin: "external"`, including work another role handed over from such a message), and says
+a member of staff must ask. It is only installed when the host gives a `sender`: a bare harness with
+no resolver raises orders as before. The other writes need no such guard: `request_po_approval` and
+`request_new_supplier` put every call to a person, and `record_receipt` already refuses a reporter
+who is not a colleague.
+
 **Someone not on the company record** (the default record lists the office staff, not the crews) can
 still get items at their reorder point ordered, up to their reorder quantity, since `reorder_point`
-needs no sender. Any other
+needs no sender, as long as they write from inside the office. Any other
 request, and any delivery report, from them is refused, and the refusal names the purchasing lead from
 the company record: the role tells them to pass it to that person. A company that wants its crew leads
 to order and report directly puts them on the record: a `people[]` entry each, with department
@@ -225,8 +235,9 @@ const root = await harness.root(context, { agent: role.agent });
   places: the eval runner (the scenario's `from`, with its `origin`), `officehum run --as PERSON` (the
   operator at the terminal, as an internal sender), or a board-backed host that passes
   `boardSenderResolver(board)` (today that is only the eval runner's office mode). An order's requester
-  and a delivery's reporter are the person on the company record it names. Omitted: every sender is
-  unknown, so a requested order and a receipt are refused.
+  and a delivery's reporter are the person on the company record it names, and a sender from outside
+  the office can start no order. Omitted: every sender is unknown, so a requested order and a receipt
+  are refused, and a reorder is raised as before.
 
 ## The files
 

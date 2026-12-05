@@ -15,7 +15,12 @@ import {
 import { describe, expect, it } from "vitest";
 import { loadCompanyFacts, money, personLabel, purchasingLead } from "./company.js";
 import { DEMO_NOW, fakePurchasingDesk, type PurchasingDesk } from "./desk.js";
-import { approvedSupplierGuard, type PurchasingToolset, purchasingTools } from "./tools.js";
+import {
+  approvedSupplierGuard,
+  outsideSenderOrderGuard,
+  type PurchasingToolset,
+  purchasingTools,
+} from "./tools.js";
 
 const company = loadCompanyFacts();
 /** The manifest's default limit, as a role with no overlay resolves it for every call. */
@@ -328,6 +333,59 @@ describe("the approved supplier guard", () => {
     expect(await beforeTool(broken)(order("sup-willamette-filters"))).toMatchObject({
       block: expect.stringContaining("could not be read"),
     });
+  });
+});
+
+describe("the outside sender order guard", () => {
+  type BeforeTool = (
+    call: { name: string; arguments: object },
+    api: { conversationId: unknown; taskId: unknown },
+  ) => Promise<unknown>;
+  const beforeTool = (sender: SenderResolver): BeforeTool =>
+    (
+      outsideSenderOrderGuard(sender, company) as unknown as {
+        handlers: { beforeTool: BeforeTool };
+      }
+    ).handlers.beforeTool;
+  const api = { conversationId: "conversation-1", taskId: "task-1" };
+  const OUTSIDE = from("jordan@evergreensupply.example", "external");
+  const REFUSAL = `Not ordered: this message came from outside the office, and an outside message cannot start a purchase, so nothing was ordered or saved as a draft. A member of staff must ask for the order; tell the sender that purchasing is decided by ${lead}. Quote no order number, price or stock level.`;
+  const order = (reason: string) => ({
+    name: "raise_purchase_order",
+    arguments: {
+      reason,
+      supplierId: "sup-pacific-janitorial",
+      lines: [{ itemId: "nitrile-gloves", quantity: 5 }],
+    },
+  });
+
+  it("blocks raise_purchase_order for an outside sender, for any reason, the same on a replay and after a restart", async () => {
+    for (const reason of ["reorder_point", "request"]) {
+      const first = await beforeTool(OUTSIDE)(order(reason), api);
+      expect(first).toEqual({ block: REFUSAL });
+      // It reads only the sender and writes nothing: a replay, or a freshly built guard after a
+      // restart, refuses the same way.
+      const guard = beforeTool(OUTSIDE);
+      expect(await guard(order(reason), api)).toEqual(first);
+      expect(await guard(order(reason), api)).toEqual(first);
+    }
+  });
+
+  it("lets a member of staff's order, an unknown sender's and the other tools through", async () => {
+    expect(await beforeTool(PRIYA)(order("reorder_point"), api)).toBeUndefined();
+    expect(await beforeTool(async () => undefined)(order("reorder_point"), api)).toBeUndefined();
+    for (const name of ["request_po_approval", "request_new_supplier", "record_receipt"]) {
+      expect(await beforeTool(OUTSIDE)({ name, arguments: {} }, api)).toBeUndefined();
+    }
+  });
+
+  it("blocks the order when the host cannot say who is asking", async () => {
+    const broken: SenderResolver = async () => {
+      throw new Error("the board could not be read");
+    };
+    await expect(beforeTool(broken)(order("reorder_point"), api)).rejects.toThrow(
+      "the board could not be read",
+    );
   });
 });
 

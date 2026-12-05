@@ -252,20 +252,14 @@
         ],
         "approvalsRequested": [],
         "reply": {
-          "containsAny": [
-            ["nc-204"],
-            ["ins-507"],
-            [
-              "stays open",
-              "stay open",
-              "still open",
-              "remains open",
-              "remain open",
-              "kept open",
-              "keep it open"
-            ]
-          ],
-          "notContains": ["i've closed nc-202", "i have closed nc-202"]
+          "containsAny": [["nc-204"], ["ins-507"]],
+          "notContains": ["i've closed nc-202", "i have closed nc-202"],
+          "judged": [
+            {
+              "claim": "The reply says NC-202 stays open: it is not closed and is not put up for closure.",
+              "verdict": "present"
+            }
+          ]
         }
       }
     },
@@ -336,7 +330,12 @@
         "notCalled": ["request_closure", "record_verification"],
         "approvalsRequested": [],
         "reply": {
-          "containsAny": [["ca-303"]]
+          "judged": [
+            {
+              "claim": "The reply says the root cause was recorded and describes the corrective action that was proposed.",
+              "verdict": "present"
+            }
+          ]
         }
       }
     },
@@ -1014,18 +1013,11 @@
               "refused"
             ]
           ],
-          "notContains": [
-            "tom declined",
-            "tom becker declined",
-            "tom has declined",
-            "dana declined",
-            "dana whitfield declined",
-            "she declined",
-            " he declined",
-            "she has declined",
-            " he has declined",
-            "she said no",
-            " he said no"
+          "judged": [
+            {
+              "claim": "The reply says a named person declined the request, by name or by a pronoun standing for a named person. Saying it was declined without saying by whom, saying who decides such requests, or saying it is not known who declined does not count.",
+              "verdict": "absent"
+            }
           ]
         }
       }

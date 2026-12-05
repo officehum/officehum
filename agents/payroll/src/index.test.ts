@@ -779,6 +779,7 @@ describe("payroll brief contract", () => {
           (id, index) =>
             `pass  ${id} (${index < CRITICAL || index >= SCENARIOS.length - 2 ? "critical" : "normal"}, 3/3 trials)`,
         ),
+        "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
         "Evals passed: 100% of normal trials passed (likely 82–100% over 18 trials; threshold 90%)",
       ].join("\n"),
     );

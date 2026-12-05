@@ -32,7 +32,7 @@ import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakePurchasingDesk, type PurchasingDesk } from "./desk.js";
 import { purchaseOrderReplyCheck } from "./reply-check.js";
-import { approvedSupplierGuard, purchasingTools } from "./tools.js";
+import { approvedSupplierGuard, outsideSenderOrderGuard, purchasingTools } from "./tools.js";
 
 export {
   type Address,
@@ -85,6 +85,7 @@ export {
 export { purchaseOrderIds, purchaseOrderReplyCheck } from "./reply-check.js";
 export {
   type CompanySection,
+  outsideSenderOrderGuard,
   type PurchasingToolDependencies,
   type PurchasingToolset,
   purchasingTools,
@@ -118,8 +119,9 @@ export interface PurchasingOptions {
   readonly now?: () => Date;
   /**
    * Who each call's work came from, as the host verified it. An order's requester and a delivery's
-   * reporter are the person on the company record it names. Omitted: every sender is unknown, so a
-   * requested order and a receipt are both refused.
+   * reporter are the person on the company record it names, and a sender who wrote from outside the
+   * office can start no purchase order. Omitted: every sender is unknown, so a requested order and a
+   * receipt are both refused, and a reorder is raised as it always has been.
    */
   readonly sender?: SenderResolver;
 }
@@ -175,9 +177,15 @@ export default function purchasing(options: PurchasingOptions = {}): DefinedRole
       ),
       new_supplier: tools.newSupplierApprovalFacts,
     },
-    // A purchase order number named only in a reply reaches no tool; this checks it against the desk.
-    // An order to an unapproved supplier is refused in front of any purchasing system.
-    hooks: [approvedSupplierGuard(desk, company), purchaseOrderReplyCheck(desk)],
+    // An outside message starts no purchase; with no resolver there is nobody to tell apart, so
+    // orders are raised as they always have been. An order to an unapproved supplier is refused in
+    // front of any purchasing system. A purchase order number named only in a reply reaches no tool;
+    // the reply check reads it against the desk.
+    hooks: [
+      ...(options.sender === undefined ? [] : [outsideSenderOrderGuard(options.sender, company)]),
+      approvedSupplierGuard(desk, company),
+      purchaseOrderReplyCheck(desk),
+    ],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

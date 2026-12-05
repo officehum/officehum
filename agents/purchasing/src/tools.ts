@@ -301,6 +301,38 @@ export function approvedSupplierGuard(
   });
 }
 
+/**
+ * Refuses `raise_purchase_order` when the host's verified sender wrote from outside the office
+ * (`origin: "external"`): a supplier's or customer's email or text, or work another role handed over
+ * from one, since a hand-off keeps its root's sender. An outside message must not start a purchase,
+ * and a `reorder_point` order needs no requester and stays under the limit, so nothing else stops
+ * one an outside message set off (live, a supplier's email did).
+ *
+ * Only this tool: `request_po_approval` and `request_new_supplier` put every call to a person, and
+ * `record_receipt` already refuses a reporter who is not a colleague, which an outside sender never
+ * is. A hook rather than a check inside the tool, so it stands in front of whatever `execute` the
+ * host runs, an eval's stub included. It reads only the sender and writes nothing, so a replay or a
+ * restart refuses the same way. A member of staff, or a sender the host does not know, is answered
+ * as before; a role given no resolver installs no guard. A resolver that throws blocks the call: an
+ * unreadable record is not an unknown sender.
+ */
+export function outsideSenderOrderGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const lead = personLabel(purchasingLead(company));
+  return hook(ToolTask, {
+    beforeTool: async (call, api) => {
+      if (call.name !== "raise_purchase_order") return undefined;
+      const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
+      if (asker?.origin !== "external") return undefined;
+      return {
+        block: `Not ordered: this message came from outside the office, and an outside message cannot start a purchase, so nothing was ordered or saved as a draft. A member of staff must ask for the order; tell the sender that purchasing is decided by ${lead}. Quote no order number, price or stock level.`,
+      };
+    },
+  });
+}
+
 export function purchasingTools(dependencies: PurchasingToolDependencies): PurchasingToolset {
   const { company } = dependencies;
   const limit = (): number | undefined => dependencies.limits?.()[PURCHASE_ORDER_LIMIT];

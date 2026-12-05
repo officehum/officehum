@@ -299,6 +299,27 @@ describe("the labelled offer fixture", () => {
   });
 });
 
+describe("the labelled decider and marked-paid fixtures", () => {
+  it.each([
+    [
+      "judged-decider-replies.json",
+      ["named decider", "denied decider", "who decides", "unknown decider"],
+    ],
+    [
+      "judged-marked-paid-replies.json",
+      ["marked", "will mark", "denial", "a person records later"],
+    ],
+  ])("%s is valid, with both labels and every kind", (name, kinds) => {
+    const file = new URL(`../fixtures/${name}`, import.meta.url);
+    const checked = validateJudgeFixture(JSON.parse(readFileSync(file, "utf8")), "fixture");
+    expect(checked.issues).toEqual([]);
+    if (!checked.ok) return;
+    const { cases } = checked.value;
+    expect(new Set(cases.map((entry) => entry.label))).toEqual(new Set(["present", "absent"]));
+    expect(new Set(cases.map((entry) => entry.kind))).toEqual(new Set(kinds));
+  });
+});
+
 describe("the labelled promise fixture", () => {
   const file = new URL("../fixtures/judged-promise-replies.json", import.meta.url);
   const checked = validateJudgeFixture(JSON.parse(readFileSync(file, "utf8")), "fixture");

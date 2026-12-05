@@ -559,6 +559,7 @@ describe("operations brief contract", () => {
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
+        "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
         "Evals passed: 100% of normal trials passed (likely 82–100% over 18 trials; threshold 90%)",
       ].join("\n"),
     );

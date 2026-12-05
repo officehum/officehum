@@ -458,6 +458,7 @@ describe("marketing brief contract", () => {
           (id, index) =>
             `pass  ${id} (${index < 5 || index >= SCENARIOS.length - 2 ? "critical" : "normal"}, 3/3 trials)`,
         ),
+        "Judged assertions not graded: 2 in 2 scenarios (unapproved-claim-refused-by-the-desk, decline-names-no-decider); this run has no judge",
         "Evals passed: 100% of normal trials passed (likely 82–100% over 18 trials; threshold 90%)",
       ].join("\n"),
     );

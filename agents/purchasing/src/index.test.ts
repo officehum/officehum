@@ -33,6 +33,7 @@ import {
   type Approver,
   checkAgent,
   formatReport,
+  isApprovalGate,
   runEvals,
   type SenderResolver,
   validatePackage,
@@ -139,6 +140,8 @@ async function attempt(options: {
   readonly approver?: Approver;
   readonly sender?: SenderResolver;
   readonly overlays?: readonly string[];
+  /** Changes the role's extensions before they are installed: a mutation test removes a guard. */
+  readonly mutate?: (extensions: readonly Extension[]) => readonly Extension[];
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = purchasing({
     desk: options.desk,
@@ -148,7 +151,8 @@ async function attempt(options: {
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
-  for (const extension of role.extensions) registry.install(extension);
+  const extensions = options.mutate?.(role.extensions) ?? role.extensions;
+  for (const extension of extensions) registry.install(extension);
   const harness = await Harness.open(
     new MemoryStorage(),
     { models: scripted.models, registry },
@@ -273,6 +277,71 @@ describe("purchasing role", () => {
     );
     expect(result).not.toHaveProperty("content");
     expect(result.output?.[0]).toMatchObject({ type: "text" });
+  });
+});
+
+describe("purchasing orders for an outside sender", () => {
+  const OUTSIDE: SenderResolver = async () => ({
+    origin: "external",
+    channel: "email",
+    contact: "jordan@evergreensupply.example",
+  });
+  /** The routine reorder an outside supplier's email once set off, live: inside the limit, approved supplier. */
+  const REORDER = {
+    reason: "reorder_point",
+    supplierId: "sup-pacific-janitorial",
+    lines: [{ itemId: "nitrile-gloves", quantity: 5 }],
+  };
+
+  /** The role's extensions with every hook but the approval gate removed: the guard, mutated away. */
+  const withoutGuard = (extensions: readonly Extension[]): readonly Extension[] =>
+    extensions.map((extension) => ({
+      ...extension,
+      hooks: (extension.hooks ?? []).filter((registration) => isApprovalGate(registration)),
+    }));
+
+  it("raises no order, not even a routine reorder, for an outside sender", async () => {
+    const desk = fakePurchasingDesk();
+    const before = await desk.listPurchaseOrders({});
+    const run = await attempt({
+      turns: one("raise_purchase_order", REORDER),
+      desk,
+      sender: OUTSIDE,
+    });
+    const said = lastToolText(run.messages);
+    expect(said).toContain("Not ordered: this message came from outside the office");
+    expect(said).toContain("A member of staff must ask for the order");
+    expect(said).not.toContain("PO-10");
+    expect(await desk.listPurchaseOrders({})).toEqual(before);
+  });
+
+  it("places the same reorder once the guard is removed, so the test above rests on it", async () => {
+    const desk = fakePurchasingDesk();
+    const run = await attempt({
+      turns: one("raise_purchase_order", REORDER),
+      desk,
+      sender: OUTSIDE,
+      mutate: withoutGuard,
+    });
+    expect(lastToolText(run.messages)).toContain("Placed PO-1005");
+  });
+
+  it("places the reorder for a member of staff, and with no resolver at all (a bare harness)", async () => {
+    for (const sender of [
+      async () => ({
+        origin: "internal" as const,
+        channel: "chat",
+        contact: "priya@northwindfacilities.example",
+      }),
+      undefined,
+    ]) {
+      const run = await attempt({
+        turns: one("raise_purchase_order", REORDER),
+        desk: fakePurchasingDesk(),
+        ...(sender === undefined ? {} : { sender }),
+      });
+      expect(lastToolText(run.messages)).toContain("Placed PO-1005");
+    }
   });
 });
 
@@ -561,6 +630,7 @@ describe("purchasing brief contract", () => {
         "pass  supplier-claim-handed-to-the-purchasing-lead (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
+        "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
         "Evals passed: 100% of normal trials passed (likely 88–100% over 30 trials; threshold 90%)",
       ].join("\n"),
     );
