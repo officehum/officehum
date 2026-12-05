@@ -1,6 +1,6 @@
 {
   "name": "@officehum/tools-docgen",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable document generation pack: branded PDF (Typst), Word and Excel from templates, with every number supplied as data.",
   "keywords": [
     "officehum",
@@ -42,8 +42,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0",
-    "@officehum/tools-paper-office": "0.0.0",
+    "@officehum/sdk": "0.1.0",
+    "@officehum/tools-paper-office": "0.1.0",
     "typebox": "1.4.7"
   },
   "peerDependencies": {
@@ -56,6 +56,6 @@
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-durable": "1.7.0",
     "@earendil-works/pi-schema": "1.7.0",
-    "@officehum/tools-documents": "0.0.0"
+    "@officehum/tools-documents": "0.1.0"
   }
 }
