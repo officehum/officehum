@@ -1,6 +1,6 @@
 {
   "name": "@officehum/people-ops",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable People Ops role: keeps the candidate pipeline, builds onboarding checklists, records time-off requests as pending for a person to answer, routes leave the law may protect to a person whatever the notice, hands pay, discipline and complaints about how someone is treated to the person the company names, and never gives one person another's details.",
   "keywords": [
     "officehum",
@@ -54,13 +54,13 @@
     "@earendil-works/pi-schema": "1.7.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-durable": "1.7.0",
     "@earendil-works/pi-schema": "1.7.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }

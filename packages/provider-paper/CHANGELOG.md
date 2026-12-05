@@ -1,0 +1,16 @@
+# @officehum/provider-paper
+
+## 0.1.0
+
+### Minor Changes
+
+- b57e545: First public release: every Office Hum package starts at 0.1.0.
+- 50a703a: Pi Durable, pi-ai, pi-schema, pi-mcp and chord 1.7.0. Peer ranges move from `1.6.x` to `1.7.x`, so
+  a harness that installs these packages needs the 1.7 line; generated roles get the same range.
+  Package READMEs name 1.7.0. No change to what the packages do.
+
+### Patch Changes
+
+- 5aeb389: Pi Durable, pi-ai, pi-schema, pi-mcp and chord 1.6.1; hook results use Pi Durable's tagged forms
+  (`beforeCompact` in the SDK's id-preserving compaction, `onYield` in the Purchasing and Inventory
+  reply checks). Package READMEs name 1.6.1. No change to what the packages do.

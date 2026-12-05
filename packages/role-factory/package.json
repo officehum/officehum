@@ -1,6 +1,6 @@
 {
   "name": "@officehum/role-factory",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The Role Factory: ROLE_SPEC.md, the one reviewable document a role is generated from, and the parser and generator that validate it and write the role package from it.",
   "keywords": [
     "officehum",
@@ -43,7 +43,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0",
+    "@officehum/sdk": "0.1.0",
     "typebox": "1.4.7",
     "yaml": "2.9.1"
   }
