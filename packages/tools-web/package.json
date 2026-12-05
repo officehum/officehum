@@ -1,6 +1,6 @@
 {
   "name": "@officehum/tools-web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable web research pack: search the public web and read pages safely, read-only, framed as untrusted, and unable to leak office data through the URLs it fetches.",
   "keywords": [
     "officehum",
@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0",
-    "@officehum/sdk": "0.0.0",
+    "@officehum/sdk": "0.1.0",
     "linkedom": "0.18.15",
     "turndown": "7.2.5"
   },

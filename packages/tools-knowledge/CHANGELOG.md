@@ -1,0 +1,28 @@
+# @officehum/tools-knowledge
+
+## 0.1.0
+
+### Minor Changes
+
+- b57e545: First public release: every Office Hum package starts at 0.1.0.
+- 50a703a: Pi Durable, pi-ai, pi-schema, pi-mcp and chord 1.7.0. Peer ranges move from `1.6.x` to `1.7.x`, so
+  a harness that installs these packages needs the 1.7 line; generated roles get the same range.
+  Package READMEs name 1.7.0. No change to what the packages do.
+- 6d19e0b: `@officehum/tools-knowledge` is the company knowledge search pack: one replay-safe tool,
+  `knowledge_search(query, department?, limit?)`, that finds passages in the business's own documents
+  through a `KnowledgeSearch` the host supplies. The host decides who may see what, from the call's
+  conversation; the pack checks the arguments (every problem with its path), fences each passage as a
+  company document with its citation (`handbook.pdf, p. 4`) and link, marks passages from outside
+  files, and says plainly when nothing was found. It ships `fakeKnowledgeSearch` for tests.
+  `officehum eval --pack knowledge` gives a role the pack, its tool stubbed.
+
+### Patch Changes
+
+- Updated dependencies [2a9447b]
+- Updated dependencies [e3a133b]
+- Updated dependencies [b57e545]
+- Updated dependencies [5aeb389]
+- Updated dependencies [50a703a]
+- Updated dependencies [c26a97d]
+- Updated dependencies [295770d]
+  - @officehum/sdk@0.1.0
