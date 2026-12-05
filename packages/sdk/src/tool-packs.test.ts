@@ -2,7 +2,13 @@
  * Tool packs: tools a role declares with `"pack"` and the office supplies. The role is
  * built with or without the pack, and only the pack's tools it declares are offered.
  */
-import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  hook,
+  type ToolRegistration,
+  ToolTask,
+} from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import sampleManifest from "../fixtures/sample-desk/officehum.json" with { type: "json" };
@@ -45,14 +51,25 @@ const dataPack = (tools = [packTool("data_query"), packTool("data_export")]): To
   tools,
 });
 
-function role(manifest: AgentManifest, packs?: readonly ToolPack[]) {
+function role(
+  manifest: AgentManifest,
+  packs?: readonly ToolPack[],
+  hooks?: readonly HookRegistration[],
+) {
   return defineRole({
     packageDir: SAMPLE_DIR,
     manifest,
     tools: [packTool("check_schedule"), packTool("book_appointment", "unsafe")],
     ...(packs === undefined ? {} : { packs }),
+    ...(hooks === undefined ? {} : { hooks }),
   });
 }
+
+/** A hook a pack brings, told apart by identity. */
+const packHook = (): HookRegistration => hook(ToolTask, { beforeTool: () => undefined });
+
+/** The hooks of the role's own extension, where its pack tools are offered. */
+const hooksOf = (bundle: ReturnType<typeof role>) => bundle.extensions[0]?.hooks ?? [];
 
 const offered = (bundle: ReturnType<typeof role>) =>
   bundle.extensions.flatMap((extension) => (extension.tools ?? []).map((tool) => tool.name));
@@ -147,6 +164,26 @@ describe("a role with pack tools", () => {
         message: 'replay is "unsafe" in code but "safe" in officehum.json',
       },
     ]);
+  });
+
+  it("registers the hooks of a pack it offers a tool of, after its own", () => {
+    const own = packHook();
+    const brought = packHook();
+    const hooks = hooksOf(role(manifestWith(), [{ ...dataPack(), hooks: [brought] }], [own]));
+    expect(hooks).toContain(brought);
+    expect(hooks.indexOf(brought)).toBeGreaterThan(hooks.indexOf(own));
+  });
+
+  it("does not register the hooks of a pack it offers no tool of", () => {
+    const brought = packHook();
+    const manifest = structuredClone(sampleManifest) as unknown as AgentManifest;
+    expect(hooksOf(role(manifest, [{ ...dataPack(), hooks: [brought] }]))).not.toContain(brought);
+  });
+
+  it("registers a pack's hook once when the caller passes it too", () => {
+    const brought = packHook();
+    const hooks = hooksOf(role(manifestWith(), [{ ...dataPack(), hooks: [brought] }], [brought]));
+    expect(hooks.filter((registered) => registered === brought)).toHaveLength(1);
   });
 
   it("runs the pack's own tool", async () => {

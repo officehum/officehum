@@ -148,7 +148,7 @@ Flags:
 | `--tag TAG` | Run only the scenarios tagged `TAG` |
 | `--scenario ID` | Run only the scenario with this id; repeat it to run several. An unknown id is an error that lists the suite's ids and runs nothing. The report then covers only those scenarios, applies the pass threshold to them alone, prints a `Selected scenarios only` line and carries a `selected` list in the `--report` JSON, so a partial run never reads as a pass of the suite |
 | `--trials N` | Trials per scenario, overriding each scenario's own `trials` |
-| `--pack ID` | Give the role a tool pack its host would supply (`data` or `knowledge`), repeatable: the tools its manifest declares with `"pack"` are offered, stubbed like every declared tool, so the data pack's engine never loads and the knowledge pack never searches. A suite that declares `"packs": ["data"]` runs only with it; without it the run skips that suite and says so |
+| `--pack ID` | Give the role a tool pack its host would supply (`data`, `knowledge` or `web`), repeatable: the tools its manifest declares with `"pack"` are offered, stubbed like every declared tool, so the data pack's engine never loads, the knowledge pack never searches and the web pack (over a fake search engine and a transport that answers nothing) never reaches the web. A suite that declares `"packs": ["data"]` runs only with it; without it the run skips that suite and says so |
 | `--normal-trials N` | Trials per normal scenario instead, so critical scenarios keep `--trials` while normal ones run fewer; each scenario's line in the report says how many it ran |
 | `--retries N` | How many times a trial the model provider failed is run again, on the same provider and model; default 2, `0` turns retrying off |
 | `--max-output-tokens N` | The most output tokens, reasoning included, any model request of the run asks for, the judge's included; default 8192. A trial whose reply hits it is errored, not graded |
@@ -394,8 +394,12 @@ every redirect (at most 5) and connected to as checked, respects robots.txt, sen
 agent and no credentials, and stops at 2 MB and 15 seconds. Pages come back as Markdown framed as
 outside output with their source URL and fetch time; PDFs are saved to the file store for
 `document_read`. Every search and fetch goes to the host's audit sink. A role declares the tools with
-`"pack": "web"` and is given the pack's hook beside it; the pack is off unless attached, and should
-not be attached to agents holding financial data unless they need it. See
+`"pack": "web"`; giving it the pack is the whole step, since the pack brings the hook that reads a
+person's links and `defineRole` registers it. Only `pi.user` entries count as a person's by default;
+a host that puts text an agent wrote into user-role messages says which messages a person wrote
+with `personMessage`. `officehum eval --pack web` evaluates the tools, stubbed. The pack is off
+unless attached, and should not be attached to agents holding financial data unless they need it.
+See
 [`packages/tools-web/README.md`](../packages/tools-web/README.md).
 
 ### Sending documents for signature

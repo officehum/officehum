@@ -39,12 +39,14 @@ const web = webPack({
   audit: (entry) => auditLog.append(entry),
   allowedDomains: ["gov.example"], // optional
 });
-defineRole({ packageDir, manifest, packs: [web], hooks: web.hooks });
+defineRole({ packageDir, manifest, packs: [web] });
 ```
 
-Pass `web.hooks` too: the hook reads the URLs in the person's own messages before each `web_fetch`
-(a tool cannot read the transcript; a hook can). Without it, a URL a person sent is refused, so the
-rule fails closed.
+Giving the pack is the whole step. The pack brings a hook that reads the URLs in the person's own
+messages before each `web_fetch` (a tool cannot read the transcript; a hook can), and `defineRole`
+registers it with the pack's tools. Passing `hooks: web.hooks` as well, as earlier versions asked,
+still works and registers it once. A host that gives the tools without the hook leaves a URL a
+person sent refused, so the rule fails closed.
 
 The role offers the tools only when its `officehum.json` declares them from the pack, as the fixture
 role does (`fixtures/web-desk/officehum.json`):
@@ -67,6 +69,7 @@ role does (`fixtures/web-desk/officehum.json`):
 | `audit` | Receives one `WebAuditEntry` per search and per fetch, refused ones included, before the tool returns: `time`, `agent`, `conversationId`, `tool`, `query` or `url`, `outcome` (`done`, `refused`, `failed`) and a `code`. A replayed call writes its entry again. |
 | `allowedDomains` | Domains whose pages may always be fetched, with their subdomains (`gov.example` allows `www.gov.example`). |
 | `filesFor` | The file store a fetched PDF is saved in, looked up by the call's task and conversation, as the document pack's `filesFor` is. Omitted: PDFs are refused. |
+| `personMessage` | Which user-role messages a person wrote: `(entry, call) => boolean`, given the transcript entry (`kind`, `data`) and the call's `conversationId` and `taskId`. Only URLs in entries it accepts count. Omitted: entries of kind `pi.user` only (see below). |
 | `fetch` | The resolver and transport `safeFetch` uses, for tests. |
 
 ### Search engines
@@ -104,6 +107,14 @@ interface SearchProvider {
 Anything else is refused, saying why and to search or ask the person for the link. A URL a search
 returned or a person wrote cannot carry data its author did not have, which is why these are safe to
 fetch and a URL a page suggests is not.
+
+**Who counts as a person.** In a bare harness every user message is what someone typed, and Pi
+Durable records input submitted as it is as a `pi.user` entry, so by default only `pi.user` entries
+count. A host that puts text an agent wrote into user-role messages (a ticket another agent handed
+over, a ticket's answer, a workflow step) tags those entries with kinds of its own, so they never
+count by default. A host that knows more, such as which conversations a signed-in person is having,
+passes `personMessage` to decide per entry. The decision is made again before every `web_fetch`,
+from the committed transcript, so a replayed or restarted call decides the same.
 
 **How it fetches.** `http` and `https` only, with no user name or password in the URL. The host is
 resolved and every address it resolves to must be public: private, loopback, link-local (the cloud

@@ -538,7 +538,7 @@ describe("officehum eval", () => {
       const unknown = io();
       expect(await runCli(["eval", stockroom, "--pack", "charts"], unknown.io)).toBe(2);
       expect(unknown.errors.join("\n")).toContain(
-        '--pack must name a tool pack a host supplies: data, knowledge (got "charts")',
+        '--pack must name a tool pack a host supplies: data, knowledge, web (got "charts")',
       );
       const undeclared = io();
       expect(
@@ -547,6 +547,61 @@ describe("officehum eval", () => {
       expect(undeclared.errors.join("\n")).toContain(
         "--pack data: @officehum/sample-stockroom declares no tool from the data pack",
       );
+    });
+  });
+
+  describe("--pack web", () => {
+    it("gives the role the web pack's tools, stubbed, and runs the suite that declares it", async () => {
+      const role = await packRole({
+        name: "web_search",
+        replay: "safe",
+        pack: "web",
+        description: "Searches the public web; results carry ids to read with web_fetch.",
+      });
+      temps.push(role);
+      const suite = scriptFile({
+        packs: ["web"],
+        stubs: { check_schedule: { text: "{}" }, book_appointment: { text: "{}" } },
+        scenarios: [
+          {
+            id: "looks-it-up",
+            description: "Quotes the opening hours a search found",
+            input: { kind: "message", text: "When is Acme Supplies open?" },
+            stubs: {
+              web_search: { text: "[s1-1] Acme Supplies | Opening hours\nOpen 7am to 6pm." },
+            },
+            expect: { calls: [{ tool: "web_search" }], reply: { contains: ["7am to 6pm"] } },
+            trials: 1,
+          },
+        ],
+      });
+      const script = scriptFile({
+        "looks-it-up": [
+          { toolCalls: [{ name: "web_search", args: { query: "Acme Supplies opening hours" } }] },
+          { text: "Acme Supplies is open 7am to 6pm." },
+        ],
+      });
+      const capture = io();
+      const code = await runCli(
+        [
+          "eval",
+          role,
+          "--suite",
+          suite,
+          "--model",
+          "scripted",
+          "--script",
+          script,
+          "--pack",
+          "web",
+        ],
+        capture.io,
+      );
+      expect({ code, errors: capture.errors }).toEqual({ code: 0, errors: [] });
+      expect(capture.output).toContain(
+        "Packs: web (the tools the role declares from them are offered, stubbed like every declared tool)",
+      );
+      expect(capture.output.join("\n")).toContain("pass  looks-it-up (normal, 1/1 trials)");
     });
   });
 

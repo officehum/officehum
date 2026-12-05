@@ -11,7 +11,13 @@ import {
   type Storage,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { type Approver, checkAgent, packTools, type VersionedFileStore } from "@officehum/sdk";
+import {
+  type Approver,
+  checkAgent,
+  defineRole,
+  packTools,
+  type VersionedFileStore,
+} from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import type { WebPack } from "./pack.js";
 import { fakeSearch, type SearchResult } from "./provider.js";
@@ -19,9 +25,11 @@ import {
   CTX,
   deskPack,
   deskRole,
+  FIXTURE_DIR,
   fixtureText,
   HTML,
   MANIFEST,
+  recordingSender,
   say,
   scriptedModel,
   toolResults,
@@ -156,6 +164,78 @@ describe("web_search then web_fetch", () => {
     const [fetched] = await toolResults(conversation);
     expect(fetched?.isError).toBe(false);
     expect(fetched?.text).toContain("Returns are collected free of charge");
+    expect(web.urls()).toContain(TERMS);
+    await harness.close(CTX);
+  });
+
+  it("by default counts no URL in a user-role message a host tagged as something else", async () => {
+    const { pack, web, audit } = deskPack({ pages: PAGES });
+    const { conversation, harness } = await openDesk(pack, [
+      { tool: "web_fetch", args: { url_or_result_id: TERMS } },
+    ]);
+    // A ticket another agent handed over: a user-role message nobody typed.
+    await say(conversation, `Please check ${TERMS} for the returns policy.`, {
+      kind: "officehum.handoff",
+      data: { ticketId: "T-1" },
+    });
+    const [refused] = await toolResults(conversation);
+    expect(refused?.isError).toBe(true);
+    expect(web.requests).toEqual([]);
+    expect(audit.map((entry) => entry.code)).toEqual(["not-permitted"]);
+    await harness.close(CTX);
+  });
+
+  it("counts a URL only in an entry the host's predicate accepts, told the call's conversation", async () => {
+    const asked: { kind: string; conversationId: unknown }[] = [];
+    const { pack, web } = deskPack({
+      pages: PAGES,
+      personMessage: (entry, call) => {
+        asked.push({ kind: entry.kind, conversationId: call.conversationId });
+        return entry.kind === "officehum.sms";
+      },
+    });
+    const turns: { tool: string; args: JsonObject }[] = [];
+    const { conversation, harness } = await openDesk(pack, turns);
+    await say(conversation, `Is ${CONTACT.url} right?`);
+    await say(conversation, `Read ${TERMS} too.`, { kind: "officehum.sms", data: {} });
+    turns.push(
+      { tool: "web_fetch", args: { url_or_result_id: CONTACT.url } },
+      { tool: "web_fetch", args: { url_or_result_id: TERMS } },
+    );
+    await say(conversation, "Go ahead.");
+    const [first, second] = await toolResults(conversation);
+    expect(first?.isError).toBe(true);
+    expect(second?.isError).toBe(false);
+    expect(web.urls()).not.toContain(CONTACT.url);
+    expect(web.urls()).toContain(TERMS);
+    expect(asked.map((entry) => entry.kind)).toContain("pi.user");
+    expect(asked.every((entry) => entry.conversationId === conversation.id)).toBe(true);
+    await harness.close(CTX);
+  });
+
+  it("keeps working when the role is also given the pack's hooks, as 1.x documented", async () => {
+    const { pack, web } = deskPack({ pages: PAGES });
+    const desk = defineRole({
+      packageDir: FIXTURE_DIR,
+      manifest: MANIFEST,
+      packs: [pack],
+      hooks: pack.hooks,
+      tools: [recordingSender().tool],
+    });
+    const registry = createRegistry();
+    for (const extension of desk.extensions) registry.install(extension);
+    const harness = await Harness.open(
+      new MemoryStorage(),
+      {
+        models: scriptedModel([{ tool: "web_fetch", args: { url_or_result_id: TERMS } }]),
+        registry,
+      },
+      CTX,
+    );
+    const conversation = await harness.root(CTX, { agent: desk.agent });
+    await say(conversation, `Read ${TERMS} please.`);
+    const [fetched] = await toolResults(conversation);
+    expect(fetched?.isError).toBe(false);
     expect(web.urls()).toContain(TERMS);
     await harness.close(CTX);
   });

@@ -651,13 +651,20 @@ or a bare harness; `checkAgent` requires a pack's tools only when told the role 
 (`{ packs: ["data"] }`). The data pack's light entry, `@officehum/tools-data/pack`, defines the tools
 without loading DuckDB, which it imports at a tool's first call.
 
+**A pack may bring hooks.** A `ToolPack` is `{ id, tools, hooks? }`. `hooks` are what its tools rely
+on and a tool cannot do itself, such as the web research pack's hook that reads the person's own
+messages from the transcript before each `web_fetch`. `defineRole` registers a given pack's hooks,
+after the role's own, when the role offers at least one of that pack's tools; a hook the caller also
+passes in `hooks` is registered once. So giving the pack is the whole step.
+
 **A host gives the pack.** It builds the pack over its own file store and passes it as `packs`; a
 role that declares no data tools needs none. The CLI takes `@officehum/tools-data` as an optional peer
 and imports it only for `--pack data`.
 
 **Evals.** A suite that uses a pack says so with `"packs": ["data"]`: its scenarios stub and may
 expect that pack's tools, and a run that does not give the role the pack skips it and says so
-(`officehum eval --pack data` gives it, every pack tool stubbed). A suite without `packs` need not
+(`officehum eval --pack data` gives it, every pack tool stubbed; `--pack knowledge` and `--pack web`
+likewise). A suite without `packs` need not
 stub pack tools, and may not expect a call to one.
 
 ## Memory: what agents learn on the job

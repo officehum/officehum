@@ -1,7 +1,7 @@
 /**
  * Restarts: each tool interrupted while it runs is replayed by the next harness on the same storage,
- * to the same result. Also: without the pack's hook, a URL from the person's message is refused, so
- * the rule fails closed.
+ * to the same result. Also: given the pack's tools without its hook, a URL from the person's message
+ * is refused, so the rule fails closed.
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -159,11 +159,12 @@ describe("without the pack's hook", () => {
   it("refuses a URL from the person's own message: the rule fails closed", async () => {
     const terms = "https://www.acme-supplies.example/terms";
     const web = fakeWeb({ [terms]: { headers: HTML, body: "<p>Terms.</p>" } });
-    const given = pack(fakeSearch(), web.transport, web.resolve);
+    // The pack's tools alone, as a host that dropped its hooks would give them.
+    const { id, tools } = pack(fakeSearch(), web.transport, web.resolve);
     const desk = defineRole({
       packageDir: FIXTURE_DIR,
       manifest: MANIFEST,
-      packs: [given],
+      packs: [{ id, tools }],
       tools: [recordingSender().tool],
     });
     const registry = createRegistry();

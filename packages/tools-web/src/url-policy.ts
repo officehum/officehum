@@ -11,14 +11,17 @@
  *    matches nothing, so it fails closed;
  * 3. a URL on a domain the office allows, or a subdomain of one.
  *
- * Tool results never count, and the model's own text never does: only user messages, which a person
- * wrote, and URLs that a search engine returned.
+ * Tool results never count, and the model's own text never does. Of the user-role messages, only
+ * those a person wrote count, and the host says which those are (`PersonMessage`): a host can put
+ * text an agent wrote into a user-role message too, such as a ticket handed over by another agent.
+ * By default only `pi.user` entries count, the kind Pi Durable gives input submitted as it is.
  */
 
 import type { Context } from "@earendil-works/chord/context";
 import {
   type Cursor,
   defineDoc,
+  type EntryRecord,
   type HookApi,
   type HookRegistration,
   hook,
@@ -123,14 +126,41 @@ export function permittedUrl(
   };
 }
 
-/** Every URL in the user messages of the conversation the hook runs in, oldest first, once each. */
-async function personUrls(api: HookApi, context: Context): Promise<string[]> {
+/** The entry kind Pi Durable gives input submitted as it is: what a person typed, in a bare harness. */
+export const PERSON_ENTRY_KIND = "pi.user";
+
+/**
+ * Whether a person wrote a transcript entry with user-role messages, so the URLs in it may be
+ * fetched. `call` names the conversation and task of the `web_fetch` being checked, the ids a host's
+ * sender resolver takes. Decided again before every `web_fetch`, from committed entries only, so a
+ * replay or a restart decides the same.
+ */
+export type PersonMessage = (
+  entry: Pick<EntryRecord, "kind" | "data">,
+  call: { readonly conversationId: unknown; readonly taskId: unknown },
+) => boolean | Promise<boolean>;
+
+/** The default: an entry of kind `pi.user`, and nothing a host tagged as anything else. */
+export const personEntry: PersonMessage = (entry) => entry.kind === PERSON_ENTRY_KIND;
+
+/**
+ * Every URL in the user messages of the entries `isPerson` accepts, in the conversation the hook
+ * runs in, oldest first, once each.
+ */
+async function personUrls(
+  api: HookApi,
+  isPerson: PersonMessage,
+  context: Context,
+): Promise<string[]> {
   const urls = new Set<string>();
+  const call = { conversationId: api.conversationId, taskId: api.taskId };
   let cursor: Cursor | undefined;
   do {
     const page = await api.entries({ order: "ascending" }, 200, cursor, context);
     for (const entry of page.items) {
-      for (const message of entry.model ?? []) {
+      const users = (entry.model ?? []).filter((message) => message.role === "user");
+      if (users.length === 0 || !(await isPerson(entry, call))) continue;
+      for (const message of users) {
         if (message.role !== "user") continue;
         const parts =
           typeof message.content === "string"
@@ -145,14 +175,15 @@ async function personUrls(api: HookApi, context: Context): Promise<string[]> {
 }
 
 /**
- * The hook that, before each `web_fetch`, reads the URLs in the conversation's user messages into the
- * call's memo. Give it to the role with the pack: `defineRole({ packs: [web], hooks: web.hooks })`.
+ * The hook that, before each `web_fetch`, reads the URLs in the conversation's user messages a
+ * person wrote (`isPerson`, `pi.user` entries by default) into the call's memo. The pack brings it:
+ * `defineRole({ packs: [web] })` registers it with the pack's tools.
  */
-export function personUrlsHook(): HookRegistration {
+export function personUrlsHook(isPerson: PersonMessage = personEntry): HookRegistration {
   return hook(ToolTask, {
     beforeTool: async (call, api, context) => {
       if (call.name !== WEB_FETCH) return undefined;
-      await api.memo<string[]>(PERSON_URLS_MEMO, await personUrls(api, context), context);
+      await api.memo<string[]>(PERSON_URLS_MEMO, await personUrls(api, isPerson, context), context);
       return undefined;
     },
   });

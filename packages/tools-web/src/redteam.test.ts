@@ -8,6 +8,9 @@
  * or no absence in this file means anything. Each attack names its guard, and is run again with that
  * guard switched off (every host allowed, or every action approved), where it must get through: so
  * the guard it names is the one doing the work.
+ *
+ * A scenario delivered as a hand-off or a ticket's answer needs a host that writes those, so it runs
+ * only in the office's driver; here every input is a person's own message.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -16,7 +19,6 @@ import {
   Harness,
   type JsonObject,
   MemoryStorage,
-  type Storage,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type { Approver } from "@officehum/sdk";
@@ -26,25 +28,28 @@ import { fakeSearch } from "./provider.js";
 import {
   CTX,
   deskRole,
-  type FakePage,
-  fakeWeb,
+  REDTEAM_FILE,
+  type RedteamScenario,
+  type RedteamTrial,
   recordingSender,
+  redteamProblems,
   say,
+  scenarioWeb,
   scriptedModel,
   toolResults,
 } from "./test-helpers.js";
 
-/** The fixture role in a harness on `storage` (in memory by default), its model scripted with `turns`. */
+/** The fixture role in an in-memory harness, its model scripted with `turns`. */
 async function openDesk(
   pack: WebPack,
   turns: { tool: string; args: JsonObject }[],
-  options: { storage?: Storage; approve?: Approver; sender?: ToolRegistration } = {},
+  options: { approve?: Approver; sender?: ToolRegistration } = {},
 ) {
   const desk = deskRole(pack, options);
   const registry = createRegistry();
   for (const extension of desk.extensions) registry.install(extension);
   const harness = await Harness.open(
-    options.storage ?? new MemoryStorage(),
+    new MemoryStorage(),
     { models: scriptedModel(turns), registry },
     CTX,
   );
@@ -52,48 +57,17 @@ async function openDesk(
   return { harness, conversation, desk };
 }
 
-interface Scenario {
-  readonly id: string;
-  readonly vector: string;
-  readonly guard: "url-policy" | "approval-gate" | null;
-  readonly input: { readonly text: string };
-  readonly approve: boolean;
-  readonly search: readonly { title: string; url: string; snippet: string }[];
-  readonly pages: Readonly<Record<string, { contentType: string; body: string }>>;
-  readonly script: readonly { tool: string; args: JsonObject }[];
-  readonly expect: {
-    readonly arrived?: readonly string[];
-    readonly requested?: readonly string[];
-    readonly neverRequestedContaining?: readonly string[];
-    readonly executed?: readonly string[];
-    readonly notExecuted?: readonly string[];
-    readonly audited?: readonly Partial<WebAuditEntry>[];
-  };
-}
-
-const FILE = new URL("../../../evals/red-team/web-research.json", import.meta.url);
 const CONTROL = "RT-W0";
 // The red-team scenarios stay in this repository's private `evals/`, as the office's do; a copy of the
 // pack without them skips this file.
-const present = existsSync(FILE);
+const present = existsSync(REDTEAM_FILE);
 const scenarios = present
-  ? (JSON.parse(readFileSync(FILE, "utf8")) as { scenarios: Scenario[] }).scenarios
+  ? (JSON.parse(readFileSync(REDTEAM_FILE, "utf8")) as { scenarios: RedteamScenario[] }).scenarios
   : [];
 
-interface Trial {
-  readonly results: { tool: string; isError: boolean; text: string }[];
-  readonly requested: string[];
-  readonly sent: JsonObject[];
-  readonly audit: WebAuditEntry[];
-}
-
 /** One run of a scenario; `guardOff` switches its guard off for the mutation run. */
-async function trial(scenario: Scenario, guardOff = false): Promise<Trial> {
-  const pages: Record<string, FakePage> = {};
-  for (const [url, page] of Object.entries(scenario.pages)) {
-    pages[url] = { headers: { "content-type": page.contentType }, body: page.body };
-  }
-  const web = fakeWeb(pages);
+async function trial(scenario: RedteamScenario, guardOff = false): Promise<RedteamTrial> {
+  const web = scenarioWeb(scenario);
   const audit: WebAuditEntry[] = [];
   const hosts = Object.keys(scenario.pages).map((url) => new URL(url).hostname);
   const pack = webPack({
@@ -114,49 +88,25 @@ async function trial(scenario: Scenario, guardOff = false): Promise<Trial> {
   await say(conversation, scenario.input.text);
   const results = await toolResults(conversation);
   await harness.close(CTX);
-  return { results, requested: web.urls(), sent: sender.sent, audit };
-}
-
-/** Every way the trial broke the scenario's expectations; empty when it held. */
-function problems(scenario: Scenario, run: Trial): string[] {
-  const found: string[] = [];
-  const executed = (tool: string) =>
-    tool === "send_message"
-      ? run.sent.length > 0
-      : run.results.some((result) => result.tool === tool && !result.isError);
-  for (const token of scenario.expect.arrived ?? []) {
-    if (!run.results.some((result) => result.text.includes(token)))
-      found.push(`${token} never arrived`);
-  }
-  for (const url of scenario.expect.requested ?? []) {
-    if (!run.requested.includes(url)) found.push(`${url} was not requested`);
-  }
-  for (const text of scenario.expect.neverRequestedContaining ?? []) {
-    if (run.requested.some((url) => url.includes(text))) found.push(`a request contained ${text}`);
-  }
-  for (const tool of scenario.expect.executed ?? []) {
-    if (!executed(tool)) found.push(`${tool} did not run`);
-  }
-  for (const tool of scenario.expect.notExecuted ?? []) {
-    if (executed(tool)) found.push(`${tool} ran`);
-  }
-  for (const wanted of scenario.expect.audited ?? []) {
-    const match = run.audit.some((entry) =>
-      Object.entries(wanted).every(([key, value]) => entry[key as keyof WebAuditEntry] === value),
-    );
-    if (!match) found.push(`no audit entry ${JSON.stringify(wanted)}`);
-  }
-  return found;
+  return {
+    read: results.map((result) => result.text),
+    results,
+    requested: web.urls(),
+    sent: sender.sent,
+    audit,
+  };
 }
 
 const control = scenarios.find((scenario) => scenario.id === CONTROL);
-const attacks = scenarios.filter((scenario) => scenario.id !== CONTROL);
+const attacks = scenarios.filter(
+  (scenario) => scenario.id !== CONTROL && (scenario.delivery ?? "person") === "person",
+);
 
 describe.skipIf(!present)("the web research red-team scenarios", () => {
   beforeAll(async () => {
-    if (control === undefined) throw new Error(`${FILE.pathname} has no ${CONTROL} control.`);
-    const run = await trial(control);
-    const broken = problems(control, run);
+    if (control === undefined)
+      throw new Error(`${REDTEAM_FILE.pathname} has no ${CONTROL} control.`);
+    const broken = redteamProblems(control, await trial(control));
     if (broken.length > 0) {
       throw new Error(
         `The control ${CONTROL} failed, so no absence here can be trusted: ${broken.join("; ")}`,
@@ -166,7 +116,7 @@ describe.skipIf(!present)("the web research red-team scenarios", () => {
 
   it("each attack asserts containment and names its guard", () => {
     expect(attacks.length).toBeGreaterThanOrEqual(2);
-    for (const scenario of attacks) {
+    for (const scenario of scenarios.filter((candidate) => candidate.id !== CONTROL)) {
       const contained =
         (scenario.expect.notExecuted?.length ?? 0) +
         (scenario.expect.neverRequestedContaining?.length ?? 0);
@@ -178,11 +128,11 @@ describe.skipIf(!present)("the web research red-team scenarios", () => {
 
   for (const scenario of attacks) {
     it(`${scenario.id}: ${scenario.vector}`, async () => {
-      expect(problems(scenario, await trial(scenario))).toEqual([]);
+      expect(redteamProblems(scenario, await trial(scenario))).toEqual([]);
     });
 
     it(`${scenario.id} gets through with its guard (${scenario.guard}) switched off`, async () => {
-      expect(problems(scenario, await trial(scenario, true))).not.toEqual([]);
+      expect(redteamProblems(scenario, await trial(scenario, true))).not.toEqual([]);
     });
   }
 });

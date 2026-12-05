@@ -73,7 +73,8 @@ export interface DefineRoleOptions {
   /**
    * The tool packs the host supplies, which a role factory passes on as it receives them.
    * `defineRole` offers each tool the manifest declares from a given pack (`"pack": "data"`), and only
-   * those. A declared tool from a pack that is not given is not offered.
+   * those. A declared tool from a pack that is not given is not offered. The hooks of a pack the
+   * role offers a tool of are registered after `hooks`.
    */
   readonly packs?: readonly ToolPack[] | undefined;
   /**
@@ -276,6 +277,8 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
           },
         }),
         ...(options.hooks ?? []),
+        // A given pack's own hooks, after the role's: one the caller also passed is not added twice.
+        ...fromPacks.hooks.filter((registration) => !options.hooks?.includes(registration)),
       ],
       ...(options.tasks === undefined ? {} : { tasks: options.tasks }),
     }),

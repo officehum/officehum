@@ -10,13 +10,15 @@
  * tools and loads the engine at a tool's first call. An eval's pack tools are stubs, so its engine
  * never loads at all.
  *
- * The knowledge pack is light (one tool, no engine), so it is an ordinary dependency.
+ * The knowledge pack is light (one tool, no engine), so it is an ordinary dependency, as is the web
+ * research pack (`@officehum/tools-web`): searching the public web and reading pages safely.
  */
 import type { AgentManifest, ToolPack, VersionedFileStore } from "@officehum/sdk";
 import { type KnowledgeSearch, knowledgePack } from "@officehum/tools-knowledge";
+import { fakeSearch, type Transport, webPack } from "@officehum/tools-web";
 
 /** The packs `officehum eval --pack` and an office file can give a role, by id. */
-export const OFFICE_PACKS = ["data", "knowledge"] as const;
+export const OFFICE_PACKS = ["data", "knowledge", "web"] as const;
 
 type DataPackModule = typeof import("@officehum/tools-data/pack");
 
@@ -58,4 +60,23 @@ const NO_SEARCH: KnowledgeSearch = { search: async () => [] };
  */
 export function knowledgePackFor(search: KnowledgeSearch = NO_SEARCH): ToolPack {
   return knowledgePack({ search });
+}
+
+/** A transport that answers nothing: an eval's web pack never reaches the web. */
+const NO_WEB: Transport = async () => {
+  throw new Error("An eval reads no web page: its web tools are stubs.");
+};
+
+/**
+ * The web research pack for one role in an eval: over a search engine that finds nothing and a
+ * transport that answers nothing, auditing nowhere. The tools are stubs there, so neither is reached;
+ * they keep a slip from ever reaching the network.
+ */
+export function evalWebPack(manifest: AgentManifest): ToolPack {
+  return webPack({
+    search: fakeSearch([]),
+    agent: manifest.id,
+    audit: () => undefined,
+    fetch: { transport: NO_WEB, resolve: async () => [] },
+  });
 }

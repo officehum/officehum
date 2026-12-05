@@ -1,6 +1,6 @@
 /**
  * The web research pack's two tools, `web_search` and `web_fetch`, as Pi Durable registrations, and
- * the hook that tells `web_fetch` which URLs a person wrote.
+ * the hook that tells `web_fetch` which URLs a person wrote, which the pack brings with it.
  *
  * Both are `replay: "safe"`: they only read the web. `web_search` commits its result URLs to the
  * conversation's `WebResultsDoc`, keyed by its call so a replay keeps the same ids. Everything that
@@ -29,6 +29,7 @@ import { type FetchedPage, FetchRefused, type SafeFetchOptions, safeFetch } from
 import {
   normalUrl,
   PERSON_URLS_MEMO,
+  type PersonMessage,
   permittedUrl,
   personUrlsHook,
   WEB_FETCH,
@@ -82,13 +83,22 @@ export interface WebPackOptions {
   readonly filesFor?: (
     lookup: WebFilesLookup,
   ) => Promise<Pick<VersionedFileStore, "create"> | undefined>;
+  /**
+   * Which user-role messages a person wrote, so that a URL in them may be fetched. A host that puts
+   * text an agent wrote into user-role messages (a hand-off, a ticket's answer) says which are a
+   * person's. Omitted: entries of kind `pi.user` only.
+   */
+  readonly personMessage?: PersonMessage;
   /** The resolver and transport `safeFetch` uses; for tests. */
   readonly fetch?: SafeFetchOptions;
 }
 
-/** The pack, as a role's `packs` takes it, and the hook to give the role beside it. */
+/**
+ * The pack, as a role's `packs` takes it. Its `hooks` hold the hook that reads the URLs a person
+ * wrote; `defineRole({ packs: [web] })` registers it, and passing `hooks: web.hooks` as well does no
+ * harm.
+ */
 export interface WebPack extends ToolPack {
-  /** Pass to the role: `defineRole({ packs: [web], hooks: web.hooks })`. */
   readonly hooks: readonly HookRegistration[];
 }
 
@@ -360,7 +370,11 @@ export function webPack(options: WebPackOptions): WebPack {
     };
   }
 
-  return { id: WEB_PACK_ID, tools: [search, fetch], hooks: [personUrlsHook()] };
+  return {
+    id: WEB_PACK_ID,
+    tools: [search, fetch],
+    hooks: [personUrlsHook(options.personMessage)],
+  };
 }
 
 /** The results as the model reads them: how to use them, then the results themselves, framed. */

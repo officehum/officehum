@@ -63,8 +63,11 @@ export {
 } from "./safe-fetch.js";
 export { type SearxngSearchOptions, searxngResults, searxngSearch } from "./searxng.js";
 export {
+  PERSON_ENTRY_KIND,
   PERSON_URLS_MEMO,
+  type PersonMessage,
   permittedUrl,
+  personEntry,
   personUrlsHook,
   urlsIn,
   WEB_FETCH,
