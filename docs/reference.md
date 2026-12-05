@@ -349,6 +349,39 @@ from the SDK's list), and every problem is reported with its path. A role declar
 `"pack": "knowledge"`; `officehum eval --pack knowledge` evaluates it, stubbed. See
 [`packages/tools-knowledge/README.md`](../packages/tools-knowledge/README.md).
 
+### Generating images
+
+`@officehum/tools-images` gives a role three tools, all replay-safe, that make files and send
+nothing:
+
+- `image_generate(prompt, format, width?, height?, count?, reference_files?, name?)` makes 1 to 4
+  images at an exact size (`square` 1080×1080, `portrait` 1080×1350, `landscape` 1200×628, `story`
+  1080×1920, `banner` 1500×500, or `custom` up to 4096), saved as PNG with `source: "generated"`
+  and `aiGenerated: { model, prompt }`, and shows a preview of the first.
+- `image_transform(file_id, resize | crop | convert | logo)` makes a new file (`source: "derived"`,
+  `derivedFrom`): scaled to a width or height, cropped to a format's exact size, converted to PNG,
+  JPEG or WebP, or with a logo file in a corner.
+- `image_view(file_id)` returns a preview for a vision model; an image from outside the office comes
+  back framed as outside data.
+
+`imagesPack({ agent, filesFor, generator?, settings? })` builds the pack; a role declares the tools
+with `"pack": "images"`. The `images` settings are `model` (`"<provider>/<id>"`, no default:
+without it generation is refused, naming the setting), `maxImagesPerDay` per agent (20, counted per
+UTC day in a session document) and `allowedFormats` (all). Previews are at most 512 pixels and
+100 KB. A finished image's file id is memoized, so a call replayed after a restart returns it rather
+than generating it again.
+
+Generation goes through one `ImageGenerator` interface (`generate({ prompt, references?,
+aspectRatio? }, { signal? })`, returning the images as bytes and MIME types with any text, the
+model, and the cost and token counts when reported). By default the pack uses
+`piAiImageGenerator({ models, model })` over pi-ai's image models with the configured model;
+`fakeImageGenerator(script)` serves tests. The model is resolved once per call, and a malformed id,
+an unknown provider or id, or a chat model is refused with how to fix it. pi-ai resolves the
+provider's credentials (for OpenRouter, the business's own key); the package never reads, logs or
+returns a key. References go only to a model that takes image input. A provider failure is
+reported with the provider's message. Image processing is Photon (WebAssembly), which Pi Durable
+already installs. See [`packages/tools-images/README.md`](../packages/tools-images/README.md).
+
 ### Researching on the web
 
 `@officehum/tools-web` gives a role `web_search(query, count?)` and

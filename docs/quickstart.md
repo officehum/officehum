@@ -9,7 +9,7 @@ SQLite is an experimental feature` on every command; it is left out below.
 
 ## 1. Install from source
 
-Nothing is published to npm yet, so the agents run from a clone. You need Node 22.19 or later and
+Nothing is published to npm yet, so the agents run from a clone. You need Node 22.20 or later and
 Git.
 
 ```sh

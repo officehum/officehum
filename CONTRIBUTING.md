@@ -14,7 +14,7 @@ problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 
 ## Set up
 
-You need Node 22.19 or later (the version is in `.nvmrc`) and `python3` on the path, because the
+You need Node 22.20 or later (the version is in `.nvmrc`) and `python3` on the path, because the
 engine-backed role tests run Python. CI uses Python 3.12.
 
 ```sh

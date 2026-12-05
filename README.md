@@ -45,7 +45,7 @@ asks to pay it. The approval guardrail then holds the payment for a person, what
 
 ## Try one
 
-You need Node 22.19 or later and Git.
+You need Node 22.20 or later and Git.
 
 ```sh
 git clone https://github.com/officehum/officehum.git
@@ -308,6 +308,7 @@ parser cannot prove; the generated evals are where they are tested
 | [`@officehum/tools-docgen`](packages/tools-docgen/README.md) | Generate branded PDF, Word and Excel from templates |
 | [`@officehum/tools-data`](packages/tools-data/README.md) | Questions over spreadsheets and exports, answered exactly by DuckDB |
 | [`@officehum/tools-esign`](packages/tools-esign/README.md) | Send for signature behind an approval that always asks |
+| [`@officehum/tools-images`](packages/tools-images/README.md) | Generate images at exact sizes, resize, crop, convert and add a logo, and look at them; nothing is sent or posted |
 | [`@officehum/tools-knowledge`](packages/tools-knowledge/README.md) | Search the business's own documents, with citations, through a search the host supplies |
 | [`@officehum/tools-web`](packages/tools-web/README.md) | Search the public web and read pages safely: read-only, framed as untrusted, no data out through URLs |
 | [`@officehum/google-calendar`](packages/google-calendar/README.md) | A portable Google Calendar client and fake |

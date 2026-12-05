@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../sdk/schema/officehum.schema.json",
+  "schemaVersion": 1,
+  "id": "image-desk",
+  "name": "Image Desk",
+  "department": "marketing",
+  "role": "Makes images for colleagues at the exact sizes their channels need, and checks them",
+  "defaultModel": {
+    "provider": "scripted",
+    "modelId": "scripted-1"
+  },
+  "tools": [
+    {
+      "name": "image_generate",
+      "replay": "safe",
+      "pack": "images",
+      "description": "Generates images from a prompt at an exact format, saved as AI-generated files."
+    },
+    {
+      "name": "image_transform",
+      "replay": "safe",
+      "pack": "images",
+      "description": "Resizes, crops to a format, converts, or places a logo on an image file, as a new file."
+    },
+    {
+      "name": "image_view",
+      "replay": "safe",
+      "pack": "images",
+      "description": "Shows a small preview of an image file so the agent can check it."
+    }
+  ],
+  "connectors": [],
+  "approvals": [],
+  "channels": ["chat"],
+  "accepts": [],
+  "skills": [],
+  "evals": "evals"
+}
