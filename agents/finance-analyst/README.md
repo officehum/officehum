@@ -92,7 +92,7 @@ office's files and need no approval; nothing leaves the office.
 | `margin_by_service` | safe | — | Revenue, direct costs and gross margin per service; overhead not apportioned |
 | `receivables_aging` | safe | — | Open invoices aged by due date as of today, with each period's total and share |
 | `cash_forecast` | safe | — | A week-by-week cash forecast, labelled an estimate, with its assumptions |
-| `record_variance_explanation` | unsafe | `noApproval` | Why a line differed, timing or permanent, as the named person gave it |
+| `record_variance_explanation` | unsafe | `noApproval`; the role's own hook (`explanationSenderGuard`) records it only as given by the verified sender, and refuses an outside sender | Why a line differed, timing or permanent, as the named person gave it |
 | `save_report_draft` | unsafe | `noApproval`; the desk checks every figure and every over-limit variance | Save the month's report as a draft |
 | `request_report_release` | unsafe | approval `release_report`, every call | Release one draft to named people in the company |
 | `request_budget_revision` | unsafe | approval `budget_revision`, every call | Revise one line's forecast at the amount the approver enters with their yes |
@@ -145,6 +145,17 @@ hands the amount to the tool, which never falls back to a figure in its other ar
 desk opens a new forecast version (FV-2, FV-3, …) at that amount, recording who entered it. The
 original budget never changes and actuals stay reported against it.
 
+**An explanation is its sender's own.** `record_variance_explanation` names who gave the explanation
+(`givenBy`), and the desk refuses anyone not on the company record (`unknown_person`). When the host
+gives a verified sender (`sender`, a `SenderResolver`), the role's own hook
+(`explanationSenderGuard`) also refuses the call, before any desk sees it, unless `givenBy` is that
+sender: a colleague writing from inside the office, matched on the company record. A sender who wrote
+from outside the office records no explanation, even from a colleague's own address, and neither does
+an inside sender the record does not know. The hook reads the sender from the host, never from a
+model argument, so the model cannot record one person's words as another's. It is only installed when
+the host gives a `sender`; a bare harness, or a call whose sender the host does not know, records the
+explanation as given by the person it names, as before.
+
 **Margins and cash.** `margin_by_service` shares the direct cost lines out to the services and leaves
 overhead whole, and says so. `cash_forecast` rolls each week's closing balance into the next week's
 opening balance from today's bank balance, invoices on their due dates, bills on theirs and payroll on
@@ -183,6 +194,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`now`** — the host's clock, read by the prompt's `today` section and the demonstration desk.
 - **`packs`** — the tool packs the host supplies: the data pack (`@officehum/tools-data/pack`) for
   the four data tools. Omitted: the role runs without them.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and an explanation is recorded as given by the person it names.
 
 ## The files
 

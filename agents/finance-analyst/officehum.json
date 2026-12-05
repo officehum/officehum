@@ -40,7 +40,7 @@
       "name": "record_variance_explanation",
       "replay": "unsafe",
       "noApproval": "An internal note of why a closed month's line differed from the budget, as the person who gave it said: the cause and whether it is timing or permanent. It changes no figure, no budget and no ledger entry, and sends nothing.",
-      "description": "Record why one line of a closed month differed from the budget: the cause, whether it is timing or permanent, and the person on the company record who gave it."
+      "description": "Record why one line of a closed month differed from the budget: the cause, whether it is timing or permanent, and the person on the company record who gave it. When the host gives a verified sender, the role's own hook records it only as given by that sender, and refuses one from outside the office."
     },
     {
       "name": "save_report_draft",

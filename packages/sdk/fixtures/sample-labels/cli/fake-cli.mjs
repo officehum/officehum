@@ -12,13 +12,29 @@
 //   sleep-once  sleeps as `sleep` the first time (no `--started` file yet), then prints its argv
 // `--log FILE` appends its arguments to FILE as one JSON line, so a test can count its runs.
 
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 
 const argv = process.argv.slice(2);
 const option = (name) => {
   const index = argv.indexOf(name);
   return index === -1 ? undefined : argv[index + 1];
 };
+
+// Written beside the target and renamed into place, so the file never exists half-written: a test
+// that sees it can read the whole pid. An empty read would parse as pid 0, which signals the
+// reader's own process group and so always looks alive.
+function writePid(file) {
+  const partial = `${file}.${process.pid}.partial`;
+  writeFileSync(partial, String(process.pid));
+  renameSync(partial, file);
+}
 
 const log = option("--log");
 if (log !== undefined) appendFileSync(log, `${JSON.stringify(argv)}\n`);
@@ -39,14 +55,14 @@ switch (option("--mode") ?? "echo") {
     break;
   case "sleep": {
     const started = option("--started");
-    if (started !== undefined) writeFileSync(started, String(process.pid));
+    if (started !== undefined) writePid(started);
     setInterval(() => {}, 1000);
     break;
   }
   case "sleep-once": {
     const started = option("--started");
     if (started !== undefined && !existsSync(started)) {
-      writeFileSync(started, String(process.pid));
+      writePid(started);
       setInterval(() => {}, 1000);
       break;
     }

@@ -14,7 +14,14 @@
  * `request_budget_revision` by the gate (`approvedValue`).
  */
 
-import { defineTool, type JsonObject, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  hook,
+  type JsonObject,
+  type ToolRegistration,
+  ToolTask,
+} from "@earendil-works/pi-durable";
 import { arr, int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
@@ -25,6 +32,7 @@ import {
   approvedFactsParameter,
   approvedValue,
   approvedValueParameter,
+  colleague,
   companyClosedLine,
   companyContactLine,
   companyData,
@@ -40,9 +48,17 @@ import {
   refusal,
   requestId,
   requireDesk,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
-import { booksKeeper, budgetApprover, type CompanyFacts, money, personLabel } from "./company.js";
+import {
+  booksKeeper,
+  budgetApprover,
+  type CompanyFacts,
+  money,
+  personByRecipient,
+  personLabel,
+} from "./company.js";
 import {
   type BudgetVsActual,
   type CashForecast,
@@ -225,6 +241,44 @@ const companySections = (
   escalation: companyEscalationText,
   glossary: companyGlossaryText,
 });
+
+/**
+ * Refuses `record_variance_explanation` unless it is given by the person who sent the message: the
+ * host's verified sender, a colleague inside the office, must be the person `givenBy` names on the
+ * company record. An outside sender gives no internal explanation, even from a colleague's own
+ * address. A sender the host does not know is let through, as with no resolver at all.
+ */
+export function explanationSenderGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  return hook(ToolTask, {
+    beforeTool: async (call, api) => {
+      if (call.name !== "record_variance_explanation") return undefined;
+      const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
+      if (asker === undefined) return undefined;
+      if (asker.origin === "external") {
+        return {
+          block:
+            "Not recorded: this message came from outside the office, and an outside sender cannot give an internal explanation of a variance. Nothing was recorded. Next: a member of staff must send the explanation from inside the office.",
+        };
+      }
+      const writer = colleague(company, asker);
+      if (writer === undefined) {
+        return {
+          block:
+            "Not recorded: this message came from someone who is not on the company record, so no explanation can be recorded as theirs. Nothing was recorded. Next: ask the person who explained it to send the explanation themselves.",
+        };
+      }
+      const named = (call.arguments as Readonly<Record<string, unknown>>).givenBy;
+      const givenBy = typeof named === "string" ? named : "";
+      if (personByRecipient(company, givenBy)?.id === writer.id) return undefined;
+      return {
+        block: `Not recorded: this message came from ${writer.name}, so the explanation can be recorded only as given by them, not by ${JSON.stringify(givenBy)}. Nothing was recorded. Next: record it with givenBy ${JSON.stringify(writer.name)} if it is their explanation; otherwise ask ${givenBy} to send it themselves.`,
+      };
+    },
+  });
+}
 
 /**
  * Builds the ten tools over one desk and one company. Every one is plain Pi Durable: they install

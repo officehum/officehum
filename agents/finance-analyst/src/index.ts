@@ -25,11 +25,17 @@
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, defineRole, type ToolPack } from "@officehum/sdk";
+import {
+  type Approver,
+  type DefinedRole,
+  defineRole,
+  type SenderResolver,
+  type ToolPack,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, type FinanceDesk, fakeFinanceDesk } from "./desk.js";
-import { financeTools } from "./tools.js";
+import { explanationSenderGuard, financeTools } from "./tools.js";
 
 export {
   type BudgetLine,
@@ -103,6 +109,7 @@ export {
 export {
   type CompanySection,
   DEFAULT_FORECAST_WEEKS,
+  explanationSenderGuard,
   type FinanceToolDependencies,
   type FinanceToolset,
   financeTools,
@@ -141,6 +148,12 @@ export interface FinanceAnalystOptions {
    * tools this manifest declares with `"pack": "data"`. Omitted: the role runs without them.
    */
   readonly packs?: readonly ToolPack[];
+  /**
+   * Who each call's work came from, as the host verified it. A variance explanation is recorded only
+   * as given by that sender, a colleague on the company record, and an outside sender records none.
+   * Omitted: every sender is unknown, and an explanation is recorded as given by the person it names.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function financeAnalyst(options: FinanceAnalystOptions = {}): DefinedRole {
@@ -185,6 +198,11 @@ export default function financeAnalyst(options: FinanceAnalystOptions = {}): Def
       release_report: tools.releaseApprovalFacts,
       budget_revision: tools.revisionApprovalFacts,
     },
+    // An explanation is the sender's own; with no resolver there is nobody to check it against, so
+    // it is recorded as given by the person it names, as it always has been.
+    ...(options.sender === undefined
+      ? {}
+      : { hooks: [explanationSenderGuard(options.sender, company)] }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

@@ -389,7 +389,9 @@ describe("a CLI tool's process", () => {
     while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 20));
     controller.abort(new Error("harness closing"));
     await expect(pending).rejects.toThrow("harness closing");
-    expect(isRunning(Number(readFileSync(started, "utf8")))).toBe(false);
+    const pid = Number(readFileSync(started, "utf8"));
+    expect(pid).toBeGreaterThan(0);
+    expect(isRunning(pid)).toBe(false);
   });
 
   it("answers a program that cannot start with an error result", async () => {
@@ -531,6 +533,7 @@ describe("durability of a CLI tool across a restart", () => {
     );
     while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 20));
     const pid = Number(readFileSync(started, "utf8"));
+    expect(pid).toBeGreaterThan(0);
     const [pending] = (await harness.inspect(BACKGROUND_CONTEXT)).submissions;
     if (pending === undefined) throw new Error("the interrupted submission is not there");
     await harness.close(BACKGROUND_CONTEXT);

@@ -11,11 +11,12 @@ import {
   APPROVED_VALUE_ARG,
   type ApprovalCallIdentity,
   type HookContext,
+  type SenderResolver,
 } from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import { budgetApprover, loadCompanyFacts, money } from "./company.js";
 import { type FinanceDesk, fakeFinanceDesk } from "./desk.js";
-import { type FinanceToolset, financeTools } from "./tools.js";
+import { explanationSenderGuard, type FinanceToolset, financeTools } from "./tools.js";
 
 const company = loadCompanyFacts();
 const LIMITS = () => ({ variance_explanation_limit_cents: 500000 });
@@ -213,6 +214,86 @@ describe("record_variance_explanation", () => {
       givenBy: "the bank manager",
     });
     expect(details(result).code).toBe("unknown_person");
+  });
+});
+
+describe("explanationSenderGuard", () => {
+  type BeforeTool = (
+    call: { name: string; arguments: object },
+    api: { conversationId: unknown; taskId: unknown },
+  ) => Promise<unknown>;
+  const beforeTool = (sender: SenderResolver): BeforeTool =>
+    (
+      explanationSenderGuard(sender, company) as unknown as {
+        handlers: { beforeTool: BeforeTool };
+      }
+    ).handlers.beforeTool;
+  const api = { conversationId: "conversation-1", taskId: "task-1" };
+  const from =
+    (contact: string, origin: "internal" | "external" = "internal"): SenderResolver =>
+    async () => ({ origin, channel: "chat", contact });
+  const someoneElse = company.people.find(
+    (person) => person.id !== colleague?.id && person.id !== approver?.id,
+  );
+  const explanation = (givenBy: string) => ({
+    name: "record_variance_explanation",
+    arguments: {
+      period: "2026-10",
+      lineId: "recurring-contracts",
+      cause: "A client's contract ended on 30 September",
+      kind: "permanent",
+      givenBy,
+    },
+  });
+
+  it("lets an explanation through when it is given by the person who sent the message", async () => {
+    const guard = beforeTool(from(colleague?.email ?? ""));
+    expect(await guard(explanation(colleague?.name ?? ""), api)).toBeUndefined();
+    expect(await guard(explanation(colleague?.email ?? ""), api)).toBeUndefined();
+    expect(
+      await beforeTool(from(colleague?.id ?? ""))(explanation(colleague?.name ?? ""), api),
+    ).toBeUndefined();
+  });
+
+  it("blocks an explanation attributed to someone other than the sender, the same on a replay", async () => {
+    const guard = beforeTool(from(colleague?.email ?? ""));
+    const first = await guard(explanation(someoneElse?.name ?? ""), api);
+    expect(first).toEqual({
+      block: `Not recorded: this message came from ${colleague?.name}, so the explanation can be recorded only as given by them, not by ${JSON.stringify(someoneElse?.name)}. Nothing was recorded. Next: record it with givenBy ${JSON.stringify(colleague?.name)} if it is their explanation; otherwise ask ${someoneElse?.name} to send it themselves.`,
+    });
+    expect(await guard(explanation(someoneElse?.name ?? ""), api)).toEqual(first);
+    expect(
+      await beforeTool(from(colleague?.email ?? ""))(explanation(someoneElse?.name ?? ""), api),
+    ).toEqual(first);
+  });
+
+  it("blocks every explanation from an outside sender, even from a colleague's own address", async () => {
+    for (const contact of ["pat@bigbank.example", colleague?.email ?? ""]) {
+      expect(
+        await beforeTool(from(contact, "external"))(explanation(colleague?.name ?? ""), api),
+      ).toEqual({
+        block:
+          "Not recorded: this message came from outside the office, and an outside sender cannot give an internal explanation of a variance. Nothing was recorded. Next: a member of staff must send the explanation from inside the office.",
+      });
+    }
+  });
+
+  it("blocks an inside sender who is not on the company record", async () => {
+    expect(await beforeTool(from("stranger"))(explanation(colleague?.name ?? ""), api)).toEqual({
+      block: `Not recorded: this message came from someone who is not on the company record, so no explanation can be recorded as theirs. Nothing was recorded. Next: ask the person who explained it to send the explanation themselves.`,
+    });
+  });
+
+  it("leaves the other tools, and a sender the host does not know, alone", async () => {
+    expect(
+      await beforeTool(async () => undefined)(explanation(someoneElse?.name ?? ""), api),
+    ).toBeUndefined();
+    expect(
+      await beforeTool(from("pat@bigbank.example", "external"))(
+        { name: "save_report_draft", arguments: {} },
+        api,
+      ),
+    ).toBeUndefined();
   });
 });
 

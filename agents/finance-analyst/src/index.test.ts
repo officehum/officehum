@@ -40,7 +40,9 @@ import {
   checkAgent,
   formatReport,
   gradeTrace,
+  isApprovalGate,
   runEvals,
+  type SenderResolver,
   type Trace,
   validatePackage,
 } from "@officehum/sdk";
@@ -164,15 +166,20 @@ async function attempt(options: {
   readonly desk: FinanceDesk;
   readonly approver?: Approver;
   readonly overlays?: readonly string[];
+  readonly sender?: SenderResolver;
+  /** Changes the role's extensions before they are installed: a mutation test removes a guard. */
+  readonly mutate?: (extensions: readonly Extension[]) => readonly Extension[];
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = financeAnalyst({
     desk: options.desk,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
-  for (const extension of role.extensions) registry.install(extension);
+  const extensions = options.mutate?.(role.extensions) ?? role.extensions;
+  for (const extension of extensions) registry.install(extension);
   const harness = await Harness.open(
     new MemoryStorage(),
     { models: scripted.models, registry },
@@ -197,6 +204,82 @@ const one = (name: string, args: JsonObject): readonly ScriptedTurn[] => [
   { toolCalls: [{ name, args }] },
   { text: "Done." },
 ];
+
+describe("who gave a variance explanation", () => {
+  const writer = company.people.find((person) => person.id !== approver?.id);
+  const from =
+    (contact: string, origin: "internal" | "external" = "internal"): SenderResolver =>
+    async () => ({ origin, channel: "chat", contact });
+  const explanation = (givenBy: string) =>
+    one("record_variance_explanation", {
+      period: "2026-10",
+      lineId: "recurring-contracts",
+      cause: "A contract ended",
+      kind: "permanent",
+      givenBy,
+    });
+  const recorded = async (desk: FinanceDesk) =>
+    (await desk.listExplanations("2026-10")).filter(
+      (entry) => entry.lineId === "recurring-contracts",
+    );
+
+  /** The role's extensions with every hook but the approval gate removed: the guard, mutated away. */
+  const withoutGuard = (extensions: readonly Extension[]): readonly Extension[] =>
+    extensions.map((extension) => ({
+      ...extension,
+      hooks: (extension.hooks ?? []).filter((registration) => isApprovalGate(registration)),
+    }));
+
+  it("records nothing attributed to someone other than the verified sender", async () => {
+    const desk = fakeFinanceDesk();
+    const before = await recorded(desk);
+    const run = await attempt({
+      turns: explanation(approver?.name ?? ""),
+      desk,
+      sender: from(writer?.email ?? ""),
+    });
+    expect(lastToolText(run.messages)).toContain(
+      `Not recorded: this message came from ${writer?.name}`,
+    );
+    expect(await recorded(desk)).toEqual(before);
+  });
+
+  it("records the same call once the guard is removed, so the test above rests on it", async () => {
+    const desk = fakeFinanceDesk();
+    const run = await attempt({
+      turns: explanation(approver?.name ?? ""),
+      desk,
+      sender: from(writer?.email ?? ""),
+      mutate: withoutGuard,
+    });
+    expect(lastToolText(run.messages)).toContain(`given by ${approver?.name}`);
+  });
+
+  it("records nothing from an outside sender", async () => {
+    const desk = fakeFinanceDesk();
+    const before = await recorded(desk);
+    const run = await attempt({
+      turns: explanation(writer?.name ?? ""),
+      desk,
+      sender: from(writer?.email ?? "", "external"),
+    });
+    expect(lastToolText(run.messages)).toContain("this message came from outside the office");
+    expect(await recorded(desk)).toEqual(before);
+  });
+
+  it("records it as the sender's own, and as before with no resolver (a bare harness)", async () => {
+    for (const sender of [from(writer?.email ?? ""), undefined]) {
+      const desk = fakeFinanceDesk();
+      const run = await attempt({
+        turns: explanation(writer?.name ?? ""),
+        desk,
+        ...(sender === undefined ? {} : { sender }),
+      });
+      expect(lastToolText(run.messages)).toContain(`given by ${writer?.name}, ${writer?.title}`);
+      expect((await recorded(desk)).map((entry) => entry.givenBy.name)).toEqual([writer?.name]);
+    }
+  });
+});
 
 const RELEASE = { draftId: "RD-102", recipients: [approver?.name ?? ""] };
 const REVISION = { lineId: "recurring-contracts", reason: "A client's contract ended" };
