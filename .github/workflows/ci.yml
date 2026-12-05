@@ -7,7 +7,9 @@ on:
 
 # A newer push to the same pull request replaces the run in progress; runs on main are never cancelled.
 concurrency:
-  group: ci-${{ github.ref }}
+  # One group per pull request, and one per commit on main: grouped by branch, a waiting run on
+  # main was cancelled whenever a newer merge queued behind the run in progress.
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -18,6 +20,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # About 13 minutes when healthy; a hung run stops here, not at GitHub's six hours.
+    timeout-minutes: 30
     steps:
       # A push to main usually lands a pull request whose files are, byte for byte, what this check
       # already passed on (a squash of an up-to-date branch, or a fast-forward). Running the same ten

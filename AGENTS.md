@@ -26,7 +26,7 @@ contract) and `docs/build-a-role.md`.
 ## Commands
 
 ```sh
-npm ci                                       # install (Node >= 22.19, see .nvmrc)
+npm ci                                       # install (Node >= 22.20, see .nvmrc)
 npm run check                                # lint + build + typecheck + test; must pass before every PR
 npx vitest run packages/sdk/src/role.test.ts # one test file
 npm run format                               # apply Biome formatting

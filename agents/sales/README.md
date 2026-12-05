@@ -12,7 +12,7 @@ quote through without a person.
 
 ## Try it
 
-Nothing is published to npm yet, so run it from a clone of this repository (Node 22.19 or later;
+Nothing is published to npm yet, so run it from a clone of this repository (Node 22.20 or later;
 the [quickstart](../../docs/quickstart.md) covers the install, and
 [Build a role](../../docs/build-a-role.md) explains the package).
 The package ships compiled JavaScript, so build first:
