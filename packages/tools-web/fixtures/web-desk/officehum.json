@@ -1,0 +1,43 @@
+{
+  "$schema": "../../../sdk/schema/officehum.schema.json",
+  "schemaVersion": 1,
+  "id": "web-desk",
+  "name": "Web Desk",
+  "department": "operations",
+  "role": "Looks up public facts on the web for colleagues and reads the pages it finds",
+  "defaultModel": {
+    "provider": "scripted",
+    "modelId": "scripted-1"
+  },
+  "tools": [
+    {
+      "name": "web_search",
+      "replay": "safe",
+      "pack": "web",
+      "description": "Searches the public web; results carry ids to read with web_fetch."
+    },
+    {
+      "name": "web_fetch",
+      "replay": "safe",
+      "pack": "web",
+      "description": "Reads a public page from a search result, a person's own message, or an allowed site."
+    },
+    {
+      "name": "send_message",
+      "replay": "unsafe",
+      "description": "Sends an email to someone outside the office."
+    }
+  ],
+  "connectors": [],
+  "approvals": [
+    {
+      "id": "confirm_send",
+      "tool": "send_message",
+      "description": "Confirm this message before it is sent"
+    }
+  ],
+  "channels": ["chat"],
+  "accepts": [],
+  "skills": [],
+  "evals": "evals"
+}

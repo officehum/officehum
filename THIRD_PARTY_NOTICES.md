@@ -12,18 +12,18 @@ workspace needs the package.
 Third-party material that is not an npm package (a committed data file, and the Python packages
 the Paper document worker installs) is listed at the end.
 
-235 packages.
+258 packages.
 
 ## Summary
 
 | Licence | Packages |
 | --- | --- |
 | 0BSD | 1 |
-| Apache-2.0 | 42 |
-| BSD-2-Clause | 1 |
+| Apache-2.0 | 44 |
+| BSD-2-Clause | 14 |
 | BSD-3-Clause | 45 |
-| ISC | 32 |
-| MIT | 98 |
+| ISC | 35 |
+| MIT | 103 |
 | MIT-0 | 1 |
 | MPL-2.0 | 13 |
 | Unlicense | 2 |
@@ -60,6 +60,7 @@ the Paper document worker installs) is listed at the end.
 | @aws-sdk/xml-builder | 3.972.41 | yes |
 | @aws/lambda-invoke-store | 0.3.0 | yes |
 | @google/genai | 3.6.1 | yes |
+| @mozilla/readability | 0.6.0 | yes |
 | @silvia-odwyer/photon | 0.3.3 | yes |
 | @smithy/core | 3.35.1 | yes |
 | @smithy/credential-provider-imds | 4.5.2 | yes |
@@ -67,6 +68,7 @@ the Paper document worker installs) is listed at the end.
 | @smithy/node-http-handler | 4.12.1 | yes |
 | @smithy/signature-v4 | 5.7.4 | yes |
 | @smithy/types | 4.19.0 | yes |
+| cssomnom | 0.1.12 | yes |
 | detect-libc | 2.1.2 | yes |
 | ecdsa-sig-formatter | 1.0.11 | yes |
 | gaxios | 7.3.1 | yes |
@@ -85,6 +87,19 @@ the Paper document worker installs) is listed at the end.
 
 | Package | Version | Published |
 | --- | --- | --- |
+| @mixmark-io/domino | 2.2.0 | yes |
+| css-select | 7.0.0 | yes |
+| css-what | 8.1.0 | yes |
+| domelementtype | 2.3.0 | yes |
+| domelementtype | 3.0.0 | yes |
+| domhandler | 5.0.3 | yes |
+| domhandler | 6.0.1 | yes |
+| domutils | 3.2.2 | yes |
+| domutils | 4.1.2 | yes |
+| entities | 4.5.0 | yes |
+| entities | 7.0.1 | yes |
+| entities | 9.0.0 | yes |
+| nth-check | 3.0.1 | yes |
 | webidl-conversions | 3.0.1 | yes |
 
 ## BSD-3-Clause
@@ -142,6 +157,7 @@ the Paper document worker installs) is listed at the end.
 | Package | Version | Published |
 | --- | --- | --- |
 | @js-temporal/polyfill | 0.5.1 | yes |
+| boolbase | 2.0.0 | yes |
 | cliui | 9.0.1 | yes |
 | d3-array | 3.2.4 | yes |
 | d3-array | 3.2.5 | yes |
@@ -167,8 +183,10 @@ the Paper document worker installs) is listed at the end.
 | get-caller-file | 2.0.5 | yes |
 | internmap | 2.0.3 | yes |
 | isexe | 2.0.0 | yes |
+| linkedom | 0.18.15 | yes |
 | semver | 7.8.6 | yes |
 | topojson-client | 3.1.0 | yes |
+| uhyphen | 0.2.0 | yes |
 | which | 2.0.2 | yes |
 | y18n | 5.0.8 | yes |
 | yaml | 2.9.1 | yes |
@@ -227,12 +245,16 @@ the Paper document worker installs) is listed at the end.
 | cross-spawn | 7.1.2 | yes |
 | data-uri-to-buffer | 4.0.1 | yes |
 | debug | 4.4.3 | yes |
+| dom-serializer | 2.0.0 | yes |
+| dom-serializer | 3.2.0 | yes |
 | emoji-regex | 10.6.0 | yes |
 | escalade | 3.2.0 | yes |
 | extend | 3.0.2 | yes |
 | fetch-blob | 3.2.0 | yes |
 | formdata-polyfill | 4.0.10 | yes |
 | get-east-asian-width | 1.7.0 | yes |
+| html-escaper | 3.0.3 | yes |
+| htmlparser2 | 10.1.0 | yes |
 | http-proxy-agent | 9.1.0 | yes |
 | https-proxy-agent | 7.0.6 | yes |
 | https-proxy-agent | 9.1.0 | yes |
@@ -266,6 +288,7 @@ the Paper document worker installs) is listed at the end.
 | strip-ansi | 7.2.0 | yes |
 | tr46 | 0.0.3 | yes |
 | ts-algebra | 2.0.0 | yes |
+| turndown | 7.2.5 | yes |
 | typebox | 1.4.7 | yes |
 | undici | 8.13.1 | yes |
 | undici-types | 8.9.0 | yes |

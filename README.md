@@ -309,6 +309,7 @@ parser cannot prove; the generated evals are where they are tested
 | [`@officehum/tools-data`](packages/tools-data/README.md) | Questions over spreadsheets and exports, answered exactly by DuckDB |
 | [`@officehum/tools-esign`](packages/tools-esign/README.md) | Send for signature behind an approval that always asks |
 | [`@officehum/tools-knowledge`](packages/tools-knowledge/README.md) | Search the business's own documents, with citations, through a search the host supplies |
+| [`@officehum/tools-web`](packages/tools-web/README.md) | Search the public web and read pages safely: read-only, framed as untrusted, no data out through URLs |
 | [`@officehum/google-calendar`](packages/google-calendar/README.md) | A portable Google Calendar client and fake |
 | [`@officehum/quickbooks`](packages/quickbooks/README.md) | A portable QuickBooks Online client and fake |
 

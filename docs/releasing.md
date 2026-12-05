@@ -77,8 +77,8 @@ suite check:
 | `packages/provider-paper` | The portable Paper model provider for pi-ai. |
 | `packages/google-calendar` | Portable client the Front Desk uses. |
 | `packages/quickbooks` | Portable client the Bookkeeper depends on. |
-| `packages/tools-paper-office`, `tools-documents`, `tools-docgen`, `tools-data`, `tools-esign`, `tools-knowledge` | Tool packs a role declares and a host supplies. |
+| `packages/tools-paper-office`, `tools-documents`, `tools-docgen`, `tools-data`, `tools-esign`, `tools-knowledge`, `tools-web` | Tool packs a role declares and a host supplies. |
 | `packages/role-factory` | `officehum-role`, for people writing their own roles. |
 | `agents/*` (15 roles) | The catalogue roles, each portable. |
 
-Every workspace in this repository is published; there are 29 packages.
+Every workspace in this repository is published; there are 30 packages.

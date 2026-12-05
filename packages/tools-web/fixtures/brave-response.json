@@ -1,0 +1,38 @@
+{
+  "type": "search",
+  "query": { "original": "acme supplies address", "more_results_available": true },
+  "mixed": { "type": "mixed", "main": [{ "type": "web", "index": 0, "all": false }] },
+  "web": {
+    "type": "search",
+    "family_friendly": true,
+    "results": [
+      {
+        "type": "search_result",
+        "title": "Acme Supplies | Contact us",
+        "url": "https://www.acme-supplies.example/contact",
+        "is_source_local": false,
+        "is_source_both": false,
+        "description": "Acme Supplies, 12 Mill Road, Springfield. Call us on 555-0100.",
+        "page_age": "2026-10-02T09:00:00",
+        "profile": { "name": "Acme Supplies", "url": "https://www.acme-supplies.example/" },
+        "language": "en",
+        "family_friendly": true,
+        "subtype": "generic",
+        "age": "October 2, 2026"
+      },
+      {
+        "type": "search_result",
+        "title": "Acme Supplies price list 2026",
+        "url": "https://www.acme-supplies.example/prices#2026",
+        "description": "Our published prices for <strong>2026</strong>.",
+        "language": "en",
+        "subtype": "generic"
+      },
+      {
+        "type": "search_result",
+        "title": "A result without a URL is skipped",
+        "description": "No url field."
+      }
+    ]
+  }
+}

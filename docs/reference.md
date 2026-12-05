@@ -349,6 +349,22 @@ from the SDK's list), and every problem is reported with its path. A role declar
 `"pack": "knowledge"`; `officehum eval --pack knowledge` evaluates it, stubbed. See
 [`packages/tools-knowledge/README.md`](../packages/tools-knowledge/README.md).
 
+### Researching on the web
+
+`@officehum/tools-web` gives a role `web_search(query, count?)` and
+`web_fetch(url_or_result_id, max_chars?)`. Search goes through a `SearchProvider`: Brave Search on the
+business's own key (read from `BRAVE_SEARCH_API_KEY` when it searches and sent only in a header), or
+a self-hosted SearXNG server. `web_fetch` reads only a URL a search in the conversation returned, one
+a person wrote in their own message, or a page on a domain the office allows, so a page cannot make
+the agent send office data out inside a URL. It fetches only from public addresses, checked again on
+every redirect (at most 5) and connected to as checked, respects robots.txt, sends an honest user
+agent and no credentials, and stops at 2 MB and 15 seconds. Pages come back as Markdown framed as
+outside output with their source URL and fetch time; PDFs are saved to the file store for
+`document_read`. Every search and fetch goes to the host's audit sink. A role declares the tools with
+`"pack": "web"` and is given the pack's hook beside it; the pack is off unless attached, and should
+not be attached to agents holding financial data unless they need it. See
+[`packages/tools-web/README.md`](../packages/tools-web/README.md).
+
 ### Sending documents for signature
 
 `@officehum/tools-esign` gives a role `esign_send`, `esign_status`, `esign_download`, `esign_void` and
