@@ -1,0 +1,25 @@
+# @officehum/marketing
+
+## 0.1.0
+
+### Minor Changes
+
+- b57e545: First public release: every Office Hum package starts at 0.1.0.
+- 50a703a: Pi Durable, pi-ai, pi-schema, pi-mcp and chord 1.7.0. Peer ranges move from `1.6.x` to `1.7.x`, so
+  a harness that installs these packages needs the 1.7 line; generated roles get the same range.
+  Package READMEs name 1.7.0. No change to what the packages do.
+
+### Patch Changes
+
+- c26a97d: Role packages carry only the evals a bare harness runs; a host keeps any others. `officehum-role
+  generate` no longer writes `evals/office.json` or `evals.office.json`, and `officehum-role` drops its
+  `office-evals` command. The Role Factory exports its render helpers (`clamp`, `json`, `stubText`,
+  `uniqueId`). `@officehum/cli`'s `EvalOffice` can add a host's suites for a role (`roleSuites`).
+- Updated dependencies [2a9447b]
+- Updated dependencies [e3a133b]
+- Updated dependencies [b57e545]
+- Updated dependencies [5aeb389]
+- Updated dependencies [50a703a]
+- Updated dependencies [c26a97d]
+- Updated dependencies [295770d]
+  - @officehum/sdk@0.1.0

@@ -1,6 +1,6 @@
 {
   "name": "@officehum/office-manager",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Office Manager role: reads a request and says what it is and where it belongs, and writes the day's digest.",
   "keywords": [
     "officehum",
@@ -54,12 +54,12 @@
     "@earendil-works/pi-schema": "1.7.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-durable": "1.7.0",
     "@earendil-works/pi-schema": "1.7.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }
