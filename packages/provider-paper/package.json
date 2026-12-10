@@ -1,6 +1,6 @@
 {
   "name": "@officehum/provider-paper",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Paper Instruments provider for pi-ai: Ultramarine 1 Flash in any Pi Durable install.",
   "keywords": [
     "officehum",

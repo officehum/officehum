@@ -1,6 +1,6 @@
 {
   "name": "@officehum/tools-data",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable data and spreadsheets pack: questions over CSV, Excel, Parquet and JSON files answered by DuckDB, exported as CSV or Excel, and charted with Vega-Lite.",
   "keywords": [
     "officehum",
@@ -46,9 +46,9 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.0-r.1",
-    "@officehum/sdk": "0.0.0",
-    "@officehum/tools-documents": "0.0.0",
-    "@officehum/tools-paper-office": "0.0.0",
+    "@officehum/sdk": "0.1.0",
+    "@officehum/tools-documents": "0.1.0",
+    "@officehum/tools-paper-office": "0.1.0",
     "@resvg/resvg-js": "2.6.2",
     "vega": "6.4.0",
     "vega-lite": "6.5.0"

@@ -1,6 +1,6 @@
 {
   "name": "@officehum/finance-analyst",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Finance Analysis role: compares the budget with closed months of actuals, works out margins by service, ages receivables and forecasts cash in code, drafts the management report with every figure checked against the computed results, and asks a person before a report is released or the budget forecast is revised.",
   "keywords": [
     "officehum",
@@ -54,13 +54,13 @@
     "@earendil-works/pi-schema": "1.9.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.9.0",
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
     "@earendil-works/pi-schema": "1.9.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }

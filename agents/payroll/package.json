@@ -1,6 +1,6 @@
 {
   "name": "@officehum/payroll",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Payroll and Benefits role: checks timesheets, prepares pay runs with overtime worked out per workweek, sends every pay run to a person to approve, records benefit changes inside open enrolment or after a qualifying life event, asks a person for exceptions and corrections, and gives each employee only their own pay and benefits.",
   "keywords": [
     "officehum",
@@ -54,13 +54,13 @@
     "@earendil-works/pi-schema": "1.9.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.9.0",
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
     "@earendil-works/pi-schema": "1.9.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }
