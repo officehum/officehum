@@ -14,7 +14,7 @@ import type { JsonObject, ToolRegistration } from "@earendil-works/pi-durable";
 import { CompanyDataMissing } from "./company-data.js";
 
 /**
- * Throws when a tool's result carries `content`. A Pi Durable 1.7.x result never has that field, so
+ * Throws when a tool's result carries `content`. A Pi Durable 1.9.x result never has that field, so
  * any result that does is a leftover from the 1.2.0 rename, whatever else it sets. The message names
  * the tool and says how to fix it.
  */
@@ -63,7 +63,7 @@ export function companyDataRefusal(error: CompanyDataMissing) {
   });
 }
 
-/** A plain text tool result, in the `output` shape Pi Durable 1.7.x reads. */
+/** A plain text tool result, in the `output` shape Pi Durable 1.9.x reads. */
 export function textResult(text: string): { output: [{ type: "text"; text: string }] } {
   return { output: [{ type: "text", text }] };
 }

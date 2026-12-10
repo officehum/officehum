@@ -90,7 +90,7 @@ describe("bookkeeper package", () => {
     expect(validated.ok).toBe(true);
     if (!validated.ok) return;
 
-    expect(validated.value.piDurableRange).toBe("1.7.x");
+    expect(validated.value.piDurableRange).toBe("1.9.x");
     expect(Object.keys(validated.value.suites)).toEqual([
       "evals/bare.json",
       "evals/data.json",

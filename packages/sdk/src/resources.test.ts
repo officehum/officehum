@@ -265,14 +265,14 @@ describe("resolveRoleFiles", () => {
         bulk_recipients: { description: "Recipients one invoice may go to", default: 10 },
       },
     };
-    const notYet = "sending to customers without a person reading it first is not available yet";
+    const notAvailable = "sending to customers without a person reading it first is not available";
 
     it("refuses an overlay switching off an approval on a tool declared outside", () => {
       const overlay = tempDir("acme", {
         "settings.json": JSON.stringify({ approvals: ["-new_recipient"] }),
       });
       expect(problems([overlay], SAMPLE_DIR, sending)).toEqual([
-        `overlay acme/settings.json › approvals[0]: "new_recipient" asks a person before "send_invoice" sends or publishes to someone outside the business, and ${notYet}, so this approval stays on`,
+        `overlay acme/settings.json › approvals[0]: "new_recipient" asks a person before "send_invoice" sends or publishes to someone outside the business, and ${notAvailable}, so this approval stays on`,
       ]);
     });
 
@@ -290,7 +290,7 @@ describe("resolveRoleFiles", () => {
         "settings.json": JSON.stringify({ approvals: ["-first_contact"] }),
       });
       expect(problems([overlay], SAMPLE_DIR, channel)).toEqual([
-        `overlay acme/settings.json › approvals[0]: "first_contact" asks a person before "send_message" sends or publishes to someone outside the business, and ${notYet}, so this approval stays on`,
+        `overlay acme/settings.json › approvals[0]: "first_contact" asks a person before "send_message" sends or publishes to someone outside the business, and ${notAvailable}, so this approval stays on`,
       ]);
     });
 
@@ -299,7 +299,7 @@ describe("resolveRoleFiles", () => {
         "settings.json": JSON.stringify({ limits: { bulk_recipients: 11 } }),
       });
       expect(problems([loosened], SAMPLE_DIR, sending)).toEqual([
-        `overlay acme/settings.json › limits.bulk_recipients: "bulk_recipients" decides when a person sees what "send_invoice" sends or publishes outside the business, and ${notYet}, so it may be tightened but not loosened past 10`,
+        `overlay acme/settings.json › limits.bulk_recipients: "bulk_recipients" decides when a person sees what "send_invoice" sends or publishes outside the business, and ${notAvailable}, so it may be tightened but not loosened past 10`,
       ]);
       const tightened = tempDir("acme", {
         "settings.json": JSON.stringify({ limits: { bulk_recipients: 3 } }),
@@ -325,7 +325,7 @@ describe("resolveRoleFiles", () => {
         "settings.json": JSON.stringify({ limits: { order_limit_cents: 150001 } }),
       });
       expect(problems([loosened], SAMPLE_DIR, ordering)).toEqual([
-        `overlay acme/settings.json › limits.order_limit_cents: "order_limit_cents" decides when something goes outside the business without a person, and ${notYet}, so it may be tightened but not loosened past 150000`,
+        `overlay acme/settings.json › limits.order_limit_cents: "order_limit_cents" decides when something goes outside the business without a person, and ${notAvailable}, so it may be tightened but not loosened past 150000`,
       ]);
       const tightened = tempDir("acme", {
         "settings.json": JSON.stringify({ limits: { order_limit_cents: 50000 } }),

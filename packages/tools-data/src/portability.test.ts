@@ -27,8 +27,8 @@ describe("the data pack's boundary", () => {
       vega: "6.4.0",
       "vega-lite": "6.5.0",
     });
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.7.x");
-    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.7.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-durable"]).toBe("1.9.x");
+    expect(packageJson.peerDependencies?.["@earendil-works/pi-ai"]).toBe("1.9.x");
   });
 
   it("never opens a harness or spawns a process, and writes files only in the sandbox", () => {

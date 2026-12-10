@@ -76,7 +76,8 @@
     "stock_adjustment_limit_cents": {
       "description": "The value, in integer cents, up to which a difference a recount confirms is adjusted without a person; above it, the adjustment waits for a person's approval",
       "default": 25000,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "cents"
     }
   },
   "approvals": [

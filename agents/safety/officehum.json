@@ -82,12 +82,14 @@
     "fatality_report_hours": {
       "description": "Hours from when the company was told of a work-related death to the regulator's reporting deadline",
       "default": 8,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "hours"
     },
     "severe_injury_report_hours": {
       "description": "Hours from when the company was told of any other serious incident type (an in-patient hospital admission, an amputation, the loss of an eye) to the regulator's reporting deadline",
       "default": 24,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "hours"
     }
   },
   "approvals": [

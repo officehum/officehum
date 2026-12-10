@@ -99,7 +99,8 @@
     "variance_explanation_limit_cents": {
       "description": "The size of a closed month's variance on one budget line, in integer cents, above which the variance must be explained before a report draft is saved",
       "default": 500000,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "cents"
     }
   },
   "approvals": [

@@ -193,7 +193,7 @@ describe("mcpTools", () => {
       details: { server: "tickets", tool: "create_ticket", connected: false },
     });
     expect(notConnectedText("create_ticket", "tickets")).toBe(
-      'create_ticket is not available: the MCP server "tickets" is not connected, so nothing was done. (For the host: pass mcp: { "tickets": client } to the role, with a client from @earendil-works/pi-mcp 1.7.0 that you connected.)',
+      'create_ticket is not available: the MCP server "tickets" is not connected, so nothing was done. (For the host: pass mcp: { "tickets": client } to the role, with a client from @earendil-works/pi-mcp 1.9.0 that you connected.)',
     );
   });
 

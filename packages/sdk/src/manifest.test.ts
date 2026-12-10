@@ -196,6 +196,18 @@ describe("validateManifest", () => {
     expect(messages(withFields(limit({ guard: "none", outside: true })))).toEqual([refusal]);
   });
 
+  it("takes a limit's unit, and refuses one it does not know", () => {
+    const limit = (unit: string) => ({
+      limits: { large_invoice: { description: "Invoices over the amount", default: 5000, unit } },
+    });
+    for (const unit of ["cents", "count", "percent", "days", "hours"]) {
+      expect(messages(withFields(limit(unit)))).toEqual([]);
+    }
+    expect(messages(withFields(limit("dollars")))).toEqual([
+      'officehum.json › limits.large_invoice.unit: must be one of "cents", "count", "percent", "days", "hours" (got "dollars")',
+    ]);
+  });
+
   it("checks that a limit's declared guard agrees with the approvals that compare with it", () => {
     const over = {
       id: "large_invoice",

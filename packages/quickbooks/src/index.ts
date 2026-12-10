@@ -4,7 +4,12 @@
  * `quickbooks` client, so the tools never know which one they hold. See docs/design/agent-package.md.
  */
 
-export { quickbooksClient, quickbooksClientOver } from "./client.js";
+export {
+  QUICKBOOKS_API_BASE,
+  quickbooksClient,
+  quickbooksClientOver,
+  readCompanyNameOver,
+} from "./client.js";
 export {
   QuickBooksAuthError,
   QuickBooksError,

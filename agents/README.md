@@ -4,7 +4,7 @@ Each folder here is one Office Hum role, free under the Apache 2.0 licence as `@
 published to npm yet: run them from a clone ([quickstart](../docs/quickstart.md)), or pack one to
 install elsewhere ([Build a role](../docs/build-a-role.md#use-a-role-in-your-own-harness)).
 
-Every role is a **portable Pi Durable agent**: an Apache 2.0 package that installs into any Pi Durable 1.7.x
+Every role is a **portable Pi Durable agent**: an Apache 2.0 package that installs into any Pi Durable 1.9.x
 harness, with or without Office Hum. Office Hum composes, coordinates and configures roles; it never
 modifies them, and a role never depends on it.
 
@@ -110,7 +110,7 @@ JSON Schema. Do not edit a generated copy.
 Rules, enforced by `@officehum/sdk` (`validatePackage`, `checkAgent`, `checkFourLayers`,
 `resolveRoleFiles`):
 
-- Pi Durable, pi-ai and pi-schema are peer dependencies (`1.7.x`); no dependency on a host or on `@officehum/cli`.
+- Pi Durable, pi-ai and pi-schema are peer dependencies (`1.9.x`); no dependency on a host or on `@officehum/cli`.
 - Every tool states `replay` explicitly and matches the manifest.
 - `replay` is Pi Durable's replay policy only: `"safe"` means an interrupted call may be run again,
   not that the tool changes nothing. A tool that changes something and is safe to re-run states

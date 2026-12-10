@@ -704,6 +704,15 @@
             "outside": {
               "type": "boolean",
               "const": true
+            },
+            "unit": {
+              "enum": [
+                "cents",
+                "count",
+                "percent",
+                "days",
+                "hours"
+              ]
             }
           },
           "additionalProperties": false

@@ -36,6 +36,8 @@ export interface QuickBooksRecords {
   readonly customers?: readonly Json[];
   readonly invoices?: readonly Json[];
   readonly payments?: readonly Json[];
+  /** The company's CompanyInfo; without it, the company info read answers 404. */
+  readonly company?: Json;
 }
 
 export interface RecordedQuickBooks {
@@ -191,6 +193,15 @@ export function recordedQuickBooks(records: QuickBooksRecords = {}): RecordedQui
       return json(400, {
         Fault: { type: "ValidationFault", Error: [{ Message: `Unsupported query: ${statement}` }] },
       });
+    }
+
+    if (url.pathname === `${COMPANY}/companyinfo/${REALM}` && method === "GET") {
+      if (records.company === undefined) {
+        return json(404, {
+          Fault: { type: "ValidationFault", Error: [{ Message: "Object Not Found", code: "610" }] },
+        });
+      }
+      return json(200, { CompanyInfo: { Id: REALM, ...records.company } });
     }
 
     const single = /^\/v3\/company\/[^/]+\/(customer|invoice)\/([^/]+)$/.exec(url.pathname);

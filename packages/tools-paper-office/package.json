@@ -46,13 +46,13 @@
     "@officehum/sdk": "0.0.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-ai": "1.7.x",
-    "@earendil-works/pi-durable": "1.7.x",
-    "@earendil-works/pi-schema": "1.7.x"
+    "@earendil-works/pi-ai": "1.9.x",
+    "@earendil-works/pi-durable": "1.9.x",
+    "@earendil-works/pi-schema": "1.9.x"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-durable": "1.7.0",
-    "@earendil-works/pi-schema": "1.7.0"
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-durable": "1.9.0",
+    "@earendil-works/pi-schema": "1.9.0"
   }
 }

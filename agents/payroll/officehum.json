@@ -81,7 +81,8 @@
     "special_enrollment_days": {
       "description": "Days after a qualifying life event in which an employee may change a plan outside open enrolment without an exception",
       "default": 30,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "days"
     }
   },
   "approvals": [

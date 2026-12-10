@@ -6,7 +6,7 @@ Status: accepted (2026-10-07) · Applies to every package under `agents/`
 
 Every Office Hum role (Front Desk, Bookkeeper, Office Manager, and every department role after them)
 is a **portable Pi Durable agent**: a free, Apache 2.0-licensed package, on GitHub, to be published on npm, that anyone can
-install into **any** Pi Durable 1.7.x harness, with or without Office Hum. Roles are part of Office
+install into **any** Pi Durable 1.9.x harness, with or without Office Hum. Roles are part of Office
 Hum's free offering.
 
 A role is mostly **files Pi users already know**: `AGENTS.md`, `APPEND_SYSTEM.md` and `skills/`, plus
@@ -27,7 +27,7 @@ Role packages — portable Pi Durable agents (Apache 2.0, on npm and GitHub)
   AGENTS.md · APPEND_SYSTEM.md · skills/ · officehum.json · tools · approval gate · evals
         │ run on
         ▼
-Pi Durable 1.7.x — any install
+Pi Durable 1.9.x — any install
 ```
 
 ## The portability boundary
@@ -36,7 +36,7 @@ Enforced by `validatePackage()` and `checkAgent()` in `@officehum/sdk`, and by e
 
 1. **Built on Pi Durable.** Tools, hooks and tasks use `defineTool`, `hook` and Pi Durable tasks
    directly. `defineRole` returns plain Pi Durable extensions and agent settings.
-2. **Pi Durable, pi-ai and pi-schema are peer dependencies** (range `1.7.x`), never `dependencies`, so a role
+2. **Pi Durable, pi-ai and pi-schema are peer dependencies** (range `1.9.x`), never `dependencies`, so a role
    uses the host's single copy.
 3. **No platform dependencies.** A role may not depend on `@officehum/cli`, on a host's own packages
    or on anything else that needs the Office. It may depend on `@officehum/sdk` (which depends only on
@@ -175,7 +175,7 @@ agent learns can change the wisdom layer.
 
 ```
 @officehum/bookkeeper/
-  package.json          peerDependencies: Pi Durable, pi-ai, pi-schema 1.7.x
+  package.json          peerDependencies: Pi Durable, pi-ai, pi-schema 1.9.x
   officehum.json        Office Hum metadata: tools, approvals, accepts, connectors, skills, evals
   AGENTS.md             the role: who it is, what it does, how it works, house style
   APPEND_SYSTEM.md      rules appended to the end of the system prompt (boundaries)
@@ -937,7 +937,7 @@ connectors and skills, asking a person (`approvals`) and release gates (`evals`)
 | `commands[]` | Operator views: `name`, `description`, and the `engine` subcommand they run. |
 | `connectors` | Kebab-case ids of the apps the business must connect, e.g. `quickbooks`. |
 | `approvals[]` | `id` (snake_case), `tool` (a declared tool), `description` (shown in the Inbox), optional `when` conditions over the tool's arguments. A numeric comparison may take a named limit as its value, `{ "limit": "large_invoice" }`, instead of a number. `field` names a numeric field of each element of an array argument, so the comparison is against their sum; `times` multiplies it by a second field per element. Conditions too complex to declare go in the entry point's `when`, keyed by `id`; the role's gate runs them. Optional `amount`: an argument (`{ "arg", "field"?, "times"? }`) or a fact its facts reader reads (`{ "fact" }`), in cents, for approvers' limits. Optional `value`: a figure the approver enters with a yes, `{ "name", "label", "min"?, "max"?, "minFact"?, "maxFact"? }`, in whole cents; `name` ends in `Cents`, `min` defaults to 0, a side has a fixed bound or a fact bound, not both, and the tool must be `replay: "unsafe"` (see "Four layers"). |
-| `limits` | Named amounts the business sets, e.g. `large_invoice`: each has a `description` and a `default`. An approval compares against a limit with `{ "limit": "NAME" }` for `gt`, `gte`, `lt` or `lte`. An overlay changes a value, never removes it. Optional `guard`, for a limit only code reads: `"ceiling"` (raising it lets more through), `"floor"` (lowering it does) or `"none"` (not a guardrail, such as a schedule). A limit an approval compares with takes its direction from the comparison, and a `guard` that disagrees is an error; a code-only limit without one counts any change as lowering a guardrail. Optional `outside: true` marks a limit whose loosening lets something go outside the business without a person (purchasing's order limit, inside which an order goes to the supplier unasked); it needs a direction, and an overlay may tighten it but not loosen it past its default. |
+| `limits` | Named amounts the business sets, e.g. `large_invoice`: each has a `description` and a `default`. An approval compares against a limit with `{ "limit": "NAME" }` for `gt`, `gte`, `lt` or `lte`. An overlay changes a value, never removes it. Optional `guard`, for a limit only code reads: `"ceiling"` (raising it lets more through), `"floor"` (lowering it does) or `"none"` (not a guardrail, such as a schedule). A limit an approval compares with takes its direction from the comparison, and a `guard` that disagrees is an error; a code-only limit without one counts any change as lowering a guardrail. Optional `outside: true` marks a limit whose loosening lets something go outside the business without a person (purchasing's order limit, inside which an order goes to the supplier unasked); it needs a direction, and an overlay may tighten it but not loosen it past its default. Optional `unit` says what the number counts, so a screen shows it without guessing: `"cents"` (money, in whole cents), `"count"`, `"percent"`, `"days"` or `"hours"`. |
 | `channels` | `email`, `sms`, `chat`: where the role may face the business's customers. A name alone means both directions. An object `{ "channel", "direction", "replyBy"?, "note"? }` declares one that does not run both ways — `direction` is `inbound`, `outbound` or `both`, and `replyBy` names a channel the role also declares. The Front Desk receives texts and answers them by email: `{ "channel": "sms", "direction": "inbound", "replyBy": "email" }`. |
 | `accepts[]` | Dotted ticket types (`invoice.create`) with a description shown to delegating agents, and `done`: the completion evidence for that type. Every entry must pass, and the host runs it when the agent replies, never the model: `{ "engine": ["subcommand", …], "args": {…} }` (the engine answers `ok` with at least one finding), `{ "tool": "NAME", "args": {…}, "expect": "found" }` (a declared tool that is safe to re-run and does not write, whose result reports `found`), `{ "file": "NAME" }` (the reply attaches a file id under that name, in `agent_reply`'s `files`, and the office's file store holds it), or `{ "person": true }` (the ticket waits, `awaiting_confirmation`, until a person confirms it). Args may interpolate `{ticket.id}` and `{ticket.data.<path>}`, and nothing else; a `tool` entry passes only arguments its tool takes, and should ask about the ticket's own work (a check that is true before the work starts proves nothing, so where no tool can show the work, declare the person alone). |
 | `dispatches[]` | Ticket types this role hands to other roles, and when: `type` (a dotted ticket type) and `when` (one line about the trigger). A type the role also `accepts` is an error: a role accepts a type or hands it off, never both. A card carries them, so an agent can choose whom to ask. |

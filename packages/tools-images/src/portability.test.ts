@@ -27,9 +27,9 @@ describe("the image pack's boundary", () => {
       "@silvia-odwyer/photon": "0.3.3",
     });
     expect(packageJson.peerDependencies).toEqual({
-      "@earendil-works/pi-ai": "1.7.x",
-      "@earendil-works/pi-durable": "1.7.x",
-      "@earendil-works/pi-schema": "1.7.x",
+      "@earendil-works/pi-ai": "1.9.x",
+      "@earendil-works/pi-durable": "1.9.x",
+      "@earendil-works/pi-schema": "1.9.x",
     });
   });
 

@@ -22,7 +22,7 @@ npx officehum --version
 ```
 
 ```text
-officehum 0.0.0 (Pi Durable 1.7.0)
+officehum 0.0.0 (Pi Durable 1.9.0)
 ```
 
 `npm rebuild @officehum/cli` links the `officehum` command: `npm ci` cannot link it before the build

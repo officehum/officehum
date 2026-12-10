@@ -95,4 +95,4 @@ export function outsideHints(manifest: Pick<AgentManifest, "tools">): Issue[] {
 
 /** Said wherever the floor refuses something, so every refusal gives the same reason. */
 export const SEND_FLOOR_REASON =
-  "sending to customers without a person reading it first is not available yet";
+  "sending to customers without a person reading it first is not available";

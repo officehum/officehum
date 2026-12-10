@@ -4,4 +4,4 @@
  * package barrel and creating an import cycle. `./index.ts` re-exports it. Bumped by the upgrade
  * pipeline.
  */
-export const PI_DURABLE_VERSION = "1.7.0";
+export const PI_DURABLE_VERSION = "1.9.0";

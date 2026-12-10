@@ -29,9 +29,9 @@ describe("the web pack's boundary", () => {
       turndown: "7.2.5",
     });
     expect(packageJson.peerDependencies).toEqual({
-      "@earendil-works/pi-ai": "1.7.x",
-      "@earendil-works/pi-durable": "1.7.x",
-      "@earendil-works/pi-schema": "1.7.x",
+      "@earendil-works/pi-ai": "1.9.x",
+      "@earendil-works/pi-durable": "1.9.x",
+      "@earendil-works/pi-schema": "1.9.x",
     });
   });
 

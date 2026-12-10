@@ -69,6 +69,13 @@ export const SUBAGENT_MODELS = ["small", "default"] as const;
 export const LIMIT_GUARDS = ["ceiling", "floor", "none"] as const;
 
 /**
+ * What a named limit counts, so a screen can show it without guessing; see `LimitDeclaration.unit`.
+ * Each is one a catalog role's limit has: money in whole cents, a plain count, a percentage, days or
+ * hours.
+ */
+export const LIMIT_UNITS = ["cents", "count", "percent", "days", "hours"] as const;
+
+/**
  * Subject kinds a role's memory may hold. A record's subject is one of these plus an id, e.g.
  * `customer:acme` or `vendor:42`; see "Memory" in docs/design/agent-package.md.
  */
@@ -332,6 +339,12 @@ const LimitDeclaration = Type.Object(
      * yet. It needs a direction. See docs/design/overlay-rules.md, "What no overlay can lower".
      */
     outside: Type.Optional(Type.Literal(true)),
+    /**
+     * What the number counts: `cents` (money, in the office's minor currency unit), `count`,
+     * `percent`, `days` or `hours`. Manifest data only, so a screen formats the figure by code
+     * rather than guessing from the name. Omitted: the unit is unstated, as before.
+     */
+    unit: Type.Optional(Type.Enum([...LIMIT_UNITS])),
   },
   { additionalProperties: false },
 );

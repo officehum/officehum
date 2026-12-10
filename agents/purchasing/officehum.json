@@ -67,7 +67,8 @@
       "description": "The amount, in integer cents, above which a purchase order, or one supplier's orders in a day together, waits for a person's approval before it goes out",
       "default": 150000,
       "guard": "ceiling",
-      "outside": true
+      "outside": true,
+      "unit": "cents"
     }
   },
   "approvals": [

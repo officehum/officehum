@@ -121,7 +121,7 @@ function guardsOf(manifest: AgentManifest, defaults: ResolvedRole): Guard[] {
           const verb = Number(to) > Number(from) ? "Raise" : "Lower";
           const unknown =
             direction === "both" && to !== shipped
-              ? " Office Hum cannot tell which way is safer for this limit, so it treats any change as lowering a safeguard."
+              ? " Office Hum cannot tell which way is safer for this limit, so it treats any change as lowering a guardrail."
               : "";
           return `${verb} "${limit.description}" from ${figure(from)} to ${figure(to)}; the role ships with ${figure(shipped)}.${unknown}`;
         },

@@ -125,6 +125,44 @@ export function createGoogleCalendar(options: GoogleCalendarOptions): CalendarCl
  * The `CalendarClient` over any transport: every request is built and every response mapped here,
  * so the REST client and a host's own transport (the connector gateway) behave alike.
  */
+/** A calendar the account may book in, as `listCalendarsOver` answers it. */
+export interface CalendarSummary {
+  readonly id: string;
+  /** The name the account shows for it: its own name for it, or the calendar's. */
+  readonly summary: string;
+}
+
+/**
+ * The calendars the connected account may add events to, for a person choosing which one
+ * the office books in: Google's calendar list, writers and owners only, first page (up to 250).
+ */
+export async function listCalendarsOver(transport: CalendarTransport): Promise<CalendarSummary[]> {
+  const operation = "list calendars";
+  const response = await transport({
+    operation,
+    method: "GET",
+    path: `${BASE}/users/me/calendarList?minAccessRole=writer&maxResults=250`,
+  });
+  if (response.status !== 200) throw safeStatus(operation, response.status);
+  let body: unknown;
+  try {
+    body = JSON.parse(response.body);
+  } catch {
+    body = undefined;
+  }
+  const items = (body as { items?: unknown } | undefined)?.items ?? [];
+  if (!Array.isArray(items))
+    throw new Error(`Google Calendar returned malformed ${operation} data.`);
+  return items.flatMap((item: Json) => {
+    const id = item?.id;
+    if (typeof id !== "string" || id.length === 0) return [];
+    const name = [item.summaryOverride, item.summary].find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    );
+    return [{ id, summary: name ?? id }];
+  });
+}
+
 export function createGoogleCalendarOver(
   transport: CalendarTransport,
   options: SchedulingOptions & { readonly calendarId: string },

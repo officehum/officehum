@@ -107,27 +107,32 @@
   "limits": {
     "large_invoice": {
       "description": "The amount above which an invoice waits for a person's approval before it is created",
-      "default": 500000
+      "default": 500000,
+      "unit": "cents"
     },
     "collections_first_days": {
       "description": "How many days after its due date an overdue invoice is sent a friendly reminder",
       "default": 3,
-      "guard": "none"
+      "guard": "none",
+      "unit": "days"
     },
     "collections_second_days": {
       "description": "How many days after its due date an overdue invoice is sent a firm reminder",
       "default": 14,
-      "guard": "none"
+      "guard": "none",
+      "unit": "days"
     },
     "collections_final_days": {
       "description": "How many days after its due date an overdue invoice is sent a final notice",
       "default": 30,
-      "guard": "none"
+      "guard": "none",
+      "unit": "days"
     },
     "major_unmatched_item": {
       "description": "The amount in cents above which an unmatched bank item is major and goes to a person",
       "default": 50000,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "cents"
     }
   },
   "approvals": [

@@ -3,14 +3,14 @@
 What a role package is written with: the `officehum.json` schema and its validators, `defineRole`,
 the approval gate, overlays, engines, the eval format and runner, the local board, and the file store
 contracts. It is portable: its only peers are Pi Durable, pi-ai, pi-schema and pi-mcp, and it never
-depends on a host, so a role built on it runs in any Pi Durable 1.7.x harness.
+depends on a host, so a role built on it runs in any Pi Durable 1.9.x harness.
 
 ## Install
 
 Not published to npm yet. In a clone of this repository, `npm ci && npm run build` builds it, and
 workspaces (every role under `agents/`) import it by name. For another project, pack it
 (`npm pack -w @officehum/sdk`) and install the tarball beside `@earendil-works/pi-durable`,
-`pi-ai`, `pi-schema` and `pi-mcp` at 1.7.0; [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness)
+`pi-ai`, `pi-schema` and `pi-mcp` at 1.9.0; [Build a role](../../docs/build-a-role.md#use-a-role-in-your-own-harness)
 shows the commands.
 
 ## A minimal role

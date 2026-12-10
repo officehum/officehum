@@ -141,7 +141,7 @@ describe("guardChanges", () => {
     );
     expect(effects(found)).toEqual(["limit.reminder_days:lowers"]);
     expect(found[0]?.sentence).toBe(
-      'Lower "Days before a reminder" from 7 to 3; the role ships with 7. Office Hum cannot tell which way is safer for this limit, so it treats any change as lowering a safeguard.',
+      'Lower "Days before a reminder" from 7 to 3; the role ships with 7. Office Hum cannot tell which way is safer for this limit, so it treats any change as lowering a guardrail.',
     );
   });
 

@@ -139,7 +139,7 @@ afterwards:
 
 | File | What it is |
 | --- | --- |
-| `package.json` | `@officehum/<id>`, version `0.1.0`, `type: module`, Pi Durable, pi-ai and pi-schema as peers at `1.7.x`, `@officehum/sdk` a dependency, and `"officehum": { "generated": true }`, which is what makes `validatePackage` judge the package strictly |
+| `package.json` | `@officehum/<id>`, version `0.1.0`, `type: module`, Pi Durable, pi-ai and pi-schema as peers at `1.9.x`, `@officehum/sdk` a dependency, and `"officehum": { "generated": true }`, which is what makes `validatePackage` judge the package strictly |
 | `AGENTS.md` sections | The body, then `## You may` and a `## You may not` table (action, what to do instead) from `wisdom.authority`, then — when the role declares an engine — the line that its numbers come from the engine and its limits are not written here |
 | `APPEND_SYSTEM.md` | Four standard rules first (sources over fluency, stop at the boundary, deterministic first, say what you don't know), then `context.append_system`, then one line per approval saying what waits for a person |
 | `README.md` | How to install the role on any Pi Durable harness, the tools, what waits for a person, and the may-not table — for a person, never read at run time. A role with MCP or CLI tools also gets a "Tool sources" section: each server and CLI with its command and the variable names the host supplies, how to connect a server on a bare harness (`role({ mcp: { <id>: client } })`), and the plain statement that enabling a tool source is a decision to trust that program |

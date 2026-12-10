@@ -12,7 +12,7 @@ workspace needs the package.
 Third-party material that is not an npm package (a committed data file, and the Python packages
 the Paper document worker installs) is listed at the end.
 
-258 packages.
+342 packages.
 
 ## Summary
 
@@ -20,10 +20,10 @@ the Paper document worker installs) is listed at the end.
 | --- | --- |
 | 0BSD | 1 |
 | Apache-2.0 | 44 |
-| BSD-2-Clause | 14 |
-| BSD-3-Clause | 45 |
-| ISC | 35 |
-| MIT | 103 |
+| BSD-2-Clause | 15 |
+| BSD-3-Clause | 47 |
+| ISC | 40 |
+| MIT | 179 |
 | MIT-0 | 1 |
 | MPL-2.0 | 13 |
 | Unlicense | 2 |
@@ -99,6 +99,7 @@ the Paper document worker installs) is listed at the end.
 | entities | 4.5.0 | yes |
 | entities | 7.0.1 | yes |
 | entities | 9.0.0 | yes |
+| json-schema-typed | 8.0.2 | yes |
 | nth-check | 3.0.1 | yes |
 | webidl-conversions | 3.0.1 | yes |
 
@@ -118,7 +119,9 @@ the Paper document worker installs) is listed at the end.
 | buffer-equal-constant-time | 1.0.1 | yes |
 | d3-ease | 3.0.2 | yes |
 | diff | 8.0.4 | yes |
+| fast-uri | 3.1.9 | yes |
 | protobufjs | 7.6.6 | yes |
+| qs | 6.17.1 | yes |
 | rw | 1.3.3 | yes |
 | vega | 6.4.0 | yes |
 | vega-canvas | 2.0.0 | yes |
@@ -181,16 +184,21 @@ the Paper document worker installs) is listed at the end.
 | d3-timer | 3.0.2 | yes |
 | delaunator | 5.1.0 | yes |
 | get-caller-file | 2.0.5 | yes |
+| inherits | 2.0.4 | yes |
 | internmap | 2.0.3 | yes |
 | isexe | 2.0.0 | yes |
 | linkedom | 0.18.15 | yes |
+| once | 1.4.0 | yes |
 | semver | 7.8.6 | yes |
+| setprototypeof | 1.2.0 | yes |
 | topojson-client | 3.1.0 | yes |
 | uhyphen | 0.2.0 | yes |
 | which | 2.0.2 | yes |
+| wrappy | 1.0.2 | yes |
 | y18n | 5.0.8 | yes |
 | yaml | 2.9.1 | yes |
 | yargs-parser | 22.0.0 | yes |
+| zod-to-json-schema | 3.25.2 | yes |
 
 ## MIT
 
@@ -208,13 +216,16 @@ the Paper document worker installs) is listed at the end.
 | @duckdb/node-bindings-linux-x64-musl | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings-win32-arm64 | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings-win32-x64 | 2.0.0-r.1 | yes |
-| @earendil-works/chord | 1.7.0 | yes |
-| @earendil-works/pi-ai | 1.7.0 | yes |
-| @earendil-works/pi-codemode | 1.7.0 | yes |
-| @earendil-works/pi-durable | 1.7.0 | yes |
-| @earendil-works/pi-mcp | 1.7.0 | yes |
-| @earendil-works/pi-schema | 1.7.0 | yes |
-| @earendil-works/pi-telemetry | 1.7.0 | yes |
+| @earendil-works/chord | 1.9.0 | yes |
+| @earendil-works/pi-ai | 1.9.0 | yes |
+| @earendil-works/pi-codemode | 1.9.0 | yes |
+| @earendil-works/pi-durable | 1.9.0 | yes |
+| @earendil-works/pi-images | 0.1.1 | yes |
+| @earendil-works/pi-mcp | 1.9.0 | yes |
+| @earendil-works/pi-schema | 1.9.0 | yes |
+| @earendil-works/pi-telemetry | 1.9.0 | yes |
+| @hono/node-server | 2.1.11 | yes |
+| @modelcontextprotocol/sdk | 1.32.2 | yes |
 | @napi-rs/canvas | 1.2.1 | yes |
 | @napi-rs/canvas-android-arm64 | 1.2.1 | yes |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | yes |
@@ -232,73 +243,146 @@ the Paper document worker installs) is listed at the end.
 | @types/geojson | 7946.0.16 | yes |
 | @types/node | 26.6.11 | yes |
 | @types/retry | 0.12.0 | yes |
+| accepts | 2.0.0 | yes |
 | agent-base | 7.1.4 | yes |
 | agent-base | 9.0.0 | yes |
+| ajv | 8.20.0 | yes |
+| ajv-formats | 3.0.1 | yes |
 | ansi-regex | 6.6.0 | yes |
 | ansi-styles | 6.2.3 | yes |
 | base64-js | 1.5.1 | yes |
 | bignumber.js | 9.3.1 | yes |
 | bmp-js | 0.1.0 | yes |
+| body-parser | 2.4.0 | yes |
 | bowser | 2.14.1 | yes |
+| bytes | 3.1.2 | yes |
+| call-bind-apply-helpers | 1.0.2 | yes |
+| call-bound | 1.0.4 | yes |
 | commander | 2.20.3 | yes |
 | commander | 7.2.0 | yes |
+| content-disposition | 2.0.1 | yes |
+| content-type | 1.0.5 | yes |
+| content-type | 2.1.0 | yes |
+| cookie | 0.7.2 | yes |
+| cookie-signature | 1.2.2 | yes |
+| cors | 2.8.6 | yes |
 | cross-spawn | 7.1.2 | yes |
 | data-uri-to-buffer | 4.0.1 | yes |
 | debug | 4.4.3 | yes |
+| depd | 2.0.0 | yes |
 | dom-serializer | 2.0.0 | yes |
 | dom-serializer | 3.2.0 | yes |
+| dunder-proto | 1.0.1 | yes |
+| ee-first | 1.1.1 | yes |
 | emoji-regex | 10.6.0 | yes |
+| encodeurl | 2.0.3 | yes |
+| es-define-property | 1.0.1 | yes |
+| es-errors | 1.3.0 | yes |
+| es-object-atoms | 1.1.2 | yes |
 | escalade | 3.2.0 | yes |
+| escape-html | 1.0.3 | yes |
+| etag | 1.8.1 | yes |
+| eventsource | 3.0.7 | yes |
+| eventsource-parser | 3.1.1 | yes |
+| express | 5.3.0 | yes |
+| express-rate-limit | 8.7.5 | yes |
 | extend | 3.0.2 | yes |
+| fast-deep-equal | 3.1.3 | yes |
 | fetch-blob | 3.2.0 | yes |
+| finalhandler | 2.1.1 | yes |
 | formdata-polyfill | 4.0.10 | yes |
+| forwarded | 0.2.0 | yes |
+| fresh | 2.0.0 | yes |
+| function-bind | 1.1.2 | yes |
 | get-east-asian-width | 1.7.0 | yes |
+| get-intrinsic | 1.3.0 | yes |
+| get-proto | 1.0.1 | yes |
+| gopd | 1.2.0 | yes |
+| has-symbols | 1.1.0 | yes |
+| hasown | 2.0.4 | yes |
+| hono | 4.13.24 | yes |
 | html-escaper | 3.0.3 | yes |
 | htmlparser2 | 10.1.0 | yes |
+| http-errors | 2.0.1 | yes |
 | http-proxy-agent | 9.1.0 | yes |
 | https-proxy-agent | 7.0.6 | yes |
 | https-proxy-agent | 9.1.0 | yes |
 | iconv-lite | 0.6.3 | yes |
+| iconv-lite | 0.7.3 | yes |
+| ip-address | 10.7.7 | yes |
+| ipaddr.js | 1.9.1 | yes |
+| is-promise | 4.0.0 | yes |
 | is-url | 1.2.4 | yes |
+| jose | 6.2.19 | yes |
 | json-bigint | 1.0.0 | yes |
 | json-schema-to-ts | 3.1.1 | yes |
+| json-schema-traverse | 1.0.0 | yes |
 | json-stringify-pretty-compact | 4.0.0 | yes |
 | jwa | 2.0.1 | yes |
 | jws | 4.0.1 | yes |
+| math-intrinsics | 1.1.0 | yes |
+| media-typer | 1.1.1 | yes |
+| merge-descriptors | 2.0.0 | yes |
+| mime-db | 1.54.0 | yes |
+| mime-types | 3.0.2 | yes |
 | ms | 2.1.3 | yes |
+| negotiator | 1.1.0 | yes |
 | node-domexception | 1.0.0 | yes |
 | node-fetch | 2.7.0 | yes |
 | node-fetch | 3.3.2 | yes |
+| object-assign | 4.1.1 | yes |
+| object-inspect | 1.14.0 | yes |
+| on-finished | 2.4.2 | yes |
 | opencollective-postinstall | 2.0.3 | yes |
 | p-retry | 4.6.2 | yes |
+| parseurl | 1.3.3 | yes |
 | partial-json | 0.1.7 | yes |
 | path-key | 3.1.1 | yes |
+| path-to-regexp | 8.4.2 | yes |
+| pkce-challenge | 5.0.2 | yes |
+| proxy-addr | 2.0.8 | yes |
 | proxy-agent-negotiate | 1.1.0 | yes |
 | quickjs-wasi | 3.6.2 | yes |
+| range-parser | 1.3.0 | yes |
+| raw-body | 3.0.2 | yes |
 | react | 19.3.1 | yes |
 | regenerator-runtime | 0.13.11 | yes |
+| require-from-string | 2.0.2 | yes |
 | retry | 0.13.1 | yes |
+| router | 2.3.0 | yes |
 | safe-buffer | 5.2.1 | yes |
 | safer-buffer | 2.1.2 | yes |
+| send | 1.2.1 | yes |
+| serve-static | 2.2.1 | yes |
 | shebang-command | 2.0.0 | yes |
 | shebang-regex | 3.0.0 | yes |
+| side-channel | 1.1.1 | yes |
+| side-channel-list | 1.0.1 | yes |
+| side-channel-map | 1.0.1 | yes |
+| side-channel-weakmap | 1.0.2 | yes |
 | standardwebhooks | 1.1.1 | yes |
+| statuses | 2.0.2 | yes |
 | string-width | 7.2.0 | yes |
 | string-width | 8.3.0 | yes |
 | strip-ansi | 7.2.0 | yes |
+| toidentifier | 1.0.1 | yes |
 | tr46 | 0.0.3 | yes |
 | ts-algebra | 2.0.0 | yes |
 | turndown | 7.2.5 | yes |
+| type-is | 2.1.0 | yes |
 | typebox | 1.4.7 | yes |
 | undici | 8.13.1 | yes |
 | undici-types | 8.9.0 | yes |
 | unpdf | 1.9.1 | yes |
+| unpipe | 1.0.0 | yes |
+| vary | 1.1.2 | yes |
 | web-streams-polyfill | 3.3.3 | yes |
 | whatwg-url | 5.0.0 | yes |
 | wrap-ansi | 9.0.2 | yes |
 | ws | 8.23.0 | yes |
 | yargs | 18.2.0 | yes |
 | zlibjs | 0.3.1 | yes |
+| zod | 4.6.7 | yes |
 
 ## MIT-0
 

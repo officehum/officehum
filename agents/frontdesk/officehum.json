@@ -22,7 +22,8 @@
   "limits": {
     "booking_discount_percent": {
       "description": "The discount rate, in percent, above which a booking needs a person's approval",
-      "default": 0
+      "default": 0,
+      "unit": "percent"
     }
   },
   "approvals": [

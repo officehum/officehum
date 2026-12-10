@@ -40,9 +40,12 @@ import type {
   QuickBooksOptions,
 } from "./types.js";
 
+/** The production QuickBooks Online Accounting API, where a live company's requests go. */
+export const QUICKBOOKS_API_BASE = "https://quickbooks.api.intuit.com";
+
 const BASES = {
   sandbox: "https://sandbox-quickbooks.api.intuit.com",
-  production: "https://quickbooks.api.intuit.com",
+  production: QUICKBOOKS_API_BASE,
 } as const;
 
 /**
@@ -277,6 +280,81 @@ function errorFor(operation: string, status: number, body: unknown): QuickBooksE
   return new QuickBooksError(`QuickBooks failed the ${operation} (${status}):${api}${code}`, info);
 }
 
+/** The API path of one company (realm): every request starts with it. */
+function companyPath(realmId: string): string {
+  return `/v3/company/${encodeURIComponent(realmId)}`;
+}
+
+/** A path under `company`, with the pinned minor version and any other query parameters. */
+function endpointOf(company: string, path: string, params: Record<string, string> = {}): string {
+  const query = new URLSearchParams({ minorversion: MINOR_VERSION });
+  for (const [name, value] of Object.entries(params)) query.set(name, value);
+  return `${company}${path}?${query}`;
+}
+
+/** A write: its idempotency key, and its JSON body when it has one. */
+type Write = { readonly requestId: string; readonly body?: string };
+
+/** Sends one request over `transport`: its parsed body, or the error its status maps to. */
+async function send(
+  transport: QuickBooksTransport,
+  operation: string,
+  path: string,
+  write?: Write,
+): Promise<unknown> {
+  let response: QuickBooksResponse;
+  try {
+    response = await transport({
+      operation,
+      method: write === undefined ? "GET" : "POST",
+      path,
+      ...(write?.body === undefined ? {} : { body: write.body }),
+      ...(write === undefined ? {} : { requestId: write.requestId }),
+    });
+  } catch (error) {
+    if (error instanceof QuickBooksError) throw error;
+    // A transport's own text is never passed on: it may quote the request, credential and all.
+    throw new QuickBooksNetworkError(
+      `The ${operation} could not reach the QuickBooks API; check the network and retry.`,
+    );
+  }
+  if (response.status !== 200 && response.status !== 201) {
+    let body: unknown;
+    try {
+      body = JSON.parse(response.body);
+    } catch {
+      body = undefined;
+    }
+    throw errorFor(operation, response.status, body);
+  }
+  try {
+    return JSON.parse(response.body) as unknown;
+  } catch {
+    throw malformed(`${operation} response`);
+  }
+}
+
+/**
+ * The company's name, from its CompanyInfo, for a person choosing which company the office works
+ * in. Not one of the client's methods: no Bookkeeper tool needs it, and the connector
+ * gateway declares no such operation.
+ */
+export async function readCompanyNameOver(
+  transport: QuickBooksTransport,
+  realmId: string,
+): Promise<string> {
+  const realm = bounded(realmId, "Realm ID", 200);
+  const body = await send(
+    transport,
+    "company info read",
+    endpointOf(companyPath(realm), `/companyinfo/${encodeURIComponent(realm)}`),
+  );
+  const info = asJson(asJson(body, "company info").CompanyInfo, "company info");
+  const name = info.CompanyName;
+  if (typeof name !== "string" || name.trim().length === 0) throw malformed("company info");
+  return name.trim();
+}
+
 export function quickbooksClient(options: QuickBooksOptions): QuickBooks {
   const realmId = bounded(options.realmId, "Realm ID", 200);
   const environment: string = options.environment;
@@ -313,48 +391,11 @@ export function quickbooksClientOver(
     throw new Error("A QuickBooks transport is required; it sends each request the client builds.");
   }
 
-  const company = `/v3/company/${encodeURIComponent(realmId)}`;
-  const endpoint = (path: string, params: Record<string, string> = {}): string => {
-    const query = new URLSearchParams({ minorversion: MINOR_VERSION });
-    for (const [name, value] of Object.entries(params)) query.set(name, value);
-    return `${company}${path}?${query}`;
-  };
-
-  /** A write: its idempotency key, and its JSON body when it has one. */
-  type Write = { readonly requestId: string; readonly body?: string };
-
-  async function request(operation: string, path: string, write?: Write): Promise<unknown> {
-    let response: QuickBooksResponse;
-    try {
-      response = await transport({
-        operation,
-        method: write === undefined ? "GET" : "POST",
-        path,
-        ...(write?.body === undefined ? {} : { body: write.body }),
-        ...(write === undefined ? {} : { requestId: write.requestId }),
-      });
-    } catch (error) {
-      if (error instanceof QuickBooksError) throw error;
-      // A transport's own text is never passed on: it may quote the request, credential and all.
-      throw new QuickBooksNetworkError(
-        `The ${operation} could not reach the QuickBooks API; check the network and retry.`,
-      );
-    }
-    if (response.status !== 200 && response.status !== 201) {
-      let body: unknown;
-      try {
-        body = JSON.parse(response.body);
-      } catch {
-        body = undefined;
-      }
-      throw errorFor(operation, response.status, body);
-    }
-    try {
-      return JSON.parse(response.body) as unknown;
-    } catch {
-      throw malformed(`${operation} response`);
-    }
-  }
+  const company = companyPath(realmId);
+  const endpoint = (path: string, params: Record<string, string> = {}): string =>
+    endpointOf(company, path, params);
+  const request = (operation: string, path: string, write?: Write): Promise<unknown> =>
+    send(transport, operation, path, write);
 
   function queryResponse(body: unknown): Json {
     return asJson(asJson(body, "query result").QueryResponse, "query response");

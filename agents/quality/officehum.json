@@ -84,7 +84,8 @@
     "inspection_pass_score": {
       "description": "The score out of 100, worked out from the checklist weights, at or above which an inspection passes",
       "default": 85,
-      "guard": "floor"
+      "guard": "floor",
+      "unit": "count"
     }
   },
   "approvals": [

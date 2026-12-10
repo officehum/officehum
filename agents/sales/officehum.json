@@ -79,7 +79,8 @@
     "quote_limit_cents": {
       "description": "The amount, in integer cents, above which a quote's total (after the price book's minimums, before any discount) waits for a person's approval before it is ready to send",
       "default": 500000,
-      "guard": "ceiling"
+      "guard": "ceiling",
+      "unit": "cents"
     }
   },
   "approvals": [

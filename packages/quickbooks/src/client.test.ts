@@ -15,6 +15,7 @@ import {
   recordsOf,
 } from "./fixtures/recorded-quickbooks.js";
 import {
+  QUICKBOOKS_API_BASE,
   QuickBooksAuthError,
   type QuickBooksError,
   QuickBooksNetworkError,
@@ -23,7 +24,9 @@ import {
   QuickBooksThrottleError,
   QuickBooksValidationError,
   quickbooksClient,
+  readCompanyNameOver,
 } from "./index.js";
+import { restTransport } from "./transport.js";
 
 function fixture(environment: "sandbox" | "production" = "sandbox") {
   const recorded = recordedQuickBooks({
@@ -365,5 +368,35 @@ describe("QuickBooks REST client against recorded fixtures", () => {
       ),
     ).rejects.toThrow(/line 1 quantity/i);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("readCompanyNameOver", () => {
+  const over = (records: Parameters<typeof recordedQuickBooks>[0]) => {
+    const recorded = recordedQuickBooks(records);
+    const transport = restTransport({
+      baseUrl: QUICKBOOKS_API_BASE,
+      getAccessToken: async () => "token",
+      fetch: recorded.fetch,
+    });
+    return { transport, calls: recorded.calls };
+  };
+
+  it("reads the company's name from its CompanyInfo", async () => {
+    const { transport, calls } = over({ company: { CompanyName: "Acme Ltd" } });
+    expect(await readCompanyNameOver(transport, REALM)).toBe("Acme Ltd");
+    expect(calls.map((call) => `${call.method} ${call.url.pathname}${call.url.search}`)).toEqual([
+      `GET ${COMPANY}/companyinfo/${REALM}?minorversion=75`,
+    ]);
+    expect(calls[0]?.url.origin).toBe("https://quickbooks.api.intuit.com");
+  });
+
+  it("refuses a company QuickBooks answers no name for, or does not know", async () => {
+    await expect(readCompanyNameOver(over({ company: {} }).transport, REALM)).rejects.toThrow(
+      /malformed company info/i,
+    );
+    await expect(readCompanyNameOver(over({}).transport, REALM)).rejects.toBeInstanceOf(
+      QuickBooksNotFoundError,
+    );
   });
 });

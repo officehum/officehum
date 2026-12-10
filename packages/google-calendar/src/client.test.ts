@@ -9,7 +9,12 @@ import {
   recordedGoogleCalendar,
   type StoredEvent,
 } from "./fixtures/recorded-calendar.js";
-import { createGoogleCalendar, type Slot } from "./index.js";
+import {
+  type CalendarRequest,
+  createGoogleCalendar,
+  listCalendarsOver,
+  type Slot,
+} from "./index.js";
 
 function fixture(options: RecordedCalendarOptions = {}) {
   const recorded = recordedGoogleCalendar(options);
@@ -25,6 +30,48 @@ function fixture(options: RecordedCalendarOptions = {}) {
 }
 
 const slot: Slot = { start: "2030-01-15T09:00:00Z", end: "2030-01-15T10:00:00Z" };
+
+describe("listCalendarsOver", () => {
+  it("lists the calendars the account may write to, by the name it shows for each", async () => {
+    const sent: CalendarRequest[] = [];
+    const calendars = await listCalendarsOver(async (request) => {
+      sent.push(request);
+      return {
+        status: 200,
+        body: JSON.stringify({
+          items: [
+            { id: "frontdesk@acme.example", summary: "Front desk", accessRole: "owner" },
+            { id: "c_1@group.calendar.google.com", summary: "Team", summaryOverride: "Bookings" },
+            { id: "c_2@group.calendar.google.com" },
+            { summary: "no id" },
+          ],
+        }),
+      };
+    });
+    expect(calendars).toEqual([
+      { id: "frontdesk@acme.example", summary: "Front desk" },
+      { id: "c_1@group.calendar.google.com", summary: "Bookings" },
+      { id: "c_2@group.calendar.google.com", summary: "c_2@group.calendar.google.com" },
+    ]);
+    expect(sent).toEqual([
+      {
+        operation: "list calendars",
+        method: "GET",
+        path: "/calendar/v3/users/me/calendarList?minAccessRole=writer&maxResults=250",
+      },
+    ]);
+  });
+
+  it("answers none for an account with no calendar list, and says what failed otherwise", async () => {
+    expect(await listCalendarsOver(async () => ({ status: 200, body: "{}" }))).toEqual([]);
+    await expect(listCalendarsOver(async () => ({ status: 401, body: "" }))).rejects.toThrow(
+      "Google Calendar list calendars failed (401)",
+    );
+    await expect(
+      listCalendarsOver(async () => ({ status: 200, body: '{"items":3}' })),
+    ).rejects.toThrow("malformed list calendars data");
+  });
+});
 
 describe("Calendar contract: the REST client against the recorded upstream", () => {
   calendarContract((schedule) =>
