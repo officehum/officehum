@@ -1,6 +1,6 @@
 {
   "name": "@officehum/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Command line for one Office Hum role: run it in the terminal, grade its evals, verify its role.md, and review a document before it is published.",
   "keywords": [
     "officehum",
@@ -44,14 +44,14 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.9.0",
-    "@officehum/provider-paper": "0.0.0",
-    "@officehum/runner": "0.0.0",
-    "@officehum/sdk": "0.0.0",
-    "@officehum/tools-knowledge": "0.0.0",
-    "@officehum/tools-paper-office": "0.0.0"
+    "@officehum/provider-paper": "0.1.0",
+    "@officehum/runner": "0.1.0",
+    "@officehum/sdk": "0.1.0",
+    "@officehum/tools-knowledge": "0.1.0",
+    "@officehum/tools-paper-office": "0.1.0"
   },
   "peerDependencies": {
-    "@officehum/tools-data": "0.0.0"
+    "@officehum/tools-data": "0.1.0"
   },
   "peerDependenciesMeta": {
     "@officehum/tools-data": {
@@ -61,6 +61,6 @@
   "devDependencies": {
     "@earendil-works/chord": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
-    "@officehum/tools-data": "0.0.0"
+    "@officehum/tools-data": "0.1.0"
   }
 }

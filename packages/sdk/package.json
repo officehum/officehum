@@ -1,6 +1,6 @@
 {
   "name": "@officehum/sdk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Build portable Pi Durable role agents: role files, skills, overlays, manifest checks and evals.",
   "keywords": [
     "officehum",
