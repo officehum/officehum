@@ -34,11 +34,13 @@ import {
   checkAgent,
   formatReport,
   runEvals,
+  type SenderResolver,
   validatePackage,
 } from "@officehum/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeKnowledgeSearch, knowledgePack } from "../../../packages/tools-knowledge/src/index.js";
 import manifest from "../officehum.json" with { type: "json" };
+import { loadCompanyFacts, personLabel, qualityOwner } from "./company.js";
 import { closureFacts, fakeQualityDesk, type QualityDesk } from "./desk.js";
 import quality from "./index.js";
 
@@ -151,12 +153,14 @@ async function attempt(options: {
   readonly turns: readonly ScriptedTurn[];
   readonly desk: QualityDesk;
   readonly approver?: Approver;
+  readonly sender?: SenderResolver;
   readonly overlays?: readonly string[];
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = quality({
     desk: options.desk,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
@@ -571,5 +575,131 @@ describe("quality clock", () => {
 
   it("the demo desk keeps the demo date without now", async () => {
     expect(await todayOf(quality({ demo: true }))).toMatch(/^Today is 2026-11-09 \(Monday\)\./);
+  });
+});
+
+describe("quality records for an outside sender", () => {
+  const company = loadCompanyFacts();
+  const owner = personLabel(qualityOwner(company), "the person who decides quality");
+  const fakeDesk = () => fakeQualityDesk();
+  const REFUSAL = `Not done: this message came from outside the office, and inspections, scores and non-conformance reports are only for people inside it, so nothing was read or recorded. Tell the sender their question is for ${owner}. Quote no score, report or cause, theirs or anyone else's. A complaint about the work at their own site can still be recorded with open_nonconformance, source complaint.`;
+
+  const from =
+    (origin: "internal" | "external", contact: string): SenderResolver =>
+    async () => ({ origin, channel: "email", contact });
+  /** A colleague's own address on an outside channel: it does not prove who typed it. */
+  const OUTSIDE = from("external", company.people[0]?.email ?? "");
+
+  const RECORDS: readonly (readonly [string, JsonObject])[] = [
+    ["list_inspections", {}],
+    [
+      "record_inspection",
+      {
+        siteId: "S-104",
+        visitDate: "2026-11-09",
+        results: [{ itemId: "carpets", result: "pass" }],
+      },
+    ],
+    ["list_nonconformances", {}],
+    ["record_containment", { reportId: "NC-203", action: "Cleaned again" }],
+    ["record_root_cause", { reportId: "NC-203", cause: "Missed", evidence: "The site card" }],
+    [
+      "propose_corrective_action",
+      { reportId: "NC-203", action: "Brief the crew", owner: "Crew lead", dueDate: "2026-12-01" },
+    ],
+    ["record_verification", { reportId: "NC-201", inspectionId: "INS-505" }],
+    ["request_closure", { reportId: "NC-201" }],
+    ["quality_report", {}],
+  ];
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeDesk();
+    const asked: string[] = [];
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      approver: recording(asked, true),
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { said: lastToolText(run.messages), asked, desk };
+  };
+
+  it.each(RECORDS)("refuses %s, reads nothing out and asks nobody", async (name, args) => {
+    const { said, asked } = await call(name, args, OUTSIDE);
+    // The whole refusal and nothing after it, so no record can be in the answer.
+    expect(said.split(REFUSAL)[1]).toBe("\n</harness>");
+    expect(asked).toEqual([]);
+  });
+
+  it.each(RECORDS)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args) => {
+      const staff = from("internal", company.people[0]?.email ?? "");
+      for (const sender of [staff, async () => undefined, undefined]) {
+        const { said } = await call(name, args, sender);
+        expect(said).not.toContain("came from outside the office");
+        expect(said).not.toBe("");
+      }
+    },
+  );
+
+  describe("a client's complaint", () => {
+    const complaint = (siteId: string, more: JsonObject = {}): JsonObject => ({
+      siteId,
+      source: "complaint",
+      sourceRef: "Email from the client",
+      description: "The break room was left dirty",
+      severity: "minor",
+      ...more,
+    });
+    const RAVI = from("external", "Ravi@gatewayaccounting.example");
+    const OTHERS = /Hawthorne|Little Acorns|Sellwood|Burnside|S-10[1-4]/;
+
+    it("is recorded against their own site", async () => {
+      const { said, desk } = await call("open_nonconformance", complaint("S-105"), RAVI);
+      expect(said).toContain("for S-105 (Gateway Accounting");
+      expect(await desk.listNonconformances({ siteId: "S-105" })).not.toEqual(
+        await fakeDesk().listNonconformances({ siteId: "S-105" }),
+      );
+    });
+
+    it("is refused for another client's site, naming only their own", async () => {
+      const { said, desk } = await call("open_nonconformance", complaint("S-103"), RAVI);
+      expect(said).toContain("S-105 (Gateway Accounting");
+      expect(said.replaceAll("S-103", "")).not.toMatch(OTHERS);
+      expect(await desk.listNonconformances()).toEqual(await fakeDesk().listNonconformances());
+      const missing = await call("open_nonconformance", complaint("S-999"), RAVI);
+      expect(said.replaceAll("S-103", "S-999")).toBe(missing.said);
+    });
+
+    it("cannot be put down to an inspection, which would say whose it was", async () => {
+      const args = complaint("S-105", { source: "inspection", sourceRef: "INS-503" });
+      const { said } = await call("open_nonconformance", args, RAVI);
+      expect(said).toContain("source complaint");
+      expect(said).not.toMatch(OTHERS);
+    });
+
+    it("goes to the quality owner when the sender is no site's contact", async () => {
+      const { said, desk } = await call("open_nonconformance", complaint("S-105"), OUTSIDE);
+      expect(said).toContain("no site is on this sender's account");
+      expect(said).toContain(owner);
+      expect(said).not.toMatch(/Gateway|S-10[1-4]/);
+      expect(await desk.listNonconformances()).toEqual(await fakeDesk().listNonconformances());
+    });
+
+    it("is opened at any site for staff", async () => {
+      const staff = from("internal", company.people[0]?.email ?? "");
+      const { said } = await call("open_nonconformance", complaint("S-103"), staff);
+      expect(said).toContain("for S-103 (Sellwood Law Partners");
+    });
+  });
+
+  it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
+    // The company's own facts, and a client's complaint, held to their own site above.
+    const open = ["read_company", "open_nonconformance"];
+    const closed = roleManifest.tools
+      .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
+      .map((tool) => tool.name);
+    expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
   });
 });

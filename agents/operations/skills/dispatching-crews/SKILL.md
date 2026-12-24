@@ -15,7 +15,8 @@ remember it.
 3. **Choose the crew** by the job's priority, the skills it needs (a repair goes to the maintenance
    technicians, a clean to a cleaning crew) and where the crew already works that day. Prefer a crew
    with room that day over overtime.
-4. **Assign it** with `assign_crew`. The receipt says where the crew's week now stands; quote it.
+4. **Assign it** with `assign_crew`. The receipt says where the crew's week now stands; quote it to
+   staff. A client is told their crew and date, never how full a crew's week is or when it is away.
 5. **Refused for the cap.** The refusal says how many hours over the cap the job would put the crew.
    Either choose another crew that has room and no time off that day, or call `request_overtime`
    with the crew, the job and exactly the hours the refusal stated. Never retry the refused

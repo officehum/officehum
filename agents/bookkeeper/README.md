@@ -52,10 +52,13 @@ const role = bookkeeper({
   sender who is not a colleague writing from inside the office, the tool records nothing
   (`unknown_sender`, a tool-level code). `officehum run --as PERSON` supplies one at the terminal.
   When the sender wrote from outside the office (`origin: "external"`: a customer's email or text,
-  or work another role handed over from one), `find_customer`, `list_invoices` and `get_invoice`
-  are refused by a hook in front of them, so no customer's name, email, invoice figures or due
-  dates reach the model to be quoted to someone nobody verified as that customer; the refusal names
-  the person who owns billing. Staff, a sender the host does not know, and a role given no `sender`
+  or work another role handed over from one), every tool that reads the books is refused by a hook
+  in front of it. `find_customer`, `list_invoices` and `get_invoice` would hand the model a
+  customer's records to quote to someone nobody verified as that customer; `list_vendor_bills` and
+  `reconcile_summary` would hand it the business's own supplier bills and bank balances. So would the
+  receipts and refusals of `send_invoice`, `send_reminder`, `record_vendor_bill` and
+  `pay_vendor_bill`, so an outside sender's call to those is refused too, before a person is asked to
+  approve it. The refusal names the person who owns billing. Staff, a sender the host does not know, and a role given no `sender`
   (a standalone harness) are answered as before, so there the billing-questions skill is what keeps
   a refund claim from being answered with the invoice.
 - **`approve`** decides the gated actions. Gated actions are blocked unless one is supplied: with no

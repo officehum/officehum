@@ -46,8 +46,11 @@ import {
   refusal,
   requestId,
   requireDesk,
+  type SenderCall,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
+import { deskForSender, waitsForApproval } from "./client-view.js";
 import {
   type CompanyFacts,
   escalationRule,
@@ -62,6 +65,7 @@ import {
   LEAD_STAGES,
   type Lead,
   type LeadStage,
+  type PipelineReport,
   QUOTE_OUTCOMES,
   type Quote,
   type QuoteApprovalReason,
@@ -83,6 +87,8 @@ export interface SalesToolDependencies {
    * overlay applied. With no `quote_limit_cents` in them, every quote waits for a person.
    */
   readonly limits: () => Readonly<Record<string, number>>;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 /** The eleven tools, named, so the factory places each one where the manifest declares it. */
@@ -146,7 +152,7 @@ function leadLine(lead: Lead): string {
     lead.nextFollowUp === null
       ? ""
       : ` — next follow-up ${lead.nextFollowUp.on}: ${lead.nextFollowUp.what}`;
-  return `${lead.id} — ${lead.company} — ${lead.stage} — ${lead.contactName} — ${lead.site}${worth} — last activity ${lead.lastActivityAt}${next} — ${lead.notes}`;
+  return `${lead.id} — ${lead.company} — ${lead.stage} — ${lead.contactName} — ${lead.site}${worth} — last activity ${lead.lastActivityAt}${next}${lead.notes === "" ? "" : ` — ${lead.notes}`}`;
 }
 
 /** A quote as a UI reads it. */
@@ -261,6 +267,16 @@ function quoteLine(quote: Quote): string {
   return `- ${quote.id} — ${statusText(quote)} — issued ${quote.issuedOn} — total ${money(quote.totalCents)} — saved ${quote.createdAt}`;
 }
 
+/** A waiting quote, for a sender who may be told only that it waits: no price, discount or limit. */
+function waitingText(quote: Quote): string {
+  return `Quote ${quote.id} for ${quote.leadName} (${quote.leadId}) is waiting for a person's approval, so it has no price to give yet. Tell the client it is being prepared, and no figure or discount.`;
+}
+
+/** The same quote as a UI reads it. */
+function waitingDetails(quote: Quote) {
+  return { id: quote.id, leadId: quote.leadId, status: quote.status, createdAt: quote.createdAt };
+}
+
 /** A quote's totals in one sentence: its lines, subtotal, discount, total and validity. */
 function totalsText(quote: Quote): string {
   const count = quote.lines.length === 1 ? "1 line" : `${quote.lines.length} lines`;
@@ -286,6 +302,34 @@ function quoteReceipt(quote: Quote, verb: string): string {
         `The price book's minimum set the ${line.description} line to ${money(line.amountCents)}.`,
     );
   return [`${verb} ${totalsText(quote)}`, "It is ready to send.", ...counts, ...minimums].join(" ");
+}
+
+/** The rules anyone may hear: safety, data handling and what is never promised. */
+function rulesText(company: CompanyFacts): string[] {
+  const { safety, dataHandling, commitments } = companyData(company, "policies");
+  const bullets = (rules: readonly string[]) => rules.map((rule) => `- ${rule}`);
+  return [
+    "Safety:",
+    ...bullets(safety),
+    "Data handling:",
+    ...bullets(dataHandling),
+    "Never promised:",
+    ...bullets(commitments),
+  ];
+}
+
+/**
+ * The policies as a client may hear them: how a complaint is put right and the rules, without what a
+ * credit or a discount usually comes to, which would tell them what to ask for.
+ */
+function clientPoliciesText(company: CompanyFacts): string {
+  const { refunds } = companyData(company, "policies");
+  return [
+    `Complaints and refunds: ${refunds.summary}`,
+    `A re-clean is booked within ${refunds.recleanWindowDays} business days.`,
+    "Discounts: a person decides every one. Name no usual figure to the client.",
+    ...rulesText(company),
+  ].join("\n");
 }
 
 /**
@@ -351,12 +395,7 @@ const COMPANY_SECTIONS: Readonly<Record<CompanySection, (company: CompanyFacts) 
       `Complaints and refunds: ${refunds.summary}`,
       `A re-clean is booked within ${refunds.recleanWindowDays} business days. A service-recovery credit is normally ${money(refunds.serviceRecoveryCreditCents)}. Credits: ${person(company, refunds.creditNeeds)?.name ?? refunds.creditNeeds}. Money back: ${person(company, refunds.refundNeeds)?.name ?? refunds.refundNeeds}. Complaints: ${person(company, refunds.complaintOwner)?.name ?? refunds.complaintOwner}.`,
       `Discounts: ${discounts.summary} Approver: ${person(company, discounts.approver)?.name ?? discounts.approver}. Above ${discounts.ownerAbovePercent}%: ${person(company, discounts.ownerApprover)?.name ?? discounts.ownerApprover}. Ladder: ${ladder}.`,
-      "Safety:",
-      ...companyData(company, "policies").safety.map((rule) => `- ${rule}`),
-      "Data handling:",
-      ...companyData(company, "policies").dataHandling.map((rule) => `- ${rule}`),
-      "Never promised:",
-      ...companyData(company, "policies").commitments.map((rule) => `- ${rule}`),
+      ...rulesText(company),
     ].join("\n");
   },
   tone: companyToneText,
@@ -384,18 +423,23 @@ const CLOSED: readonly string[] = ["won", "lost"];
  * refusal does not depend on the CRM's write refusing it. A hook rather than a check inside the tool
  * or the desk, so it stands in front of whatever `execute` the host runs, an eval's stub included.
  * It writes nothing, so a replay or a restart refuses the same way. With no desk there is nothing to
- * read, and the tool refuses on its own; a desk that cannot be read blocks the move.
+ * read, and the tool refuses on its own; a desk that cannot be read blocks the move. It reads the desk
+ * as the sender may see it, so it never tells one client that another's deal is closed.
  */
-export function closedDealGuard(desk: SalesDesk | undefined): HookRegistration {
+export function closedDealGuard(
+  desk: SalesDesk | undefined,
+  sender?: SenderResolver,
+): HookRegistration {
   return hook(ToolTask, {
-    beforeTool: async (call) => {
+    beforeTool: async (call, api) => {
       if (call.name !== "update_lead_stage" || desk === undefined) return undefined;
       const args = call.arguments as Readonly<Record<string, unknown>>;
       const leadId = typeof args.leadId === "string" ? args.leadId.trim().toLowerCase() : "";
       let leads: readonly Lead[];
       try {
-        leads = await desk.listLeads();
-      } catch {
+        leads = await (await deskForSender(desk, sender, api)).listLeads();
+      } catch (error) {
+        if (error instanceof SalesDeskError) return { block: error.message };
         return {
           block:
             "Not moved: the pipeline could not be read, so whether this deal is closed is not known. Nothing was changed. Try again later.",
@@ -412,6 +456,9 @@ export function closedDealGuard(desk: SalesDesk | undefined): HookRegistration {
 
 export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
   const { company } = dependencies;
+  /** The desk as this call's sender may see it: a client from outside reaches only their own. */
+  const deskFor = (call: SenderCall): Promise<SalesDesk> =>
+    deskForSender(requireDesk(dependencies.desk, "sales"), dependencies.sender, call);
 
   /**
    * Who a waiting quote's approval asks, from the company record: the discount approver for a
@@ -456,13 +503,19 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+    execute: async (args, api) => {
+      const desk = await deskFor(api);
       const filter = {
         ...(args.stage === undefined ? {} : { stage: args.stage as LeadStage }),
         ...(args.query === undefined ? {} : { query: args.query }),
       };
-      const leads = await desk.listLeads(filter);
+      let leads: readonly Lead[];
+      try {
+        leads = await desk.listLeads(filter);
+      } catch (error) {
+        if (!(error instanceof SalesDeskError)) throw error;
+        return refusal(error.message, { found: false, leads: [] });
+      }
       const details = { found: leads.length > 0, leads: leads.map(leadDetails) };
       if (leads.length === 0) {
         return refusal(
@@ -477,23 +530,39 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     },
   });
 
+  /** Whether this call's sender may be told of a quote only that it waits (`waitsForApproval`). */
+  const hidesPrice = (quote: Quote, call: SenderCall): Promise<boolean> =>
+    waitsForApproval(quote, dependencies.sender, call);
+
   /**
    * A client's quotes, newest first, optionally only those saved since a time. `found` says whether
    * any matched: `quote.request`'s completion check reads it with the ticket's client and the time
    * the ticket was opened, so an older quote for the same client never shows the work was done.
    */
-  const clientQuotes = async (desk: SalesDesk, client: string, createdSince?: string) => {
+  const clientQuotes = async (
+    desk: SalesDesk,
+    call: SenderCall,
+    client: string,
+    createdSince?: string,
+  ) => {
     try {
       const { lead, quotes } = await desk.listQuotes({
         client,
         ...(createdSince === undefined ? {} : { createdSince }),
       });
+      const shown = await Promise.all(
+        quotes.map(async (quote) =>
+          (await hidesPrice(quote, call))
+            ? { line: `- ${waitingText(quote)}`, details: waitingDetails(quote) }
+            : { line: quoteLine(quote), details: quoteDetails(quote) },
+        ),
+      );
       const who = `${lead.company} (${lead.id})`;
       const when = createdSince === undefined ? "" : ` made at or after ${createdSince}`;
       const details = {
         found: quotes.length > 0,
         client: lead.id,
-        quotes: quotes.map(quoteDetails),
+        quotes: shown.map((quote) => quote.details),
       };
       if (quotes.length === 0) {
         return {
@@ -509,7 +578,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
         ...textResult(
           [
             `Quotes for ${who}${when}${createdSince === undefined ? ", newest first" : ""}:`,
-            ...quotes.map(quoteLine),
+            ...shown.map((quote) => quote.line),
             "Read one with its quoteId for its lines.",
           ].join("\n"),
         ),
@@ -543,10 +612,10 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+    execute: async (args, api) => {
+      const desk = await deskFor(api);
       if (args.client !== undefined && args.quoteId === undefined) {
-        return clientQuotes(desk, args.client, args.createdSince);
+        return clientQuotes(desk, api, args.client, args.createdSince);
       }
       if (args.quoteId === undefined || args.client !== undefined) {
         return refusal(
@@ -562,6 +631,12 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
       }
       try {
         const quote = await desk.getQuote(args.quoteId);
+        if (await hidesPrice(quote, api)) {
+          return {
+            ...textResult(waitingText(quote)),
+            details: { found: true, ...waitingDetails(quote) },
+          };
+        }
         return {
           ...textResult(quoteDetail(quote)),
           details: { found: true, ...quoteDetails(quote) },
@@ -665,7 +740,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       try {
         const quote = await desk.createQuote(
           {
@@ -685,6 +760,14 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
             quoteLimitCents: dependencies.limits()[QUOTE_LIMIT],
           },
         );
+        if (await hidesPrice(quote, api)) {
+          return {
+            ...textResult(
+              `Saved. ${waitingText(quote)} Next: call request_quote_approval with quoteId ${quote.id}, which asks ${approversOf(quote.approvalReasons)}.`,
+            ),
+            details: waitingDetails(quote),
+          };
+        }
         const receipt =
           quote.status === "awaiting_approval"
             ? awaitingReceipt(quote)
@@ -702,8 +785,8 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
    * asked. A quote that is not on the desk, or does not wait for approval, has nothing to approve, so
    * it throws and the gate asks nobody.
    */
-  const quoteApprovalFacts: ApprovalFactsReader = async (args) => {
-    const desk = requireDesk(dependencies.desk, "sales");
+  const quoteApprovalFacts: ApprovalFactsReader = async (args, _context, call) => {
+    const desk = await deskFor(call);
     const quoteId = String(args.quoteId);
     const quote = await desk.getQuote(quoteId);
     if (quote.status !== "awaiting_approval") {
@@ -729,7 +812,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       const approved = approvedFacts(args);
       if (approved === undefined) {
         return refusal(
@@ -774,7 +857,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       try {
         const activity = await desk.logActivity(
           { leadId: args.leadId, kind: args.kind as ActivityKind, summary: args.summary },
@@ -812,7 +895,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       try {
         const move = await desk.updateLeadStage(
           { leadId: args.leadId, stage: args.stage as LeadStage, reason: args.reason },
@@ -881,7 +964,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       const outcome = args.outcome as QuoteOutcome;
       try {
         const record = await desk.recordQuoteOutcome(
@@ -931,7 +1014,7 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "sales");
+      const desk = await deskFor(api);
       try {
         const scheduled = await desk.scheduleFollowUp(
           { leadId: args.leadId, on: args.on, what: args.what },
@@ -968,9 +1051,15 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
       "Count the pipeline: how many leads are in each stage and their estimated yearly value, and how many quotes are in each status with their totals, as the desk counts them. Use it for a pipeline review instead of adding up list_leads yourself.",
     parameters: obj({}),
     replay: "safe",
-    execute: async () => {
-      const desk = requireDesk(dependencies.desk, "sales");
-      const report = await desk.pipelineReport();
+    execute: async (_args, api) => {
+      const desk = await deskFor(api);
+      let report: PipelineReport;
+      try {
+        report = await desk.pipelineReport();
+      } catch (error) {
+        if (!(error instanceof SalesDeskError)) throw error;
+        return refusal(error.message, { found: false });
+      }
       const leads = report.stages.reduce((total, row) => total + row.count, 0);
       return {
         ...textResult(
@@ -1003,6 +1092,10 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     description:
       "Read one section of the company record: the profile and contact details, the hours, the people and what each decides, the services, the price book, the policies, the tone of voice, the escalation path or the glossary. Use it to answer a question about the business instead of guessing.",
     sections: COMPANY_SECTIONS,
+    sender: dependencies.sender,
+    outside: {
+      policies: clientPoliciesText,
+    },
   });
 
   return {

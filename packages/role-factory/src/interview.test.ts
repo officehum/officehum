@@ -674,7 +674,7 @@ describe("the interview: the context profile and plan", () => {
 
     const manifest = manifestFromRoleSpec(result.spec);
     expect(manifest.contextPlan).toEqual({
-      promptBudgetTokens: 4000,
+      promptBudgetTokens: 4500,
       historyFilter: { keepRecentRounds: 2, keepCitedIds: true, maxToolResultTokens: 200 },
     });
     expect(manifest.tools.at(-1)).toEqual({ name: "context_recall", replay: "safe" });

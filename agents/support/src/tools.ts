@@ -633,8 +633,20 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "support");
-      const blocked = await outOfReach(desk, await asker(desk, api), args.caseId);
+      const who = await asker(desk, api);
+      const blocked = await outOfReach(desk, who, args.caseId);
       if (blocked !== undefined) return blocked;
+      if (who.kind === "client") {
+        const wanted = args.invoiceId.trim().toLowerCase();
+        const own = await desk.listInvoices(who.clientId);
+        // Another client's invoice is answered exactly like one that does not exist.
+        if (!own.some((invoice) => invoice.id.toLowerCase() === wanted)) {
+          return refusal(
+            `No invoice ${JSON.stringify(args.invoiceId)} is on ${who.clientName}'s account. list_cases shows their invoice lines. Nothing was proposed.`,
+            { caseId: args.caseId, code: "not_found" },
+          );
+        }
+      }
       try {
         const credit = await desk.proposeCredit(
           { caseId: args.caseId, invoiceId: args.invoiceId, line: args.line },

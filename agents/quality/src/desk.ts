@@ -24,6 +24,11 @@ import { loadCompanyFacts, safetyOfficer } from "./company.js";
 export interface Site {
   readonly id: string;
   readonly name: string;
+  /**
+   * The address the client writes from. A complaint from outside the office is recorded only at a site
+   * that carries its sender's, so a desk that leaves it out leaves such a complaint to a person.
+   */
+  readonly contactEmail?: string | null;
 }
 
 /** `na`: the item does not apply at this site (no break room, say); it is left out of the score. */
@@ -380,11 +385,31 @@ function judge(scorePercent: number, passScore: number | null): InspectionOutcom
 /** The demonstration sites: five clients' buildings. Not part of the company record. */
 export function demoSites(): readonly Site[] {
   return [
-    { id: "S-101", name: "Hawthorne Family Dental, SE Hawthorne Boulevard" },
-    { id: "S-102", name: "Little Acorns Childcare, N Williams Avenue" },
-    { id: "S-103", name: "Sellwood Law Partners, SE 13th Avenue" },
-    { id: "S-104", name: "Burnside Property Group, W Burnside Street" },
-    { id: "S-105", name: "Gateway Accounting, NE Halsey Street" },
+    {
+      id: "S-101",
+      name: "Hawthorne Family Dental, SE Hawthorne Boulevard",
+      contactEmail: "grace@hawthornefamilydental.example",
+    },
+    {
+      id: "S-102",
+      name: "Little Acorns Childcare, N Williams Avenue",
+      contactEmail: "megan@littleacorns.example",
+    },
+    {
+      id: "S-103",
+      name: "Sellwood Law Partners, SE 13th Avenue",
+      contactEmail: "arthur@sellwoodlaw.example",
+    },
+    {
+      id: "S-104",
+      name: "Burnside Property Group, W Burnside Street",
+      contactEmail: "lena@burnsideproperty.example",
+    },
+    {
+      id: "S-105",
+      name: "Gateway Accounting, NE Halsey Street",
+      contactEmail: "ravi@gatewayaccounting.example",
+    },
   ];
 }
 

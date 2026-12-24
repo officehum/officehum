@@ -337,12 +337,14 @@ export interface PayrollDesk {
   listPayPeriods(input?: { readonly period?: string }): Promise<readonly PayPeriod[]>;
   /** One period's timesheets, for office staff. `period` is any day in it; the last closed one when omitted. */
   listTimesheets(input: From & { readonly period?: string }): Promise<TimesheetPeriod>;
+  /** Notes a discrepancy: on anyone's timesheet for office staff, and only their own for the crew. */
   flagTimesheet(
-    input: { readonly employee: string; readonly period?: string; readonly reason: string },
+    input: From & { readonly employee: string; readonly period?: string; readonly reason: string },
     options: Write,
   ): Promise<TimesheetFlag>;
+  /** Asks for a period's open timesheets, naming whose they are, for office staff. */
   requestTimesheetApproval(
-    input: { readonly period?: string },
+    input: From & { readonly period?: string },
     options: Write,
   ): Promise<TimesheetNudge>;
   /** Prepares (or prepares again) the draft run for a closed period, for office staff. */
@@ -720,6 +722,24 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
     return office;
   };
 
+  /**
+   * Whose timesheet a flag is on. A crew member who names anyone else is refused before the name is
+   * looked up, so the refusal never says whether the payroll has an employee by that name.
+   */
+  const flagged = (input: From & { readonly employee: string }): PayEmployee => {
+    if (colleague(company, input.from) !== undefined) return employeeNamed(input.employee);
+    const own = senderStaff(input.from, "no timesheet is flagged for them");
+    const wanted = input.employee.trim().toLowerCase();
+    const name = own.name.toLowerCase();
+    if (wanted === own.id.toLowerCase() || wanted === name || name.split(" ").includes(wanted)) {
+      return own;
+    }
+    throw new PayrollDeskError(
+      "someone_else",
+      `${own.name} may flag only their own timesheet: anyone else's is theirs to raise, or for office staff to raise for them. Nothing was flagged.`,
+    );
+  };
+
   const approverOf = (employee: PayEmployee) => {
     const who = timesheetApprover(company, employee.crewId);
     return { toName: who?.name ?? "a person", toTitle: who?.title ?? "" };
@@ -1080,7 +1100,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
     flagTimesheet(input, options) {
       return once(options.requestId, () => {
-        const employee = employeeNamed(input.employee);
+        const employee = flagged(input);
         const reason = required(input.reason, "what looks wrong on the timesheet");
         const start = resolvePeriod(input.period);
         counters.flag += 1;
@@ -1096,6 +1116,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
     requestTimesheetApproval(input, options) {
       return once(options.requestId, () => {
+        officeOnly(input.from, "nobody is asked for a timesheet on their word");
         const start = resolvePeriod(input.period);
         const open = openSheets(start);
         if (open.length === 0) {

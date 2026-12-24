@@ -426,6 +426,13 @@ export {
   type ReferenceSource,
 } from "./outside-output.js";
 export {
+  type GuardedCall,
+  insideApprovalFacts,
+  outsideContact,
+  outsideSenderGuard,
+  type SenderCall,
+} from "./outside-sender.js";
+export {
   PEER_ONLY_PACKAGES,
   PI_DURABLE_PACKAGE,
   PLATFORM_PACKAGES,
@@ -445,6 +452,7 @@ export {
   companyPoliciesText,
   companyProfileText,
   companyToneText,
+  officeOnlySection,
   presentLines,
   type ReadCompanyOptions,
   readCompanyTool,

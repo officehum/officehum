@@ -132,12 +132,12 @@ export interface Recommendation {
 }
 
 /** The prompt budget for a role that answers customers while they wait. */
-export const REAL_TIME_PROMPT_BUDGET_TOKENS = 3000;
+export const REAL_TIME_PROMPT_BUDGET_TOKENS = 3500;
 
 /**
  * The relevance filter the advisor recommends: the values the SDK's own long-session test runs with.
  * A first guess of "keep 3 rounds, stub results over 1,500 tokens" cannot hold a long session to a
- * 4,000-token budget — three whole rounds of results that size exceed it, and smaller results are
+ * 4,500-token budget — three whole rounds of results that size exceed it, and smaller results are
  * never stubbed.
  */
 export const RECOMMENDED_HISTORY_FILTER = {
@@ -172,7 +172,7 @@ export const CONTEXT_RULES: readonly ContextRule[] = [
     technique: "promptBudgetTokens",
     when: "always",
     recommends:
-      "stable prompt sections, skills read only as needed, and a budget for the prompt sent every turn: 4,000 tokens, or 3,000 for a role that answers customers in real time",
+      "stable prompt sections, skills read only as needed, and a budget for the prompt sent every turn: 4,500 tokens, or 3,500 for a role that answers customers in real time",
     fires: () => true,
     reason: (profile) =>
       realTime(profile)

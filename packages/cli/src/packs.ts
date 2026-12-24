@@ -13,7 +13,13 @@
  * The knowledge pack is light (one tool, no engine), so it is an ordinary dependency, as is the web
  * research pack (`@officehum/tools-web`): searching the public web and reading pages safely.
  */
-import type { AgentManifest, ToolPack, VersionedFileStore } from "@officehum/sdk";
+import {
+  type AgentManifest,
+  outsideContact,
+  type SenderResolver,
+  type ToolPack,
+  type VersionedFileStore,
+} from "@officehum/sdk";
 import { type KnowledgeSearch, knowledgePack } from "@officehum/tools-knowledge";
 import { fakeSearch, type Transport, webPack } from "@officehum/tools-web";
 
@@ -42,13 +48,25 @@ export function declaresDataTools(data: DataPackModule, manifest: AgentManifest)
 /**
  * The data pack for one role, over the office's file store, recording the role as the author of each
  * file it saves. `files` is undefined in an eval: the tools are stubs there and read nothing.
+ *
+ * The store holds the whole office's files, so work the host's `sender` says came from outside the
+ * office is given none of them.
  */
 export function dataPackFor(
   data: DataPackModule,
   manifest: AgentManifest,
   files: VersionedFileStore | undefined,
+  sender?: SenderResolver,
 ): ToolPack {
-  return data.dataPack({ filesFor: async () => files, createdBy: `role:${manifest.id}` });
+  return data.dataPack({
+    // The pack names a conversation in text; a sender resolver knows it by its number.
+    filesFor: async ({ taskId, conversationId }) =>
+      (await outsideContact(sender, { taskId, conversationId: Number(conversationId) })) ===
+      undefined
+        ? files
+        : undefined,
+    createdBy: `role:${manifest.id}`,
+  });
 }
 
 /** A search that finds nothing: an eval's, whose pack tools are stubs and never search. */

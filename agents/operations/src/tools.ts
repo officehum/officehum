@@ -39,12 +39,16 @@ import {
   companyProfileText,
   companyToneText,
   deskRefusal,
+  officeOnlySection,
   readCompanyTool,
   refusal,
   requestId,
   requireDesk,
+  type SenderCall,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
+import { deskForSender, overtimeNeededText, type SenderDesk } from "./client-view.js";
 import { type CompanyFacts, person, personLabel, scheduleOwner } from "./company.js";
 import {
   type Assignment,
@@ -64,6 +68,8 @@ import {
 export interface OperationsToolDependencies {
   readonly desk: OperationsDesk | undefined;
   readonly company: CompanyFacts;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 /** The eight tools, named, so the factory places each one where the manifest declares it. */
@@ -138,6 +144,17 @@ function weekText(assignment: Assignment, approvalRequired: boolean): string {
   return `For ${assignment.crewName}, the week of ${assignment.weekStart} now has ${hours(assignment.bookedHours)} hours booked against a weekly cap of ${hours(assignment.weeklyHoursCap)}${overtime}.`;
 }
 
+/** An assignment's own facts, without where it leaves the crew's week. */
+function withoutCrewWeek<T extends Assignment>(assignment: T) {
+  const {
+    bookedHours: _booked,
+    weeklyHoursCap: _cap,
+    overtimeHours: _overtime,
+    ...receipt
+  } = assignment;
+  return receipt;
+}
+
 function moveText(move: Reschedule): string {
   const contract = move.contractId === null ? "" : `, contract ${move.contractId}`;
   const reason = move.reason === null ? "" : ` Reason: ${move.reason}.`;
@@ -185,10 +202,6 @@ const COMPANY_SECTIONS: Readonly<Record<CompanySection, (company: CompanyFacts) 
 };
 
 /**
- * Builds the eight tools over one desk and one company. Every one is plain Pi Durable: they install
- * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
- */
-/**
  * Refuses, before the scheduling system sees the call, what only a person may decide: moving a visit
  * on a recurring contract (request_contract_reschedule), putting another crew on a contract visit
  * (the schedule's owner), and an assignment that would pass the crew's weekly hours cap
@@ -198,28 +211,34 @@ const COMPANY_SECTIONS: Readonly<Record<CompanySection, (company: CompanyFacts) 
  * stands in front of whatever `execute` the host runs, an eval's stub included. It writes nothing,
  * so a replay or a restart refuses the same way. With no desk the tools refuse on their own; a job
  * or a crew the desk does not hold is left to the desk to refuse; a schedule that cannot be read
- * blocks the call.
+ * blocks the call. It reads the schedule as the sender may see it, so it never tells one client about
+ * another's job.
  */
 export function scheduleDecisionGuard(
   desk: OperationsDesk | undefined,
   company: CompanyFacts,
+  sender?: SenderResolver,
 ): HookRegistration {
   const owner = personLabel(scheduleOwner(company));
   const unread = (what: string) => ({
     block: `Nothing was ${what}: the schedule could not be read, so whether this needs a person is not known. Try again later.`,
   });
   return hook(ToolTask, {
-    beforeTool: async (call) => {
+    beforeTool: async (call, api) => {
       if (desk === undefined) return undefined;
       if (call.name !== "reschedule_job" && call.name !== "assign_crew") return undefined;
       const args = call.arguments as Readonly<Record<string, unknown>>;
       const jobId = typeof args.jobId === "string" ? args.jobId.trim().toLowerCase() : "";
       const what = call.name === "reschedule_job" ? "moved" : "assigned";
+      let theirs: SenderDesk;
       let job: Job | undefined;
       try {
-        job = (await desk.listJobs()).find((candidate) => candidate.id.toLowerCase() === jobId);
-      } catch {
-        return unread(what);
+        theirs = await deskForSender(desk, sender, api);
+        job = (await theirs.desk.listJobs()).find(
+          (candidate) => candidate.id.toLowerCase() === jobId,
+        );
+      } catch (error) {
+        return error instanceof OperationsDeskError ? { block: error.message } : unread(what);
       }
       if (job === undefined) return undefined;
       if (call.name === "reschedule_job") {
@@ -236,6 +255,7 @@ export function scheduleDecisionGuard(
       }
       let week: CrewWeek | undefined;
       try {
+        // From the office's desk: a client's view holds no crew, and the refusal below keeps it so.
         week = (await desk.listCrews({ weekOf: job.date })).find(
           (candidate) => candidate.crewId.toLowerCase() === crewId,
         );
@@ -250,6 +270,11 @@ export function scheduleDecisionGuard(
       const cap = round(week.weeklyHoursCap + week.overtimeHours);
       const over = round(Math.max(0, total - cap));
       if (over === 0) return undefined;
+      if (!theirs.showsCrewWeeks) {
+        return {
+          block: `${overtimeNeededText(job.id, week.crewId, over)} request_overtime asks ${owner}.`,
+        };
+      }
       return {
         block: `Needs approval: ${job.id} (${hoursText(job.crewHours)} crew-hours on ${job.date}) would put ${week.name} at ${hoursText(total)} hours for the week of ${week.weekStart}, over its weekly hours cap of ${hoursText(cap)}. That is ${hoursText(over)} hours of overtime, which a person approves: call request_overtime with crewId ${week.crewId}, jobId ${job.id} and hours ${hoursText(over)}. Nothing was assigned. request_overtime asks ${owner}.`,
       };
@@ -257,8 +282,19 @@ export function scheduleDecisionGuard(
   });
 }
 
+/**
+ * Builds the eight tools over one desk and one company. Every one is plain Pi Durable: they install
+ * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
+ */
 export function operationsTools(dependencies: OperationsToolDependencies): OperationsToolset {
   const { company } = dependencies;
+  /** The office's whole desk, for what is put to a person who decides. */
+  const officeDesk = (): OperationsDesk => requireDesk(dependencies.desk, "operations");
+  /** The desk as this call's sender may see it: a client from outside reaches only their own jobs. */
+  const senderDesk = (call: SenderCall): Promise<SenderDesk> =>
+    deskForSender(officeDesk(), dependencies.sender, call);
+  const deskFor = async (call: SenderCall): Promise<OperationsDesk> =>
+    (await senderDesk(call)).desk;
   const owner = personLabel(scheduleOwner(company));
   // The same policy the role's gate reads (index.ts), so a result never claims an approval the gate
   // did not ask for: with no staff policies on the record, overtime asks a person.
@@ -281,6 +317,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
       time_off: "",
       fits: "",
       one_off: "",
+      crews_private: "",
       changed:
         " Next: say the schedule changed after this was put to a person, so it was not done; read it again with list_jobs and list_crews before anything else.",
     };
@@ -321,10 +358,10 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     return crew;
   };
 
-  const overtimeFacts: ApprovalFactsReader = async (args) => {
-    const desk = requireDesk(dependencies.desk, "operations");
+  const overtimeFacts: ApprovalFactsReader = async (args, _context, call) => {
+    const desk = await deskFor(call);
     const job = await jobFor(desk, String(args.jobId));
-    const crew = await crewFor(desk, String(args.crewId), job.date);
+    const crew = await crewFor(officeDesk(), String(args.crewId), job.date);
     const overtimeHours = Number(args.hours);
     const already =
       crew.overtimeHours === 0
@@ -336,15 +373,16 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     };
   };
 
-  const contractRescheduleFacts: ApprovalFactsReader = async (args) => {
-    const desk = requireDesk(dependencies.desk, "operations");
+  const contractRescheduleFacts: ApprovalFactsReader = async (args, _context, call) => {
+    const desk = await deskFor(call);
     const job = await jobFor(desk, String(args.jobId));
     if (job.contractId === null) {
       throw new Error(
         `${job.id} is a one-off job, not a visit on a recurring contract: move it with reschedule_job. Nothing was put to a person.`,
       );
     }
-    const crew = job.crewId === null ? undefined : await crewFor(desk, job.crewId, job.date);
+    const crew =
+      job.crewId === null ? undefined : await crewFor(officeDesk(), job.crewId, job.date);
     const facts = contractRescheduleFactsOf(job, crew, {
       newDate: String(args.newDate),
       reason: String(args.reason),
@@ -367,14 +405,23 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
-      const desk = requireDesk(dependencies.desk, "operations");
-      const jobs = await desk.listJobs({
-        ...(args.date === undefined ? {} : { date: args.date }),
-        ...(args.crewId === undefined ? {} : { crewId: args.crewId }),
-        ...(args.client === undefined ? {} : { client: args.client }),
-      });
-      const details = { found: jobs.length > 0, jobs: jobs.map((job) => ({ ...job })) };
+    execute: async (args, api) => {
+      const desk = await deskFor(api);
+      let jobs: readonly Job[];
+      try {
+        jobs = await desk.listJobs({
+          ...(args.date === undefined ? {} : { date: args.date }),
+          ...(args.crewId === undefined ? {} : { crewId: args.crewId }),
+          ...(args.client === undefined ? {} : { client: args.client }),
+        });
+      } catch (error) {
+        return refused(error, { found: false, jobs: [] });
+      }
+      // The contact is for matching an outside sender to their jobs, not for a reader of the list.
+      const details = {
+        found: jobs.length > 0,
+        jobs: jobs.map(({ contactEmail: _contact, ...job }) => job),
+      };
       if (jobs.length === 0) {
         return refusal(
           "No job matches that. Try another spelling, part of the client's name, or fewer filters.",
@@ -400,8 +447,8 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+    execute: async (args, api) => {
+      const desk = await deskFor(api);
       try {
         const crews = await desk.listCrews(
           args.weekOf === undefined ? {} : { weekOf: args.weekOf },
@@ -439,7 +486,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+      const { desk, showsCrewWeeks } = await senderDesk(api);
       try {
         const assignment = await desk.assignCrew(
           { jobId: args.jobId, crewId: args.crewId },
@@ -447,9 +494,9 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
         );
         return {
           ...textResult(
-            `Assigned ${assignment.crewName} to ${assignment.jobId} (${assignment.client}, ${assignment.date}, ${hours(assignment.crewHours)} crew-hours). ${weekText(assignment, approvalRequired)}`,
+            `Assigned ${assignment.crewName} to ${assignment.jobId} (${assignment.client}, ${assignment.date}, ${hours(assignment.crewHours)} crew-hours).${showsCrewWeeks ? ` ${weekText(assignment, approvalRequired)}` : ""}`,
           ),
-          details: { ...assignment },
+          details: showsCrewWeeks ? { ...assignment } : withoutCrewWeek(assignment),
         };
       } catch (error) {
         return refused(error, { jobId: args.jobId, crewId: args.crewId });
@@ -473,7 +520,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+      const { desk, showsCrewWeeks } = await senderDesk(api);
       // With approval off the gate asks nobody and hands back no facts, so the desk has none to
       // compare; while the company requires approval, a call without them was approved by nobody.
       const approved = approvedFacts(args);
@@ -494,9 +541,9 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
           : `Overtime ${grant.id} recorded; the company does not require approval for overtime:`;
         return {
           ...textResult(
-            `${recorded} ${hours(grant.hours)} hours for ${grant.crewName} in the week of ${grant.weekStart}. Assigned ${grant.crewName} to ${grant.jobId} (${grant.client}, ${grant.date}). ${weekText(grant, approvalRequired)}`,
+            `${recorded} ${hours(grant.hours)} hours for ${grant.crewName} in the week of ${grant.weekStart}. Assigned ${grant.crewName} to ${grant.jobId} (${grant.client}, ${grant.date}).${showsCrewWeeks ? ` ${weekText(grant, approvalRequired)}` : ""}`,
           ),
-          details: { ...grant },
+          details: showsCrewWeeks ? { ...grant } : withoutCrewWeek(grant),
         };
       } catch (error) {
         return refused(error, { crewId: args.crewId, jobId: args.jobId });
@@ -514,7 +561,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+      const desk = await deskFor(api);
       try {
         const moved = await desk.rescheduleJob(
           { jobId: args.jobId, newDate: args.newDate },
@@ -540,7 +587,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+      const desk = await deskFor(api);
       const approved = approvedFacts(args);
       if (approved === undefined) {
         return refusal(
@@ -573,7 +620,7 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     }),
     replay: "unsafe",
     execute: async (args, api) => {
-      const desk = requireDesk(dependencies.desk, "operations");
+      const desk = await deskFor(api);
       try {
         const callout = await desk.recordCallout(
           { jobId: args.jobId, reason: args.reason },
@@ -596,6 +643,8 @@ export function operationsTools(dependencies: OperationsToolDependencies): Opera
     description:
       "Read one section of the company record: the profile, the hours, the people and what each decides, the services, the crews with their weekly hours caps and the staff policies, the safety rules and what is never promised, the tone of voice, the escalation path or the glossary.",
     sections: COMPANY_SECTIONS,
+    sender: dependencies.sender,
+    outside: { crews: officeOnlySection },
   });
 
   return {

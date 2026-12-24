@@ -320,9 +320,9 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
   const hiring = hiringOwner(company);
 
   /**
-   * The refusal for a lookup that is not a colleague's: the hiring pipeline and the crews' days off
-   * are the office's own working records, so they go only to a person on the company record asking
-   * from inside the office. `undefined` when the call's sender is one.
+   * The refusal for a call on the office's records that is not a colleague's: the hiring pipeline and
+   * the crews' days off are the office's own working records, so only a person on the company record
+   * asking from inside the office reads or changes them. `undefined` when the call's sender is one.
    */
   const notOffice = async (
     api: { readonly conversationId: unknown; readonly taskId: unknown },
@@ -408,6 +408,8 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "people");
+      const blocked = await notOffice(api, "no candidate is moved for them");
+      if (blocked !== undefined) return blocked;
       try {
         const change = await desk.updateCandidateStage(
           { candidateId: args.candidateId, stage: args.stage },
@@ -434,6 +436,8 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "people");
+      const blocked = await notOffice(api, "no onboarding checklist is made for them");
+      if (blocked !== undefined) return blocked;
       try {
         const checklist = await desk.createOnboardingChecklist(
           { candidateId: args.candidateId },

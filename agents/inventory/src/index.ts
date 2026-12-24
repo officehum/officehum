@@ -20,12 +20,18 @@
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, declaredFacts, defineRole } from "@officehum/sdk";
+import {
+  type Approver,
+  type DefinedRole,
+  declaredFacts,
+  defineRole,
+  type SenderResolver,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeInventoryDesk, type InventoryDesk } from "./desk.js";
 import { deskIdReplyCheck } from "./reply-check.js";
-import { inventoryTools } from "./tools.js";
+import { inventoryTools, outsideSenderStockGuard } from "./tools.js";
 
 export {
   COMPANY_FACTS_URL,
@@ -76,6 +82,7 @@ export {
   type InventoryToolDependencies,
   type InventoryToolset,
   inventoryTools,
+  outsideSenderStockGuard,
   STOCK_ADJUSTMENT_LIMIT,
 } from "./tools.js";
 
@@ -102,6 +109,11 @@ export interface InventoryOptions {
    * demonstration date (`DEMO_NOW`) on the demonstration desk, the system clock otherwise.
    */
   readonly now?: () => Date;
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office reads and
+   * changes no stock record. Omitted: every sender is unknown, and is answered.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function inventory(options: InventoryOptions = {}): DefinedRole {
@@ -114,7 +126,12 @@ export default function inventory(options: InventoryOptions = {}): DefinedRole {
   // limit resolves, and the desk then holds every confirmed difference for a person.
   let role: DefinedRole | undefined;
   const limits = () => role?.current().limits ?? {};
-  const tools = inventoryTools({ desk, company, limits });
+  const tools = inventoryTools({
+    desk,
+    company,
+    limits,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -155,7 +172,10 @@ export default function inventory(options: InventoryOptions = {}): DefinedRole {
       ),
     },
     // A count or hold id named only in a reply reaches no tool; this checks it against the desk.
-    hooks: [deskIdReplyCheck(desk)],
+    hooks: [
+      ...(options.sender === undefined ? [] : [outsideSenderStockGuard(options.sender, company)]),
+      deskIdReplyCheck(desk),
+    ],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

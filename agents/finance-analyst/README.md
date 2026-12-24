@@ -156,6 +156,16 @@ model argument, so the model cannot record one person's words as another's. It i
 the host gives a `sender`; a bare harness, or a call whose sender the host does not know, records the
 explanation as given by the person it names, as before.
 
+**No figures for an outside sender.** When the host's verified sender wrote from outside the office (a
+lender's or supplier's email, or work another role handed over from one), a second hook
+(`outsideSenderFiguresGuard`) refuses `list_periods`, `budget_vs_actual`, `margin_by_service`,
+`receivables_aging`, `cash_forecast`, `save_report_draft` (whose refusal names variances and their
+amounts), `request_report_release` and `request_budget_revision` (whose refusals name the drafts and
+the budget lines) and `read_company`'s budget section, before a person is asked, so no figure reaches the model to be quoted. The refusal
+names the person who decides what financial information leaves the company. Staff, a sender the host
+does not know and a bare harness are answered as before; there the role's instructions are what keep
+figures inside the company.
+
 **Margins and cash.** `margin_by_service` shares the direct cost lines out to the services and leaves
 overhead whole, and says so. `cash_forecast` rolls each week's closing balance into the next week's
 opening balance from today's bank balance, invoices on their due dates, bills on theirs and payroll on
@@ -195,7 +205,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`packs`** — the tool packs the host supplies: the data pack (`@officehum/tools-data/pack`) for
   the four data tools. Omitted: the role runs without them.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, and an explanation is recorded as given by the person it names.
+  Omitted: every sender is unknown, an explanation is recorded as given by the person it names, and
+  the figures are read for whoever asks.
 
 ## The files
 

@@ -114,7 +114,7 @@ describe("timesheets", () => {
 
   it("flags a timesheet for its approver, once per request id", async () => {
     const payroll = desk();
-    const input = { employee: "Farid", reason: "Saturday hours look high" };
+    const input = { from: OFFICE, employee: "Farid", reason: "Saturday hours look high" };
     const flag = await payroll.flagTimesheet(input, { requestId: "f1" });
     expect(flag).toMatchObject({
       id: "FLAG-1",
@@ -224,10 +224,56 @@ describe("prepare_pay_run", () => {
     );
   });
 
+  it("lets a crew member flag only their own timesheet, and a stranger none", async () => {
+    const payroll = desk();
+    const reason = "Saturday is missing";
+    const own = await payroll.flagTimesheet(
+      { from: DIEGO, employee: "Diego", reason },
+      { requestId: "own" },
+    );
+    expect(own.employee).toBe("Diego Ramirez");
+    // Said the same whether or not there is an employee by that name.
+    for (const employee of ["Farid", "Nobody"]) {
+      const said = await refusedWith(
+        payroll.flagTimesheet({ from: DIEGO, employee, reason }, { requestId: employee }),
+        "someone_else",
+      );
+      expect(said).not.toContain("Haddad");
+    }
+    for (const [from, code] of [
+      [STRANGER, "not_staff"],
+      [undefined, "unknown_sender"],
+    ] as const) {
+      const said = await refusedWith(
+        payroll.flagTimesheet({ from, employee: "Diego", reason }, { requestId: code }),
+        code,
+      );
+      expect(said).not.toContain("Ramirez");
+    }
+  });
+
+  it("nudges for office staff only, so nobody else is told whose timesheet is open", async () => {
+    const payroll = desk({
+      timesheets: withSheet("Ivan Petrov", { status: "submitted" }),
+      runs: [],
+    });
+    for (const [from, code] of [
+      [DIEGO, "not_office"],
+      [STRANGER, "not_office"],
+      [undefined, "unknown_sender"],
+    ] as const) {
+      const said = await refusedWith(
+        payroll.requestTimesheetApproval({ from }, { requestId: "no" }),
+        code,
+      );
+      expect(said).not.toContain("Petrov");
+    }
+  });
+
   it("nudges the approvers of open timesheets, and refuses when none is open", async () => {
     const open = withSheet("Ivan Petrov", { status: "submitted" });
     const payroll = desk({ timesheets: open, runs: [] });
-    const nudge = await payroll.requestTimesheetApproval({}, { requestId: "n1" });
+    const nudge = await payroll.requestTimesheetApproval({ from: OFFICE }, { requestId: "n1" });
     expect(nudge).toMatchObject({
       id: "NUDGE-1",
       periodStart: CLOSED,
@@ -239,8 +285,13 @@ describe("prepare_pay_run", () => {
         },
       ],
     });
-    expect(await payroll.requestTimesheetApproval({}, { requestId: "n1" })).toEqual(nudge);
-    await refusedWith(desk().requestTimesheetApproval({}, { requestId: "n2" }), "nothing_open");
+    expect(await payroll.requestTimesheetApproval({ from: OFFICE }, { requestId: "n1" })).toEqual(
+      nudge,
+    );
+    await refusedWith(
+      desk().requestTimesheetApproval({ from: OFFICE }, { requestId: "n2" }),
+      "nothing_open",
+    );
   });
 });
 

@@ -103,8 +103,9 @@ const role = payroll({
   a run, a plan or an employee, never a figure. A host desk must refuse a write whose approved facts
   no longer match its records.
 - `sender` resolves the verified sender of each call. A pay statement, a benefits summary and a
-  benefit change are only ever the sender's own; timesheets and pay runs answer only a person on the
-  company record writing from inside the office. Omitted: every sender is unknown, and nothing
+  benefit change are only ever the sender's own; timesheets, pay runs and the nudge for open timesheets
+  answer only a person on the company record writing from inside the office. That person may flag
+  anyone's timesheet, and a crew member only their own. Omitted: every sender is unknown, and nothing
   personal is given out.
 - `approve` decides `any_pay_run`, `pay_adjustment` and `enrollment_exception`. Omitted: all three
   are blocked. A `pay_adjustment` yes carries the amount the person enters (`adjustmentCents`, whole

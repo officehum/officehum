@@ -21,11 +21,11 @@
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, defineRole } from "@officehum/sdk";
+import { type Approver, type DefinedRole, defineRole, type SenderResolver } from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeMarketingDesk, type MarketingDesk } from "./desk.js";
-import { marketingTools } from "./tools.js";
+import { marketingTools, outsideSenderDraftsGuard } from "./tools.js";
 
 export { findResultClaims, normalizeClaim, type ResultClaim } from "./claims.js";
 export {
@@ -76,6 +76,7 @@ export {
   type MarketingToolDependencies,
   type MarketingToolset,
   marketingTools,
+  outsideSenderDraftsGuard,
 } from "./tools.js";
 
 export interface MarketingOptions {
@@ -104,6 +105,11 @@ export interface MarketingOptions {
    * demonstration date (`DEMO_NOW`) on the demonstration desk, the system clock otherwise.
    */
   readonly now?: () => Date;
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office is shown
+   * no draft and no audience list. Omitted: every sender is unknown, and is answered.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function marketing(options: MarketingOptions = {}): DefinedRole {
@@ -117,7 +123,11 @@ export default function marketing(options: MarketingOptions = {}): DefinedRole {
   // The tools check claims against the company's own list and sign emails with its own address on
   // any desk, so a first run and a real one refuse the same draft.
   const desk = demoDesk ? fakeMarketingDesk({ company, now }) : options.desk;
-  const tools = marketingTools({ desk, company });
+  const tools = marketingTools({
+    desk,
+    company,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   return defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -141,6 +151,9 @@ export default function marketing(options: MarketingOptions = {}): DefinedRole {
       claim: tools.claimApprovalFacts,
       publish: tools.publishApprovalFacts,
     },
+    ...(options.sender === undefined
+      ? {}
+      : { hooks: [outsideSenderDraftsGuard(options.sender, company)] }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

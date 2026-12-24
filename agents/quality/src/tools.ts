@@ -15,7 +15,12 @@
  * Every score a tool speaks comes back from the desk, and every name from the company record.
  */
 
-import { defineTool, type JsonObject, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  type JsonObject,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { arr, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
@@ -32,11 +37,15 @@ import {
   companyPoliciesText,
   companyToneText,
   deskRefusal,
+  insideApprovalFacts,
+  outsideContact,
+  outsideSenderGuard,
   presentLines,
   readCompanyTool,
   refusal,
   requestId,
   requireDesk,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
 import {
@@ -77,6 +86,8 @@ export interface QualityToolDependencies {
    * overlay on top. Omitted, no pass score resolves and the desk judges no inspection.
    */
   readonly limits?: () => Readonly<Record<string, number>>;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 /** The eleven tools, named, and the reader the closure approval asks with. */
@@ -229,6 +240,36 @@ const companySections = (
   glossary: companyGlossaryText,
 });
 
+/** The tools whose answer, or whose refusal, holds an inspection, a score or a report. */
+const RECORD_TOOLS: ReadonlySet<string> = new Set([
+  "list_inspections",
+  "record_inspection",
+  "list_nonconformances",
+  "record_containment",
+  "record_root_cause",
+  "propose_corrective_action",
+  "record_verification",
+  "quality_report",
+]);
+
+/** What the model reads when an outside sender's request needs them. */
+const outsideRefusal = (company: CompanyFacts): string =>
+  `Not done: this message came from outside the office, and inspections, scores and non-conformance reports are only for people inside it, so nothing was read or recorded. Tell the sender their question is for ${personLabel(qualityOwner(company), "the person who decides quality")}. Quote no score, report or cause, theirs or anyone else's. A complaint about the work at their own site can still be recorded with open_nonconformance, source complaint.`;
+
+/**
+ * Refuses the quality records to an outside sender (`outsideSenderGuard`), their own included: a score
+ * or a cause is internal until a person decides to share it. A client's complaint is still recorded,
+ * at their own site (`complaintRefusal`). Closure is refused where its approval reads the report,
+ * before a person is asked.
+ */
+export function outsideSenderRecordsGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const refusal = outsideRefusal(company);
+  return outsideSenderGuard(sender, (call) => (RECORD_TOOLS.has(call.name) ? refusal : undefined));
+}
+
 /**
  * Builds the eleven tools over one desk and one company. Every one is plain Pi Durable: they install
  * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
@@ -361,6 +402,29 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
     },
   });
 
+  /**
+   * Why an outside sender's report is not opened, or `undefined` when it may be: a complaint, at a
+   * site that carries their own address. The refusal names their sites and nobody else's, which is how
+   * the model finds the id, since it cannot list the sites for them.
+   */
+  const complaintRefusal = async (
+    contact: string,
+    report: { readonly siteId: string; readonly source: string },
+  ): Promise<string | undefined> => {
+    const address = contact.trim().toLowerCase();
+    const theirs = (await desk().listSites()).filter(
+      (site) => address !== "" && site.contactEmail?.trim().toLowerCase() === address,
+    );
+    if (theirs.length === 0) {
+      return `Not opened: this message came from outside the office, and no site is on this sender's account: their address is no client's contact on the desk. Nothing was recorded. Next: say their message is for ${personLabel(qualityOwner(company), "the person who decides quality")}, and tell them nothing about any site.`;
+    }
+    if (report.source !== "complaint") {
+      return "Not opened: this message came from outside the office, so what it reports is recorded only as source complaint. Nothing was recorded. Next: open it again with source complaint and where it came from.";
+    }
+    if (theirs.some((site) => site.id === report.siteId.trim())) return undefined;
+    return `Not opened: no site ${JSON.stringify(report.siteId)} is on this sender's account. Nothing was recorded. Theirs: ${theirs.map((site) => `${site.id} (${site.name})`).join(", ")}. Next: open it again for the site they mean, and say nothing about any other.`;
+  };
+
   const openNonconformance = defineTool({
     name: "open_nonconformance",
     description:
@@ -387,6 +451,12 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
     replay: "unsafe",
     execute: async (args, api) => {
       const quality = desk();
+      const contact = await outsideContact(dependencies.sender, api);
+      const refusedComplaint =
+        contact === undefined ? undefined : await complaintRefusal(contact, args);
+      if (refusedComplaint !== undefined) {
+        return refusal(refusedComplaint, { code: "outside_sender", siteId: args.siteId });
+      }
       try {
         const report = await quality.openNonconformance(
           {
@@ -591,45 +661,49 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
    * is asked. A report not on the desk, closed, with no passing verification, or overtaken by a later
    * failed inspection of its item has nothing to approve, so it throws and the gate asks nobody.
    */
-  const closureApprovalFacts: ApprovalFactsReader = async (args) => {
-    const reportId = String(args.reportId);
-    const [report] = await desk().listNonconformances({ id: reportId });
-    if (report === undefined) {
-      throw new Error(
-        `No non-conformance report has the number ${JSON.stringify(reportId)}. Nothing was put to a person and nothing was closed. Next: find it with list_nonconformances.`,
+  const closureApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const reportId = String(args.reportId);
+      const [report] = await desk().listNonconformances({ id: reportId });
+      if (report === undefined) {
+        throw new Error(
+          `No non-conformance report has the number ${JSON.stringify(reportId)}. Nothing was put to a person and nothing was closed. Next: find it with list_nonconformances.`,
+        );
+      }
+      if (report.status === "closed") {
+        throw new Error(
+          `${report.id} is already closed (${report.closedOn ?? ""}). Nothing was put to a person. Next: tell the person it is closed.`,
+        );
+      }
+      const inspections = await siteInspections(report);
+      if (
+        report.verification === null ||
+        report.correctiveAction === null ||
+        report.rootCause === null
+      ) {
+        throw new Error(
+          `${report.id} has no passing follow-up inspection recorded as its verification, so it cannot be put to a person for closure. Where it stands: ${stageOf(report, inspections)}. Nothing was put to a person and nothing was closed. Next: once a later inspection of ${report.siteId} passes, record it with record_verification, then ask again.`,
+        );
+      }
+      // The desk refuses to close a report a later failed inspection of its item overtook, so nobody
+      // is asked to approve one.
+      const overtaken = laterFailure(
+        report,
+        report.verification,
+        inspections,
+        await desk().listNonconformances({ siteId: report.siteId }),
+        "Nothing was put to a person and nothing was closed.",
       );
-    }
-    if (report.status === "closed") {
-      throw new Error(
-        `${report.id} is already closed (${report.closedOn ?? ""}). Nothing was put to a person. Next: tell the person it is closed.`,
-      );
-    }
-    const inspections = await siteInspections(report);
-    if (
-      report.verification === null ||
-      report.correctiveAction === null ||
-      report.rootCause === null
-    ) {
-      throw new Error(
-        `${report.id} has no passing follow-up inspection recorded as its verification, so it cannot be put to a person for closure. Where it stands: ${stageOf(report, inspections)}. Nothing was put to a person and nothing was closed. Next: once a later inspection of ${report.siteId} passes, record it with record_verification, then ask again.`,
-      );
-    }
-    // The desk refuses to close a report a later failed inspection of its item overtook, so nobody
-    // is asked to approve one.
-    const overtaken = laterFailure(
-      report,
-      report.verification,
-      inspections,
-      await desk().listNonconformances({ siteId: report.siteId }),
-      "Nothing was put to a person and nothing was closed.",
-    );
-    if (overtaken !== undefined) throw new Error(overtaken.message);
-    const action = report.correctiveAction;
-    return {
-      summary: `Close ${report.id} at ${report.siteName} (${report.severity}): ${report.description}. Root cause: ${report.rootCause.cause} (evidence: ${report.rootCause.evidence}). Corrective action ${action.id}: ${action.action}, owner ${action.owner}, due ${action.dueOn}. Verified by ${report.verification.inspectionId}, a follow-up inspection of the visit on ${report.verification.visitDate} that scored ${report.verification.scorePercent}.`,
-      facts: closureFacts(report),
-    };
-  };
+      if (overtaken !== undefined) throw new Error(overtaken.message);
+      const action = report.correctiveAction;
+      return {
+        summary: `Close ${report.id} at ${report.siteName} (${report.severity}): ${report.description}. Root cause: ${report.rootCause.cause} (evidence: ${report.rootCause.evidence}). Corrective action ${action.id}: ${action.action}, owner ${action.owner}, due ${action.dueOn}. Verified by ${report.verification.inspectionId}, a follow-up inspection of the visit on ${report.verification.visitDate} that scored ${report.verification.scorePercent}.`,
+        facts: closureFacts(report),
+      };
+    },
+  );
 
   const requestClosure = defineTool({
     name: "request_closure",

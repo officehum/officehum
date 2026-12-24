@@ -425,6 +425,19 @@ describe("list_cases", () => {
     expect(isError(own)).toBe(false);
   });
 
+  it("tells a client the same of another client's invoice as of one that does not exist", async () => {
+    const ask = async (invoiceId: string) =>
+      text(
+        await tools(desk(), MEGAN).proposeCredit.execute(
+          { ...CREDIT, invoiceId },
+          call("whose"),
+          BACKGROUND_CONTEXT,
+        ),
+      );
+    const another = await ask("INV-2041");
+    expect(another.replace("INV-2041", "INV-9999")).toBe(await ask("INV-9999"));
+  });
+
   it("shows a credit waiting for a person and a re-clean not yet done, and offers no second credit", async () => {
     const result = await tools(desk()).listCases.execute(
       { status: "open" },

@@ -117,7 +117,8 @@ whose address is a client's contact on the desk sees only that client's cases, a
 case reads as one that does not exist; anyone else gets no case data, only "log it and a person will
 look". The same holds for `find_client` (a client finds only its own record) and for a credit put to
 a person (`offer_credit` and its facts reader answer another client's proposal as one that does not
-exist, and check again before issuing). `log_case` stays open to everyone, so an unknown sender's
+exist, and check again before issuing). An invoice a client's credit names is looked for on their
+account only, so another client's reads as one that does not exist. `log_case` stays open to everyone, so an unknown sender's
 complaint still reaches a person, but a client logs only on its own account. `escalate_case` hands on
 a client's case only for a sender matched to that client (or a colleague): an unknown sender can hand
 on only a case on no client's account, which is where their own are logged, and their receipt and

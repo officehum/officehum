@@ -16,7 +16,12 @@
  * name from the company record.
  */
 
-import { defineTool, type JsonObject, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  type JsonObject,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
@@ -32,11 +37,14 @@ import {
   companyProfileText,
   companyToneText,
   deskRefusal,
+  insideApprovalFacts,
+  outsideSenderGuard,
   presentLines,
   readCompanyTool,
   refusal,
   requestId,
   requireDesk,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
 import { checkedDesk } from "./checks.js";
@@ -59,6 +67,8 @@ import {
 export interface MarketingToolDependencies {
   readonly desk: MarketingDesk | undefined;
   readonly company: CompanyFacts;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 /**
@@ -158,6 +168,26 @@ function servicesText(company: CompanyFacts): string {
       }),
     ]),
   ].join("\n");
+}
+
+/** The tools whose answer, or whose refusal, holds a draft, a held claim or an audience list. */
+const DRAFT_TOOLS: ReadonlySet<string> = new Set(["draft_campaign_email", "list_drafts"]);
+
+/** What the model reads when an outside sender's request needs them. */
+const outsideRefusal = (company: CompanyFacts): string =>
+  `Not done: this message came from outside the office, and drafts, campaigns and audience lists are only for people inside it, so nothing was read, saved or published. Tell the sender marketing is decided by ${personLabel(marketingApprover(company))}. Quote no draft, claim or audience.`;
+
+/**
+ * Refuses the drafts and the audience lists to an outside sender (`outsideSenderGuard`). `draft_post`
+ * stays open: its draft holds only what the sender wrote, and nothing is published without a person.
+ * The two gated tools are refused where their approvals read the draft, before a person is asked.
+ */
+export function outsideSenderDraftsGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const refusal = outsideRefusal(company);
+  return outsideSenderGuard(sender, (call) => (DRAFT_TOOLS.has(call.name) ? refusal : undefined));
 }
 
 /**
@@ -296,19 +326,23 @@ export function marketingTools(dependencies: MarketingToolDependencies): Marketi
    * them at refusal. A draft with nothing held has nothing to approve, so it throws and the gate asks
    * nobody.
    */
-  const claimApprovalFacts: ApprovalFactsReader = async (args) => {
-    const draft = await readDraft(args, "approved");
-    if (draft.heldClaims.length === 0) {
-      throw new Error(
-        `${draft.id} has no claim waiting for approval: it is ${draft.status}. Nothing was put to a person and nothing was approved.`,
-      );
-    }
-    const claims = quoteClaims(draft.heldClaims);
-    return {
-      summary: `Approve for ${draft.id} only: ${claims}, in this ${where(draft)}:\n${draft.finalText}`,
-      facts: heldDraftFacts(draft),
-    };
-  };
+  const claimApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const draft = await readDraft(args, "approved");
+      if (draft.heldClaims.length === 0) {
+        throw new Error(
+          `${draft.id} has no claim waiting for approval: it is ${draft.status}. Nothing was put to a person and nothing was approved.`,
+        );
+      }
+      const claims = quoteClaims(draft.heldClaims);
+      return {
+        summary: `Approve for ${draft.id} only: ${claims}, in this ${where(draft)}:\n${draft.finalText}`,
+        facts: heldDraftFacts(draft),
+      };
+    },
+  );
 
   const requestClaimApproval = defineTool({
     name: "request_claim_approval",
@@ -352,31 +386,35 @@ export function marketingTools(dependencies: MarketingToolDependencies): Marketi
    * draft already published or still held has nothing to approve, so it throws and the gate asks
    * nobody.
    */
-  const publishApprovalFacts: ApprovalFactsReader = async (args) => {
-    const draft = await readDraft(args, "published");
-    if (draft.status === "published") {
-      throw new Error(
-        `${draft.id} was already published on ${draft.publishedOn ?? "an earlier day"} (${draft.publicationId ?? "no record"}). Nothing was put to a person and nothing was published again.`,
-      );
-    }
-    if (draft.status === "held") {
-      throw new Error(
-        `${draft.id} is held: ${quoteClaims(draft.heldClaims)} still needs a person's approval. Nothing was put to a person and nothing was published.${NOT_READY}`,
-      );
-    }
-    let summary = `Publish ${draft.id} on ${draft.channel}, exactly as below:\n${draft.finalText}`;
-    if (draft.kind === "email") {
-      // The person reads the list's name as the desk holds it, not its id.
-      const audiences = await requireDesk(checked, "marketing").listAudiences();
-      const audience = audiences.find((entry) => entry.id === draft.audienceId);
-      const to =
-        audience === undefined
-          ? "with no audience list on file"
-          : `to the ${audience.name} list (${audience.description})`;
-      summary = `Send ${draft.id} by email ${to}, exactly as below, with the unsubscribe line and postal address the desk added:\n${draft.finalText}`;
-    }
-    return { summary, facts: readyDraftFacts(draft) };
-  };
+  const publishApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const draft = await readDraft(args, "published");
+      if (draft.status === "published") {
+        throw new Error(
+          `${draft.id} was already published on ${draft.publishedOn ?? "an earlier day"} (${draft.publicationId ?? "no record"}). Nothing was put to a person and nothing was published again.`,
+        );
+      }
+      if (draft.status === "held") {
+        throw new Error(
+          `${draft.id} is held: ${quoteClaims(draft.heldClaims)} still needs a person's approval. Nothing was put to a person and nothing was published.${NOT_READY}`,
+        );
+      }
+      let summary = `Publish ${draft.id} on ${draft.channel}, exactly as below:\n${draft.finalText}`;
+      if (draft.kind === "email") {
+        // The person reads the list's name as the desk holds it, not its id.
+        const audiences = await requireDesk(checked, "marketing").listAudiences();
+        const audience = audiences.find((entry) => entry.id === draft.audienceId);
+        const to =
+          audience === undefined
+            ? "with no audience list on file"
+            : `to the ${audience.name} list (${audience.description})`;
+        summary = `Send ${draft.id} by email ${to}, exactly as below, with the unsubscribe line and postal address the desk added:\n${draft.finalText}`;
+      }
+      return { summary, facts: readyDraftFacts(draft) };
+    },
+  );
 
   const publish = defineTool({
     name: "publish",

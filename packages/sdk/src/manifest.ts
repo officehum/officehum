@@ -89,7 +89,7 @@ export const MEMORY_SUBJECTS = [
 ] as const;
 
 /** Tokens a role's stable prompt may use when its context plan sets no `promptBudgetTokens`. */
-export const DEFAULT_PROMPT_BUDGET_TOKENS = 4000;
+export const DEFAULT_PROMPT_BUDGET_TOKENS = 4500;
 
 /** Tools the SDK gives every role built with `defineRole`; a manifest does not declare them. */
 export const SDK_TOOL_NAMES = ["read_skill"] as const;

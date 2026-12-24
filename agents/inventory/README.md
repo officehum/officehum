@@ -82,6 +82,13 @@ It accepts `inventory.count` and `inventory.issue` tickets, each closed with a p
 and dispatches a reorder need as `purchasing.order`. Receiving a delivery stays with the Purchasing
 role.
 
+**No stock record for an outside sender.** When the host's verified sender wrote from outside the
+office (a supplier's email, or work another role handed over from one), the role's hook
+(`outsideSenderStockGuard`) refuses every tool that reads or changes the stock record, and the two
+approvals are refused before a person is asked. `read_company` refuses them its inventory and crews
+sections. Staff, a sender the host does not know and a bare
+harness are answered as before.
+
 ## Bind it to a real stock system
 
 The role ships no inventory connection. `fakeInventoryDesk` is the demonstration one; a host binds an
@@ -108,6 +115,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`overlays`**: the business's own `AGENTS.md`, skills and `settings.json` (including
   `limits.stock_adjustment_limit_cents`), lowest first.
 - **`now`**: the host's clock.
+- **`sender`**: who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and is answered.
 
 ## The files
 

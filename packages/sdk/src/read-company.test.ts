@@ -2,6 +2,7 @@
 
 import { lit, obj, union } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
+import type { SenderResolver } from "./company.js";
 import {
   companyEscalationText,
   companyGlossaryText,
@@ -10,6 +11,7 @@ import {
   companyPoliciesText,
   companyProfileText,
   companyToneText,
+  officeOnlySection,
   readCompanyTool,
 } from "./read-company.js";
 
@@ -164,5 +166,37 @@ describe("readCompanyTool", () => {
       output: [{ type: "text", text: "No crews on this record." }],
       details: { section: "crews" },
     });
+  });
+
+  it("says to an outside sender what the role gives in a section's place, and the rest as it is", async () => {
+    const read = async (section: string, sender?: SenderResolver) => {
+      const narrowed = readCompanyTool({
+        company,
+        description: "Read one section.",
+        sections: { hours: companyHoursText, crews: () => "North crew: 40 hours." },
+        sender,
+        outside: { crews: officeOnlySection },
+      });
+      const execute = narrowed.execute as unknown as (
+        args: unknown,
+        call: unknown,
+      ) => Promise<{ output: { text: string }[] }>;
+      const result = await execute({ section }, { conversationId: "c", taskId: "t" });
+      return result.output[0]?.text;
+    };
+    const from =
+      (origin: "internal" | "external"): SenderResolver =>
+      async () => ({ origin, channel: "email", contact: "someone@elsewhere.example" });
+    expect(await read("crews", from("external"))).toBe(officeOnlySection());
+    expect(officeOnlySection()).toContain("only for people inside the office");
+    expect(await read("hours", from("external"))).toBe(companyHoursText(company));
+    for (const sender of [from("internal"), async () => undefined, undefined]) {
+      expect(await read("crews", sender)).toBe("North crew: 40 hours.");
+    }
+    await expect(
+      read("crews", async () => {
+        throw new Error("the board could not be read");
+      }),
+    ).rejects.toThrow("the board could not be read");
   });
 });

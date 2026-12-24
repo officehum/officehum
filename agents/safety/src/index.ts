@@ -25,11 +25,17 @@
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, defineRole, type ToolPack } from "@officehum/sdk";
+import {
+  type Approver,
+  type DefinedRole,
+  defineRole,
+  type SenderResolver,
+  type ToolPack,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeSafetyDesk, type SafetyDesk } from "./desk.js";
-import { safetyTools } from "./tools.js";
+import { outsideSenderRecordsGuard, safetyTools } from "./tools.js";
 
 export {
   COMPANY_FACTS_URL,
@@ -92,6 +98,7 @@ export {
 export {
   type CompanySection,
   FATALITY_LIMIT,
+  outsideSenderRecordsGuard,
   type SafetyToolDependencies,
   type SafetyToolset,
   SEVERE_INJURY_LIMIT,
@@ -130,6 +137,11 @@ export interface SafetyOptions {
    * without it.
    */
   readonly packs?: readonly ToolPack[];
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office is given
+   * no training or incident record. Omitted: every sender is unknown, and is answered.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function safety(options: SafetyOptions = {}): DefinedRole {
@@ -148,7 +160,12 @@ export default function safety(options: SafetyOptions = {}): DefinedRole {
   // role exists no limit resolves, and the desk then sets no deadline rather than guessing one.
   let role: DefinedRole | undefined;
   const limits = () => role?.current().limits ?? {};
-  const tools = safetyTools({ desk, company, limits });
+  const tools = safetyTools({
+    desk,
+    company,
+    limits,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -176,6 +193,10 @@ export default function safety(options: SafetyOptions = {}): DefinedRole {
       recordability: tools.recordabilityApprovalFacts,
       regulator_report: tools.regulatorApprovalFacts,
     },
+    // Workers' training and incidents are the office's own; with no resolver nobody can be told apart.
+    ...(options.sender === undefined
+      ? {}
+      : { hooks: [outsideSenderRecordsGuard(options.sender, company)] }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

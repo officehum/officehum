@@ -16,7 +16,12 @@
  * record. No tool orders anything: a reorder need is the Purchasing role's.
  */
 
-import { defineTool, type JsonObject, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  type JsonObject,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
@@ -33,11 +38,15 @@ import {
   companyPoliciesText,
   companyToneText,
   deskRefusal,
+  insideApprovalFacts,
+  officeOnlySection,
+  outsideSenderGuard,
   presentLines,
   readCompanyTool,
   refusal,
   requestId,
   requireDesk,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
 import { type CompanyFacts, countsOwner, money, personLabel, writeOffApprover } from "./company.js";
@@ -64,6 +73,8 @@ export interface InventoryToolDependencies {
    * overlay on top. Omitted, no limit resolves and every confirmed difference waits for a person.
    */
   readonly limits?: () => Readonly<Record<string, number>>;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 export interface InventoryToolset {
@@ -174,6 +185,34 @@ const companySections = (
   escalation: companyEscalationText,
   glossary: companyGlossaryText,
 });
+
+/** The tools whose answer, or whose refusal, holds a quantity, a count, a hold or a location. */
+const STOCK_TOOLS: ReadonlySet<string> = new Set([
+  "list_stock_levels",
+  "count_sheet",
+  "record_issue",
+  "record_transfer",
+  "record_count",
+  "hold_stock",
+  "reorder_report",
+  "accuracy_report",
+]);
+
+/** What the model reads when an outside sender's request needs them. */
+const outsideRefusal = (company: CompanyFacts): string =>
+  `Not done: this message came from outside the office, and stock records are only for people inside it, so nothing was read or changed. Tell the sender their question is for ${personLabel(countsOwner(company))}. Quote no quantity, value, location, count or hold.`;
+
+/**
+ * Refuses the stock records to an outside sender (`outsideSenderGuard`), to read or to change. The
+ * two gated tools are refused where their approvals read the record, before a person is asked.
+ */
+export function outsideSenderStockGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const refusal = outsideRefusal(company);
+  return outsideSenderGuard(sender, (call) => (STOCK_TOOLS.has(call.name) ? refusal : undefined));
+}
 
 /**
  * Builds the eleven tools over one desk and one company. Every one is plain Pi Durable: they install
@@ -368,29 +407,33 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
     },
   });
 
-  const adjustmentApprovalFacts: ApprovalFactsReader = async (args) => {
-    const countId = String(args.countId);
-    const [count] = await desk().listCounts({ id: countId });
-    if (count === undefined) {
-      throw new Error(
-        `No count has the id ${JSON.stringify(countId)}. Nothing was put to a person and nothing was adjusted.`,
-      );
-    }
-    if (count.status !== "unresolved") {
-      const why =
-        count.status === "recount_needed"
-          ? "its first count differed and it waits for a recount, so record the recount with record_count first"
-          : `it is ${count.status}`;
-      throw new Error(
-        `${count.id} is not a confirmed difference waiting for a person: ${why}. Nothing was put to a person and nothing was adjusted.`,
-      );
-    }
-    const counted = count.recount ?? count.firstCount;
-    return {
-      summary: `Adjust the stock record for ${count.name} (${count.unit}) at ${count.locationName} to the count ${count.id}: recorded ${count.recordedQuantity}, counted ${counted}, a difference of ${count.varianceQuantity ?? 0} worth ${money(count.varianceCents ?? 0)}, ${approvalLimitText(limit())}. Reason code: ${String(args.reasonCode ?? "")}`,
-      facts: countFacts(count),
-    };
-  };
+  const adjustmentApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const countId = String(args.countId);
+      const [count] = await desk().listCounts({ id: countId });
+      if (count === undefined) {
+        throw new Error(
+          `No count has the id ${JSON.stringify(countId)}. Nothing was put to a person and nothing was adjusted.`,
+        );
+      }
+      if (count.status !== "unresolved") {
+        const why =
+          count.status === "recount_needed"
+            ? "its first count differed and it waits for a recount, so record the recount with record_count first"
+            : `it is ${count.status}`;
+        throw new Error(
+          `${count.id} is not a confirmed difference waiting for a person: ${why}. Nothing was put to a person and nothing was adjusted.`,
+        );
+      }
+      const counted = count.recount ?? count.firstCount;
+      return {
+        summary: `Adjust the stock record for ${count.name} (${count.unit}) at ${count.locationName} to the count ${count.id}: recorded ${count.recordedQuantity}, counted ${counted}, a difference of ${count.varianceQuantity ?? 0} worth ${money(count.varianceCents ?? 0)}, ${approvalLimitText(limit())}. Reason code: ${String(args.reasonCode ?? "")}`,
+        facts: countFacts(count),
+      };
+    },
+  );
 
   const requestAdjustmentApproval = defineTool({
     name: "request_adjustment_approval",
@@ -454,24 +497,28 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
     },
   });
 
-  const writeOffApprovalFacts: ApprovalFactsReader = async (args) => {
-    const holdId = String(args.holdId);
-    const [hold] = await desk().listHolds({ id: holdId });
-    if (hold === undefined) {
-      throw new Error(
-        `No hold has the id ${JSON.stringify(holdId)}: only held stock can be written off, so hold it first with hold_stock. Nothing was put to a person and nothing was written off.`,
-      );
-    }
-    if (hold.status !== "held") {
-      throw new Error(
-        `${hold.id} was already written off. Nothing was put to a person and nothing was written off again.`,
-      );
-    }
-    return {
-      summary: `Write off ${hold.id}: ${hold.quantity} × ${hold.name} (${hold.unit}) at ${hold.locationName}, worth ${money(hold.valueCents)}. Reason: ${hold.reason}`,
-      facts: holdFacts(hold),
-    };
-  };
+  const writeOffApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const holdId = String(args.holdId);
+      const [hold] = await desk().listHolds({ id: holdId });
+      if (hold === undefined) {
+        throw new Error(
+          `No hold has the id ${JSON.stringify(holdId)}: only held stock can be written off, so hold it first with hold_stock. Nothing was put to a person and nothing was written off.`,
+        );
+      }
+      if (hold.status !== "held") {
+        throw new Error(
+          `${hold.id} was already written off. Nothing was put to a person and nothing was written off again.`,
+        );
+      }
+      return {
+        summary: `Write off ${hold.id}: ${hold.quantity} × ${hold.name} (${hold.unit}) at ${hold.locationName}, worth ${money(hold.valueCents)}. Reason: ${hold.reason}`,
+        facts: holdFacts(hold),
+      };
+    },
+  );
 
   const requestWriteOff = defineTool({
     name: "request_write_off",
@@ -572,6 +619,11 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
     description:
       "Read one section of the company record: the profile, the office hours, the people and what each decides, inventory (stock locations, who owns the counts, who approves a write-off, the adjustment limit), the crews, the policies, the tone of voice, the escalation path or the glossary.",
     sections: companySections(() => limitText(limit())),
+    sender: dependencies.sender,
+    outside: {
+      inventory: officeOnlySection,
+      crews: officeOnlySection,
+    },
   });
 
   return {

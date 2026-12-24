@@ -35,7 +35,7 @@ import {
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, type FinanceDesk, fakeFinanceDesk } from "./desk.js";
-import { explanationSenderGuard, financeTools } from "./tools.js";
+import { explanationSenderGuard, financeTools, outsideSenderFiguresGuard } from "./tools.js";
 
 export {
   type BudgetLine,
@@ -113,6 +113,7 @@ export {
   type FinanceToolDependencies,
   type FinanceToolset,
   financeTools,
+  outsideSenderFiguresGuard,
   REVISED_VALUE,
   VARIANCE_LIMIT,
 } from "./tools.js";
@@ -150,8 +151,9 @@ export interface FinanceAnalystOptions {
   readonly packs?: readonly ToolPack[];
   /**
    * Who each call's work came from, as the host verified it. A variance explanation is recorded only
-   * as given by that sender, a colleague on the company record, and an outside sender records none.
-   * Omitted: every sender is unknown, and an explanation is recorded as given by the person it names.
+   * as given by that sender, a colleague on the company record, and an outside sender records none
+   * and is given none of the company's figures. Omitted: every sender is unknown, an explanation is
+   * recorded as given by the person it names, and the figures are read for whoever asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -199,10 +201,14 @@ export default function financeAnalyst(options: FinanceAnalystOptions = {}): Def
       budget_revision: tools.revisionApprovalFacts,
     },
     // An explanation is the sender's own; with no resolver there is nobody to check it against, so
-    // it is recorded as given by the person it names, as it always has been.
+    // it is recorded as given by the person it names, as it always has been. For the same reason only
+    // a sender the host says wrote from outside is refused the company's figures.
     ...(options.sender === undefined
       ? {}
-      : { hooks: [explanationSenderGuard(options.sender, company)] }),
+      : {
+          guards: [outsideSenderFiguresGuard(options.sender, company)],
+          hooks: [explanationSenderGuard(options.sender, company)],
+        }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

@@ -1,10 +1,13 @@
 import { fileURLToPath } from "node:url";
-import { defineTool } from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord/context";
+import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
-import { type Approver, type DefinedRole, defineRole } from "@officehum/sdk";
+import { type Approver, type DefinedRole, defineRole, type SenderResolver } from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { BookingsDoc, discountsByBooking, recordBookingDiscount } from "./bookings.js";
-import { contactTools, linkBookingContact, pinBookingContact } from "./contacts.js";
+import { ContactsDoc, contactTools, linkBookingContact, pinBookingContact } from "./contacts.js";
+import { outsideCustomerGuard } from "./customer-guard.js";
+import { customerView, nothingOfTheirs, ownBookingIds } from "./customer-view.js";
 import {
   firstContactCondition,
   type Messenger,
@@ -80,6 +83,12 @@ export interface FrontDeskOptions {
    * nobody on the staff asked; omitted (solo), messages are asked about only on first contact.
    */
   readonly staffAsked?: StaffAsked;
+  /**
+   * Who each call's work came from, as the host verified it. A customer outside the office reaches
+   * only their own contact and the bookings linked to it, to read or to change. Omitted: every sender
+   * is unknown, and reaches every record.
+   */
+  readonly sender?: SenderResolver;
   /** Sends inbound replies. Omitted: `reply_message` answers that replies are not connected. */
   readonly replyMessenger?: ReplyMessenger;
   /**
@@ -92,6 +101,12 @@ export interface FrontDeskOptions {
 export default function frontdesk(options: FrontDeskOptions): DefinedRole {
   const replyMessenger =
     options.replyMessenger ?? (options.demo === true ? demoReplyMessenger() : undefined);
+  /** The booking ids an outside customer may reach, or `undefined` when the call may reach them all. */
+  const reachableBookings = async (api: ToolExecutionApi, context: Context) => {
+    const view = await customerView(options.sender, api);
+    if (!view.outside) return undefined;
+    return ownBookingIds(view, (await api.snapshot(ContactsDoc, context))?.contacts ?? []);
+  };
   const checkSchedule = defineTool({
     name: "check_schedule",
     description: "List the available UTC appointment slots for a valid date.",
@@ -163,8 +178,10 @@ export default function frontdesk(options: FrontDeskOptions): DefinedRole {
     parameters: obj({}, { open: true }),
     replay: "safe",
     execute: async (_args, api, context) => {
+      const reachable = await reachableBookings(api, context);
       const discounts = discountsByBooking(await api.snapshot(BookingsDoc, context));
-      const bookings = [...(await options.calendar.listBookings())]
+      const bookings = (await options.calendar.listBookings())
+        .filter(({ id }) => reachable === undefined || reachable.has(id))
         .sort(
           (left, right) => left.start.localeCompare(right.start) || left.id.localeCompare(right.id),
         )
@@ -183,7 +200,9 @@ export default function frontdesk(options: FrontDeskOptions): DefinedRole {
             type: "text",
             text:
               bookings.length === 0
-                ? "No active bookings"
+                ? reachable === undefined
+                  ? "No active bookings"
+                  : nothingOfTheirs("booking")
                 : `Bookings:\n${bookings
                     .map(
                       ({ id, start, customer, discountPercent }) =>
@@ -237,7 +256,7 @@ export default function frontdesk(options: FrontDeskOptions): DefinedRole {
     tools: [
       checkSchedule,
       listBookings,
-      ...contactTools(),
+      ...contactTools(options.sender),
       ...messagingTools(options.messenger),
       ...repliesTools(replyMessenger),
       book,
@@ -254,6 +273,7 @@ export default function frontdesk(options: FrontDeskOptions): DefinedRole {
     // inbound records (the model's arguments carry only a receipt id) and shows it with the text, and
     // on a yes the tool sends exactly that.
     approvalFacts: { confirm_inbound_reply: replyFacts(replyMessenger) },
+    ...(options.sender === undefined ? {} : { guards: [outsideCustomerGuard(options.sender)] }),
     hooks: [inboundCustomerToolGuard()],
   });
 }

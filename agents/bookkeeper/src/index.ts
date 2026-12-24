@@ -254,20 +254,20 @@ export default function bookkeeper(options: BookkeeperOptions): DefinedRole {
         payables.paymentApprovalFacts,
       ),
     },
-    // A bill from a supplier not on file or not approved is refused in front of any accounting
-    // system. A sender the host says wrote from outside gets no customer's records; with no resolver
+    // A sender the host says wrote from outside gets nothing read from the books; with no resolver
     // there is nobody to tell apart, so the lookups answer as they always have.
-    hooks: [
-      supplierGuard(company),
-      ...(options.sender === undefined
-        ? []
-        : [
+    ...(options.sender === undefined
+      ? {}
+      : {
+          guards: [
             outsideSenderLookupGuard(
               options.sender,
               personLabel(financeLead(company), "the person who owns billing"),
             ),
-          ]),
-    ],
+          ],
+        }),
+    // A bill from a supplier not on file or not approved is refused in front of any accounting system.
+    hooks: [supplierGuard(company)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

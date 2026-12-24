@@ -42,6 +42,7 @@ import { type Engine, engineTools } from "./engine.js";
 import { formatIssue, type Issue } from "./issues.js";
 import { validateManifest } from "./manifest.js";
 import { type McpClients, mcpTools } from "./mcp.js";
+import { WRITING_SECTION_KEY, writingGuidance } from "./model-guidance.js";
 import { type ResolvedRole, resolveRoleFiles } from "./resources.js";
 import { readSkillFile } from "./skills.js";
 import { todaySection } from "./today.js";
@@ -98,6 +99,11 @@ export interface DefineRoleOptions {
    * call the gate asked about, or the request expires (`ApprovalDeclinedHandler`).
    */
   readonly approvalDeclined?: Readonly<Record<string, ApprovalDeclinedHandler>>;
+  /**
+   * Hooks that run before the approval gate: they refuse a call nobody should be asked to approve,
+   * whoever would say yes, such as an outside sender's (`outsideSenderGuard`).
+   */
+  readonly guards?: readonly HookRegistration[];
   /** More hooks for the role extension, after the approval gate. */
   readonly hooks?: readonly HookRegistration[];
   /** Durable tasks the role's tools start. */
@@ -255,12 +261,15 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
       sections: [
         section("agents_md", () => current.agents.map((part) => part.text).join("\n\n")),
         section("skills", () => skillIndex(current)),
+        // Before the role's closing instructions, so those keep the last word.
+        section(WRITING_SECTION_KEY, () => writingGuidance(current.model)),
         section("append_system", () => current.appendSystem?.text),
         // Last, so the stable sections above stay a cacheable prefix when the date changes.
         ...(options.now === undefined ? [] : [todaySection(options.now, options.timeZone)]),
       ],
       tools: [...roleTools, readSkill].map(guardToolResult),
       hooks: [
+        ...(options.guards ?? []),
         approvalGate({
           // Live, like the limits below: an approval an overlay switches off stops being asked on
           // reload, and one switched back on is asked again.

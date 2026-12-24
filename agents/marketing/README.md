@@ -139,6 +139,13 @@ The person who approves is the company's `marketing.approverId`. Paid posts and 
 advertising contracts and budgets, the media, legal questions and pricing have no tool: the manifest's
 `mayNot` hands them to that person or to Sales.
 
+**No draft or audience for an outside sender.** When the host's verified sender wrote from outside the
+office (an agency's or a client's email, or work another role handed over from one), the role's hook
+(`outsideSenderDraftsGuard`) refuses `list_drafts` and `draft_campaign_email`, and the two approvals are
+refused before a person is asked. `read_services` stays open, since its prices are public, and so does
+`draft_post`, whose draft holds only what the sender wrote. Staff, a sender the host does not know and
+a bare harness are answered as before.
+
 ## Bind it to a real marketing system
 
 The role ships no social or email connection. `fakeMarketingDesk` is the demonstration one; a host
@@ -172,6 +179,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`company`** — a host's own company facts, in the shape of `references/facts.json`.
 - **`approve`** — decides the gated actions. Omitted: every claim approval and publication is blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and is answered.
 
 ## The files
 

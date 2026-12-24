@@ -197,6 +197,7 @@ not load these files (Pi's coding agent does), so `defineRole` brings them to Pi
 | --- | --- |
 | `AGENTS.md` | The `agents_md` prompt section |
 | `skills/*/SKILL.md` | The `skills` section lists each enabled skill's name and description; the agent loads the instructions (and reference files) on demand with the safe `read_skill` tool, as Pi does |
+| (none: built in) | The `writing` section, only while the role's model is an Ultramarine model: how to write a reply and when to stop, from [Paper's prompt-tuning guide](https://docs.paperinstruments.com/docs/ultramarine/prompt-tuning). Style only; the role's own files win over it |
 | `APPEND_SYSTEM.md` | The `append_system` section, last of the role's sections |
 | Tools | `defineTool` with `replay` written out; a skill's tools live in a `<role>.<skill>` extension selected only while the skill is on |
 | Approvals | `approvalGate()` in the role extension; applicability, facts, value bounds, decisions (with any value entered) and declined-handler outcomes kept in separate tool-task memos |

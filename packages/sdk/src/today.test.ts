@@ -64,13 +64,19 @@ describe("today", () => {
 
   it("defineRole adds no today section without now", async () => {
     const sections = await renderKeys(sampleDesk({ calendar }).extensions[0]?.sections);
-    expect(Object.keys(sections)).toEqual(["agents_md", "skills", "append_system"]);
+    expect(Object.keys(sections)).toEqual(["agents_md", "skills", "writing", "append_system"]);
   });
 
   it("defineRole adds the today section, last, from the clock it is given", async () => {
     const role = sampleDesk({ calendar, now: () => new Date("2027-02-01T09:00:00.000Z") });
     const sections = await renderKeys(role.extensions[0]?.sections);
-    expect(Object.keys(sections)).toEqual(["agents_md", "skills", "append_system", "today"]);
+    expect(Object.keys(sections)).toEqual([
+      "agents_md",
+      "skills",
+      "writing",
+      "append_system",
+      "today",
+    ]);
     expect(sections.today).toMatch(/^Today is 2027-02-01 \(Monday\)\./);
   });
 });

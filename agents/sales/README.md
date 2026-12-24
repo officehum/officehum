@@ -96,6 +96,17 @@ ticket's.
 Every tool speaks in integer cents behind the money a person reads, and every figure comes from the
 company record or from the desk — never from the model, and never from a constant in the code.
 
+**A client from outside sees only their own.** When the host's verified sender wrote from outside the
+office, every desk tool, the quote approval and the closed deal guard work on a view of the desk
+(`src/client-view.ts`) that holds only the leads whose contact email is the sender's, and those leads'
+quotes. Another client's lead or quote is refused in the same words as one that does not exist, for a
+write as for a read, and no refusal lists the pipeline. An address that is no lead's contact reaches
+none, and `pipeline_report` is for people inside the office only. Their own lead comes without the
+office's notes, its next touch or what it is thought to be worth, and a quote a person has not approved
+yet is only said to be waiting: its price and discount are for the person deciding. `read_company` gives
+them the policies without the discount ladder or the usual credit. The price book stays open to
+everyone. Staff, a sender the host does not know and a bare harness reach the whole pipeline.
+
 ## The quote approval
 
 The model names price book items and quantities; the desk prices every line, applies the book's
@@ -275,6 +286,8 @@ const root = await harness.root(context, { agent: role.agent });
   host's own desk keeps its own clock. "Today" is that clock's day in the company's time zone (the
   company record's `hours.timezone`), not UTC's, so a quote made at 17:00 in Portland is dated that
   day.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and reaches the whole pipeline.
 
 Office Hum's `officehum run` supplies a terminal approver and prints a gated action's description and
 arguments before it waits for `y`/`n`.
@@ -290,6 +303,7 @@ arguments before it waits for `y`/`n`.
 | `src/tools.ts` | The eleven tools, the receipts they return, and the quote approval's facts |
 | `src/company.ts` | The company facts as the role reads them, and the price book search |
 | `src/desk.ts` | The `SalesDesk` interface, `fakeSalesDesk`, the demo pipeline and the quote arithmetic |
+| `src/client-view.ts` | The desk as a client writing from outside the office may see it |
 | `src/tools.test.ts` | One test per tool, on the fake desk and the real facts |
 | `src/index.test.ts` | The factory, the quote approval on a real harness, and nineteen scenarios |
 | `src/package.test.ts` | The package, the manifest, and the company's numbers against the role's |

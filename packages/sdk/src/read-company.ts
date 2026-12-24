@@ -18,13 +18,15 @@
  *     crews: crewsText, // the role's own
  *     tone: companyToneText,
  *   },
+ *   sender: dependencies.sender,
+ *   outside: { crews: officeOnlySection },
  * });
  * ```
  */
 
 import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { lit, obj, union } from "@earendil-works/pi-schema";
-import { personById } from "./company.js";
+import { personById, type SenderResolver } from "./company.js";
 import { companyData } from "./company-data.js";
 import type {
   CompanyAddress,
@@ -36,6 +38,7 @@ import type {
   CompanyRecordPerson,
   CompanyTone,
 } from "./company-record.js";
+import { outsideContact } from "./outside-sender.js";
 import { textResult } from "./tool-result.js";
 
 export interface ReadCompanyOptions<Company, Section extends string> {
@@ -45,6 +48,18 @@ export interface ReadCompanyOptions<Company, Section extends string> {
   readonly description: string;
   /** Each section the tool answers for and how it reads, in the order the model is offered them. */
   readonly sections: Readonly<Record<Section, (company: Company) => string>>;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver | undefined;
+  /**
+   * What a sender the host says wrote from outside the office reads in a section's place:
+   * `officeOnlySection`, or a text that says less. A section left out reads the same for everyone.
+   */
+  readonly outside?: Readonly<Partial<Record<Section, (company: Company) => string>>>;
+}
+
+/** What an outside sender reads in place of a section that is not for them (`outside`). */
+export function officeOnlySection(): string {
+  return "Not read: this message came from outside the office, and this part of the company record is only for people inside the office. Tell the sender it is not something you can share, and do not guess at it.";
 }
 
 /** The safe `read_company` tool: one section of the company record, as text. */
@@ -62,8 +77,12 @@ export function readCompanyTool<Company, Section extends string>(
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
+    execute: async (args, api) => {
       const section = args.section as Section;
+      const narrowed = options.outside?.[section];
+      if (narrowed !== undefined && (await outsideContact(options.sender, api)) !== undefined) {
+        return { ...textResult(narrowed(options.company)), details: { section } };
+      }
       return { ...textResult(options.sections[section](options.company)), details: { section } };
     },
   });

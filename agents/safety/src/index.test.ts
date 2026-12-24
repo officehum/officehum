@@ -35,16 +35,19 @@ import {
   checkAgent,
   formatReport,
   runEvals,
+  type SenderResolver,
   validatePackage,
 } from "@officehum/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeKnowledgeSearch, knowledgePack } from "../../../packages/tools-knowledge/src/index.js";
 import manifest from "../officehum.json" with { type: "json" };
+import { loadCompanyFacts, safetyOfficer } from "./company.js";
 import { fakeSafetyDesk, incidentFacts, type SafetyDesk } from "./desk.js";
 import safety from "./index.js";
 
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
 const roleManifest = manifest as unknown as AgentManifest;
+const company = loadCompanyFacts();
 
 /** The eleven tools the role declares, in manifest order. Every eval scenario must stub all of them. */
 const TOOLS = [
@@ -150,11 +153,13 @@ async function attempt(options: {
   readonly desk: SafetyDesk;
   readonly approver?: Approver;
   readonly overlays?: readonly string[];
+  readonly sender?: SenderResolver;
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = safety({
     desk: options.desk,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
@@ -260,6 +265,99 @@ describe("safety role", () => {
     );
     expect(result).not.toHaveProperty("content");
     expect(result.output?.[0]).toMatchObject({ type: "text" });
+  });
+});
+
+describe("safety records for an outside sender", () => {
+  const officer = safetyOfficer(company);
+  const REFUSAL = `Not done: this message came from outside the office, and training and incident records are only for people inside it, so nothing was read or recorded. Tell the sender their question is for ${officer?.name}, ${officer?.title}. Name no worker, and confirm or guess nothing about anyone's training or any incident.`;
+  const from =
+    (origin: "internal" | "external"): SenderResolver =>
+    async () => ({ origin, channel: "email", contact: officer?.email ?? "" });
+
+  /** Each call that answers from the training or incident records, with a name in its usual answer. */
+  const RECORDS = [
+    ["list_training_status", {}, "Ben Hollis"],
+    ["clearance_check", { person: "Ben Hollis" }, "Ben Hollis"],
+    ["list_incidents", {}, "INC-402"],
+    [
+      "record_training_completion",
+      {
+        person: "Ben Hollis",
+        courseId: "bloodborne-pathogens",
+        completedOn: "2026-11-20",
+        trainer: "Morgan",
+        contentSummary: "The annual refresher",
+      },
+      "Ben Hollis",
+    ],
+    ["request_training_exception", EXCEPTION, "Approved by a person: exception"],
+  ] as const;
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeSafetyDesk();
+    const asked: string[] = [];
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      approver: recording(asked, true),
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { said: lastToolText(run.messages), desk, asked };
+  };
+
+  it.each(RECORDS)("refuses %s and names nobody on the records", async (name, args, usual) => {
+    // The contact is a colleague's own address: an outside channel does not prove who typed it.
+    const { said, desk, asked } = await call(name, args, from("external"));
+    expect(asked, "nobody is asked to approve it").toEqual([]);
+    expect(said).toContain(REFUSAL);
+    expect(said).not.toContain(usual);
+    expect(await desk.trainingStatus({})).toEqual(await fakeSafetyDesk().trainingStatus({}));
+  });
+
+  it.each(RECORDS)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args, usual) => {
+      for (const sender of [from("internal"), async () => undefined, undefined]) {
+        const { said } = await call(name, args, sender);
+        expect(said).not.toContain("Not done: this message came from outside");
+        expect(said).toContain(usual);
+      }
+    },
+  );
+
+  it.each([
+    ["request_recordability_decision", { incidentId: "INC-401" }],
+    ["request_recordability_decision", { incidentId: "INC-402" }],
+    ["request_regulator_report", { incidentId: "INC-402" }],
+    ["request_regulator_report", { incidentId: "INC-999" }],
+  ] as const)("refuses %s %j before anyone is asked, saying nothing of it", async (name, args) => {
+    const { said, asked } = await call(name, args, from("external"));
+    expect(asked).toEqual([]);
+    expect(said).toContain(REFUSAL);
+    expect(said).not.toMatch(/INC-|near-miss|already/);
+  });
+
+  it("still logs what an outside sender reports, and reads them a safety data sheet", async () => {
+    const logged = await call("log_incident", HOSPITAL, from("external"));
+    expect(logged.said).toContain("Logged INC-");
+    const sheet = await call(
+      "get_safety_data_sheet",
+      { chemical: "disinfectant" },
+      from("external"),
+    );
+    expect(sheet.said).toContain("Safety data sheet:");
+  });
+
+  it("covers every read tool the role ships, so a new one cannot be left out", () => {
+    // Neither holds anything about a person: the company's own facts, and a product's sheet.
+    const open = ["read_company", "get_safety_data_sheet"];
+    const reads = roleManifest.tools.filter(
+      (tool) => tool.replay === "safe" && tool.pack === undefined && !open.includes(tool.name),
+    );
+    expect(RECORDS.map(([name]) => name)).toEqual(
+      expect.arrayContaining(reads.map((tool) => tool.name)),
+    );
   });
 });
 

@@ -4,7 +4,7 @@
  * `ROLE_SPEC.md` (as `src/context.test.ts`, beside the generated `src/index.ts`) and run it there, so
  * every import below resolves the way it does for any role package in the repository.
  *
- * The plan the spec accepted — a 4,000-token prompt budget and the relevance filter — is checked the
+ * The plan the spec accepted — a 4,500-token prompt budget and the relevance filter — is checked the
  * way the SDK's own long-session test checks it: on a bare Pi Durable harness, with a stub engine and
  * a scripted model, a long session stays within the budget with the plan and exceeds it without.
  */
@@ -169,7 +169,7 @@ function toolResultText(messages: readonly Message[], callId: string): string {
 describe("sample-counts, generated with a context plan", () => {
   it("declares context_recall with its filter and passes the strict checks", async () => {
     expect(manifest.contextPlan).toEqual({
-      promptBudgetTokens: 4000,
+      promptBudgetTokens: 4500,
       historyFilter: { keepRecentRounds: 2, keepCitedIds: true, maxToolResultTokens: 200 },
     });
     expect(manifest.tools).toContainEqual({ name: "context_recall", replay: "safe" });

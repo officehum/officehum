@@ -147,6 +147,16 @@ it. With it, a question about the company's own policies, procedures or document
 and answered with the citation of each passage used; when the search finds nothing, the role says the
 documents do not cover it and does not guess.
 
+**No quality record for an outside sender.** When the host's verified sender wrote from outside the
+office (a client's email, or work another role handed over from one), the role's hook
+(`outsideSenderRecordsGuard`) refuses every tool that answers from an inspection or a report, their own
+site's included: a score or a cause is internal until a person decides to share it. `request_closure`
+is refused before a person is asked. A client's complaint is still recorded with
+`open_nonconformance`, source complaint, at a site whose `contactEmail` is their own address; the
+refusal for any other site names theirs only. A host desk that leaves `contactEmail` out leaves such a
+complaint to the person who decides quality. Staff, a sender the host does not know and a bare harness
+are answered as before.
+
 ## Bind it to a real quality system
 
 The role ships no inspection-software connection. `fakeQualityDesk` is the demonstration one; a host
@@ -174,6 +184,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`approve`** — decides the gated action. Omitted: every closure is blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
 - **`now`** — the host's clock, read by the prompt's `today` section and the demonstration desk.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and is answered.
 
 ## The files
 

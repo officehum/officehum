@@ -16,7 +16,12 @@
  * record or the desk's own records.
  */
 
-import { defineTool, type JsonObject, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type HookRegistration,
+  type JsonObject,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
@@ -33,11 +38,14 @@ import {
   companyPoliciesText,
   companyToneText,
   deskRefusal,
+  insideApprovalFacts,
+  outsideSenderGuard,
   presentLines,
   readCompanyTool,
   refusal,
   requestId,
   requireDesk,
+  type SenderResolver,
   textResult,
 } from "@officehum/sdk";
 import { type CompanyFacts, personLabel, safetyOfficer } from "./company.js";
@@ -70,6 +78,8 @@ export interface SafetyToolDependencies {
    * overlay on top. Omitted, no deadline resolves and a serious incident's receipt says so.
    */
   readonly limits?: () => Readonly<Record<string, number>>;
+  /** Who each call's work came from, as the host verified it. Omitted: every sender is unknown. */
+  readonly sender?: SenderResolver;
 }
 
 /** The eleven tools, named, and the readers the three approvals ask with. */
@@ -153,6 +163,33 @@ export function incidentLine(incident: Incident, timeZone: string): string {
       ? ""
       : ` — recordability: ${incident.recordability === "recordable" ? "recordable (a person decided)" : "undecided, for a person to decide"}`;
   return `${incident.id} — ${incident.type} — ${incident.occurredOn} — ${incident.site} — ${who} — ${incident.description}${deadline}${recordability}${report}`;
+}
+
+/** The tools whose answer, or whose refusal, holds a worker's training or an incident. */
+const RECORD_TOOLS: ReadonlySet<string> = new Set([
+  "list_training_status",
+  "clearance_check",
+  "list_incidents",
+  // It looks the person up on the training record, and a name that fits several lists them all.
+  "record_training_completion",
+]);
+
+/** What the model reads when an outside sender's request needs a worker's training or an incident. */
+const outsideRefusal = (company: CompanyFacts): string =>
+  `Not done: this message came from outside the office, and training and incident records are only for people inside it, so nothing was read or recorded. Tell the sender their question is for ${personLabel(safetyOfficer(company), "the safety officer")}. Name no worker, and confirm or guess nothing about anyone's training or any incident.`;
+
+/**
+ * Refuses the training and incident records to an outside sender (`outsideSenderGuard`). A client may
+ * still report an incident with `log_incident`, whose receipt holds only what they reported, and ask
+ * for a chemical's safety data sheet. A training exception and the two decisions about a logged incident
+ * are refused where their approvals read the record (`insideFacts`), before a person is asked.
+ */
+export function outsideSenderRecordsGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const refusal = outsideRefusal(company);
+  return outsideSenderGuard(sender, (call) => (RECORD_TOOLS.has(call.name) ? refusal : undefined));
 }
 
 /**
@@ -317,7 +354,11 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
    * The `training_exception` approval's facts: the course's state as the desk holds it, read before
    * anyone is asked. A course that is current, or not required of the person, has nothing to except.
    */
-  const exceptionApprovalFacts: ApprovalFactsReader = async (args) => {
+  /** An approval's facts for people inside the office only: what they say is on the records. */
+  const insideFacts = (reader: ApprovalFactsReader): ApprovalFactsReader =>
+    insideApprovalFacts(dependencies.sender, outsideRefusal(company), reader);
+
+  const readException: ApprovalFactsReader = async (args) => {
     const person = String(args.person ?? "");
     const courseId = String(args.courseId ?? "");
     const job = String(args.job ?? "").trim();
@@ -361,6 +402,7 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       facts: exceptionFacts(worker, course, job, reason),
     };
   };
+  const exceptionApprovalFacts = insideFacts(readException);
 
   const requestTrainingException = defineTool({
     name: "request_training_exception",
@@ -539,7 +581,7 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
    * The `recordability` approval's facts: the incident as the desk holds it, without any name. A near
    * miss or hazard report has nobody hurt, and a decided one has nothing left to decide.
    */
-  const recordabilityApprovalFacts: ApprovalFactsReader = async (args) => {
+  const readRecordability: ApprovalFactsReader = async (args) => {
     const incident = await findIncident(args);
     if (incident.recordability === "not-applicable") {
       throw new Error(
@@ -556,6 +598,8 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       facts: incidentFacts(incident),
     };
   };
+
+  const recordabilityApprovalFacts = insideFacts(readRecordability);
 
   const requestRecordabilityDecision = defineTool({
     name: "request_recordability_decision",
@@ -594,7 +638,7 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
    * The `regulator_report` approval's facts: the incident, when the company was told and the deadline,
    * with what the person making the report needs: the site, the time and a contact.
    */
-  const regulatorApprovalFacts: ApprovalFactsReader = async (args) => {
+  const readRegulatorReport: ApprovalFactsReader = async (args) => {
     const incident = await findIncident(args);
     if (incident.regulatorReport !== null) {
       throw new Error(
@@ -610,6 +654,8 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       facts: incidentFacts(incident),
     };
   };
+
+  const regulatorApprovalFacts = insideFacts(readRegulatorReport);
 
   const requestRegulatorReport = defineTool({
     name: "request_regulator_report",

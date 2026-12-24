@@ -118,9 +118,9 @@ describe("recommendContext", () => {
     const [back] = recommendContext(QUIET, FEW_TOOLS);
     const [real] = recommendContext({ ...QUIET, speed: "real_time" }, FEW_TOOLS);
     expect(back?.config).toBe(DEFAULT_PROMPT_BUDGET_TOKENS);
-    expect(real?.config).toBe(3000);
-    expect(back?.reason).toContain("4,000 tokens");
-    expect(real?.reason).toContain("3,000 tokens");
+    expect(real?.config).toBe(3500);
+    expect(back?.reason).toContain("4,500 tokens");
+    expect(real?.reason).toContain("3,500 tokens");
     expect(real?.reason).toContain("real time");
   });
 

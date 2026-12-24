@@ -32,10 +32,12 @@ import {
   checkAgent,
   formatReport,
   runEvals,
+  type SenderResolver,
   validatePackage,
 } from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import manifest from "../officehum.json" with { type: "json" };
+import { loadCompanyFacts, marketingApprover, personLabel } from "./company.js";
 import { fakeMarketingDesk, heldDraftFacts, type MarketingDesk, readyDraftFacts } from "./desk.js";
 import marketing from "./index.js";
 
@@ -109,10 +111,12 @@ async function attempt(options: {
   readonly turns: readonly ScriptedTurn[];
   readonly desk: MarketingDesk;
   readonly approver?: Approver;
+  readonly sender?: SenderResolver;
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = marketing({
     desk: options.desk,
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
@@ -544,5 +548,67 @@ describe("marketing clock", () => {
     const role = marketing({ demo: true });
     expect(await todayOf(role)).toMatch(/^Today is 2026-11-09 \(Monday\)\./);
     expect((await call(role, "draft_post", DRAFT)).details.createdOn).toBe("2026-11-09");
+  });
+});
+
+describe("drafts and audiences for an outside sender", () => {
+  const company = loadCompanyFacts();
+  const fakeDesk = () => fakeMarketingDesk();
+  const REFUSAL = `Not done: this message came from outside the office, and drafts, campaigns and audience lists are only for people inside it, so nothing was read, saved or published. Tell the sender marketing is decided by ${personLabel(marketingApprover(company))}. Quote no draft, claim or audience.`;
+
+  const from =
+    (origin: "internal" | "external", contact: string): SenderResolver =>
+    async () => ({ origin, channel: "email", contact });
+  /** A colleague's own address on an outside channel: it does not prove who typed it. */
+  const OUTSIDE = from("external", company.people[0]?.email ?? "");
+
+  const RECORDS: readonly (readonly [string, JsonObject])[] = [
+    [
+      "draft_campaign_email",
+      { subject: "After-hours response", body: "Call us.", audienceId: "current-clients" },
+    ],
+    ["request_claim_approval", { draftId: "D-103" }],
+    ["publish", { draftId: "D-102" }],
+    ["list_drafts", {}],
+  ];
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeDesk();
+    const asked: string[] = [];
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      approver: recording(asked, true),
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { said: lastToolText(run.messages), asked, desk };
+  };
+
+  it.each(RECORDS)("refuses %s, reads nothing out and asks nobody", async (name, args) => {
+    const { said, asked } = await call(name, args, OUTSIDE);
+    // The whole refusal and nothing after it, so no record can be in the answer.
+    expect(said.split(REFUSAL)[1]).toBe("\n</harness>");
+    expect(asked).toEqual([]);
+  });
+
+  it.each(RECORDS)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args) => {
+      const staff = from("internal", company.people[0]?.email ?? "");
+      for (const sender of [staff, async () => undefined, undefined]) {
+        const { said } = await call(name, args, sender);
+        expect(said).not.toContain("came from outside the office");
+        expect(said).not.toBe("");
+      }
+    },
+  );
+
+  it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
+    // The company's own facts and prices, and a draft that holds only what the sender wrote.
+    const open = ["read_company", "read_services", "draft_post"];
+    const closed = roleManifest.tools
+      .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
+      .map((tool) => tool.name);
+    expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
   });
 });

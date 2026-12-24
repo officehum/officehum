@@ -299,4 +299,27 @@ describe("Front Desk contacts", () => {
       lastSeenAt: "2030-01-15T09:00:00.000Z",
     });
   });
+
+  it("gives a customer the receipt of their own address change when the call is replayed", async () => {
+    const { harness, api } = await setup();
+    const tool = (name: string) => {
+      const found = contactTools(async () => ({
+        origin: "external",
+        channel: "email",
+        contact: "guest@example.com",
+      })).find((candidate) => candidate.name === name);
+      if (found === undefined) throw new Error(`Missing ${name}`);
+      return found;
+    };
+    await tool("create_contact").execute(
+      { name: "Guest", email: "guest@example.com" },
+      api("create-1"),
+      BACKGROUND_CONTEXT,
+    );
+    const change = { id: "contact-1", expectedRevision: 1, email: "new@example.com" };
+    await tool("update_contact").execute(change, api("update-1"), BACKGROUND_CONTEXT);
+    const again = await tool("update_contact").execute(change, api("update-1"), BACKGROUND_CONTEXT);
+    expect(again.details).toMatchObject({ contact: { revision: 2 }, replayed: true });
+    expect((await harness.snapshot(ContactsDoc, BACKGROUND_CONTEXT))?.contacts).toHaveLength(1);
+  });
 });

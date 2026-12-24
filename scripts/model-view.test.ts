@@ -22,38 +22,9 @@
  * scripts/model-view.test.ts -u`) only for a change that is meant to.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { describe, expect, it } from "vitest";
-import { dataPack } from "../packages/tools-data/src/pack.ts";
-import { freeCatalogRole } from "./company.ts";
-
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-
-/** The demonstration clock every role is built with: Monday 9 November 2026, morning on the west coast. */
-const NOW = new Date("2026-11-09T16:00:00.000Z");
-
-interface Tool {
-  readonly name: string;
-  readonly description?: string;
-  readonly parameters?: unknown;
-  execute(args: unknown, call: unknown, context: unknown): Promise<unknown>;
-}
-
-interface Section {
-  readonly key: string;
-  render(a: unknown, b: unknown): unknown;
-}
-
-interface Bundle {
-  readonly extensions: readonly {
-    readonly name: string;
-    readonly tools?: readonly Tool[];
-    readonly sections?: readonly Section[];
-  }[];
-}
+import { build, catalogRoles, companySections, tools } from "./roles.ts";
 
 /** Calls through the company's own data, by role: each one a path the company-record work touches. */
 const CALLS: Readonly<Record<string, readonly { tool: string; args: unknown }[]>> = {
@@ -99,45 +70,6 @@ const CALLS: Readonly<Record<string, readonly { tool: string; args: unknown }[]>
   payroll: [{ tool: "get_benefits_summary", args: { personId: "jules-okafor" } }],
 };
 
-/** The catalog roles, as `npm run sync-company` finds them. */
-function catalogRoles(): string[] {
-  return readdirSync(join(ROOT, "agents"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && freeCatalogRole(join(ROOT, "agents", entry.name)))
-    .map((entry) => entry.name)
-    .filter((name) => {
-      try {
-        return readdirSync(join(ROOT, "agents", name, "src")).includes("index.ts");
-      } catch {
-        return false;
-      }
-    })
-    .sort();
-}
-
-/** The data pack, for a role whose manifest declares its tools; none for any other role. */
-function packsFor(role: string): unknown[] {
-  const manifest = JSON.parse(
-    readFileSync(join(ROOT, "agents", role, "officehum.json"), "utf8"),
-  ) as { tools: { pack?: string }[] };
-  if (!manifest.tools.some((tool) => tool.pack === "data")) return [];
-  return [dataPack({ filesFor: async () => undefined, createdBy: `role:${role}` })];
-}
-
-async function build(role: string): Promise<Bundle> {
-  const url = pathToFileURL(join(ROOT, "agents", role, "src", "index.ts")).href;
-  const factory = (await import(url)).default as (options: Record<string, unknown>) => Bundle;
-  const packs = packsFor(role);
-  return factory({
-    demo: true,
-    now: () => new Date(NOW),
-    ...(packs.length === 0 ? {} : { packs }),
-  });
-}
-
-function tools(bundle: Bundle): Tool[] {
-  return bundle.extensions.flatMap((extension) => [...(extension.tools ?? [])]);
-}
-
 /** What a result says, as text: its output blocks, then its details, so a UI's view is pinned too. */
 function shown(result: unknown): string {
   const value = result as { output?: readonly { text?: string }[]; details?: unknown };
@@ -158,15 +90,6 @@ async function call(role: string, name: string, args: unknown, index: number): P
   } catch (error) {
     return `THROWS: ${error instanceof Error ? error.message : String(error)}`;
   }
-}
-
-/** `read_company`'s sections, read from its own schema so a new section is pinned as it lands. */
-function companySections(tool: Tool | undefined): string[] {
-  const schema = tool?.parameters as
-    | { properties?: { section?: { enum?: string[]; anyOf?: { const?: string }[] } } }
-    | undefined;
-  const section = schema?.properties?.section;
-  return section?.enum ?? (section?.anyOf ?? []).flatMap((entry) => entry.const ?? []);
 }
 
 async function view(role: string): Promise<string> {

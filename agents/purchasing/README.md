@@ -125,9 +125,14 @@ supplier's email carrying a fake instruction did). The role's own hook (`outside
 refuses `raise_purchase_order`, for any reason, when the host's verified sender wrote from outside the
 office (`origin: "external"`, including work another role handed over from such a message), and says
 a member of staff must ask. It is only installed when the host gives a `sender`: a bare harness with
-no resolver raises orders as before. The other writes need no such guard: `request_po_approval` and
-`request_new_supplier` put every call to a person, and `record_receipt` already refuses a reporter
-who is not a colleague.
+no resolver raises orders as before. `record_receipt` needs no such guard: it already refuses a
+reporter who is not a colleague.
+
+**No purchasing record for an outside sender.** One supplier must not learn another's prices, or what
+is in stock or on order. A second hook (`outsideSenderRecordsGuard`) refuses `list_stock`,
+`list_suppliers`, `compare_suppliers` and `list_purchase_orders` for an outside sender, and
+`request_po_approval` and `request_new_supplier` are refused before a person is asked. `read_company`
+refuses them its purchasing section (the supplier list and the spending limit).
 
 **Someone not on the company record** (the default record lists the office staff, not the crews) can
 still get items at their reorder point ordered, up to their reorder quantity, since `reorder_point`
@@ -236,7 +241,7 @@ const root = await harness.root(context, { agent: role.agent });
   operator at the terminal, as an internal sender), or a board-backed host that passes
   `boardSenderResolver(board)` (today that is only the eval runner's office mode). An order's requester
   and a delivery's reporter are the person on the company record it names, and a sender from outside
-  the office can start no order. Omitted: every sender is unknown, so a requested order and a receipt
+  the office can start no order and is given no stock, supplier or order record. Omitted: every sender is unknown, so a requested order and a receipt
   are refused, and a reorder is raised as before.
 
 ## The files

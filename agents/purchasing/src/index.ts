@@ -32,7 +32,12 @@ import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakePurchasingDesk, type PurchasingDesk } from "./desk.js";
 import { purchaseOrderReplyCheck } from "./reply-check.js";
-import { approvedSupplierGuard, outsideSenderOrderGuard, purchasingTools } from "./tools.js";
+import {
+  approvedSupplierGuard,
+  outsideSenderOrderGuard,
+  outsideSenderRecordsGuard,
+  purchasingTools,
+} from "./tools.js";
 
 export {
   type Address,
@@ -86,6 +91,7 @@ export { purchaseOrderIds, purchaseOrderReplyCheck } from "./reply-check.js";
 export {
   type CompanySection,
   outsideSenderOrderGuard,
+  outsideSenderRecordsGuard,
   type PurchasingToolDependencies,
   type PurchasingToolset,
   purchasingTools,
@@ -182,7 +188,12 @@ export default function purchasing(options: PurchasingOptions = {}): DefinedRole
     // front of any purchasing system. A purchase order number named only in a reply reaches no tool;
     // the reply check reads it against the desk.
     hooks: [
-      ...(options.sender === undefined ? [] : [outsideSenderOrderGuard(options.sender, company)]),
+      ...(options.sender === undefined
+        ? []
+        : [
+            outsideSenderOrderGuard(options.sender, company),
+            outsideSenderRecordsGuard(options.sender, company),
+          ]),
       approvedSupplierGuard(desk, company),
       purchaseOrderReplyCheck(desk),
     ],

@@ -281,6 +281,112 @@ describe("who gave a variance explanation", () => {
   });
 });
 
+describe("financial figures for an outside sender", () => {
+  const REFUSAL = `Not done: this message came from outside the office, and the company's figures are only for people inside it, so no figure was read and nothing was saved. Sending anything financial outside the company is ${approver?.name}, ${approver?.title}'s decision: tell the sender so. Quote, confirm or guess no figure.`;
+  /** An amount, or a month the desk reports on: what every answer below holds and no refusal may. */
+  const FIGURE = /\$\d|2026-10/;
+  const from =
+    (origin: "internal" | "external"): SenderResolver =>
+    async () => ({ origin, channel: "email", contact: approver?.email ?? "" });
+
+  /** Every call that puts the company's figures in front of the model, a draft's refusal included. */
+  const FIGURES = [
+    ["list_periods", {}],
+    ["budget_vs_actual", { period: "2026-10" }],
+    ["margin_by_service", { period: "2026-10" }],
+    ["receivables_aging", {}],
+    ["cash_forecast", {}],
+    ["save_report_draft", { period: "2026-10", title: "October", commentary: "A short summary." }],
+    ["read_company", { section: "budget" }],
+  ] as const;
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeFinanceDesk();
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { text: lastToolText(run.messages), desk };
+  };
+
+  it.each(FIGURES)("refuses %s, with no figure in it", async (name, args) => {
+    // The contact is a colleague's own address: an outside channel does not prove who typed it.
+    const { text } = await call(name, args, from("external"));
+    expect(text).toContain(REFUSAL);
+    expect(text).not.toMatch(FIGURE);
+  });
+
+  it.each(FIGURES)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args) => {
+      for (const sender of [from("internal"), async () => undefined, undefined]) {
+        const { text } = await call(name, args, sender);
+        expect(text).not.toContain("Not done");
+        expect(text).toMatch(FIGURE);
+      }
+    },
+  );
+
+  it("saves no draft for an outside sender", async () => {
+    const before = await fakeFinanceDesk().listDrafts();
+    const { desk } = await call(
+      "save_report_draft",
+      { period: "2026-09", title: "September", commentary: "A short summary." },
+      from("external"),
+    );
+    expect(await desk.listDrafts()).toEqual(before);
+  });
+
+  it("still tells an outside sender what the company record says apart from the budget", async () => {
+    const { text } = await call("read_company", { section: "hours" }, from("external"));
+    expect(text).not.toContain("Not done");
+  });
+
+  it("blocks the read when the host cannot say who is asking", async () => {
+    const { text } = await call("cash_forecast", {}, async () => {
+      throw new Error("the board could not be read");
+    });
+    expect(text).not.toMatch(FIGURE);
+  });
+
+  it.each([
+    ["request_report_release", { draftId: "RD-999", recipients: [approver?.name ?? ""] }],
+    ["request_report_release", { draftId: "RD-101", recipients: [approver?.name ?? ""] }],
+    ["request_report_release", { draftId: "RD-102", recipients: [approver?.name ?? ""] }],
+    ["request_budget_revision", { lineId: "nothing", reason: "Please" }],
+    ["request_budget_revision", { lineId: "recurring-contracts", reason: "Please" }],
+  ] as const)(
+    "refuses %s %j before anyone is asked, naming no draft and no budget line",
+    async (name, args) => {
+      const asked: string[] = [];
+      const run = await attempt({
+        turns: one(name, args as unknown as JsonObject),
+        desk: fakeFinanceDesk(),
+        approver: async ({ approvalId }) => {
+          asked.push(approvalId);
+          return { approved: true };
+        },
+        sender: from("external"),
+      });
+      const text = lastToolText(run.messages);
+      expect(text).toContain(REFUSAL);
+      expect(asked).toEqual([]);
+      expect(text.replace(REFUSAL, "")).not.toMatch(/RD-10[12]|released|payroll|contracts/i);
+    },
+  );
+
+  it("covers every read tool the role ships, so a new one cannot be left out", () => {
+    // The data pack reads the office's files, not the desk.
+    const reads = roleManifest.tools.filter(
+      (tool) => tool.replay === "safe" && tool.pack === undefined,
+    );
+    expect(FIGURES.map(([name]) => name)).toEqual(
+      expect.arrayContaining(reads.map((tool) => tool.name)),
+    );
+  });
+});
+
 const RELEASE = { draftId: "RD-102", recipients: [approver?.name ?? ""] };
 const REVISION = { lineId: "recurring-contracts", reason: "A client's contract ended" };
 

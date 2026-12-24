@@ -544,7 +544,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const flagTimesheet = defineTool({
     name: "flag_timesheet",
     description:
-      "Note a discrepancy on one employee's timesheet (a missing punch, hours that look wrong, a day that does not match the schedule) for the person who approves it. An internal note: it changes no hours and pays nothing. Unauthorised overtime needs no flag: prepare_pay_run notes it itself.",
+      "Note a discrepancy on one employee's timesheet (a missing punch, hours that look wrong, a day that does not match the schedule) for the person who approves it. Office staff may flag anyone's; a crew member only their own. An internal note: it changes no hours and pays nothing. Unauthorised overtime needs no flag: prepare_pay_run notes it itself.",
     parameters: obj({
       employee: str({ description: "The employee's name, as given" }),
       period: PERIOD,
@@ -556,6 +556,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       try {
         const flag = await desk.flagTimesheet(
           {
+            from: await from(api),
             employee: args.employee,
             reason: args.reason,
             ...(args.period === undefined ? {} : { period: args.period }),
@@ -578,14 +579,14 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const requestTimesheetApproval = defineTool({
     name: "request_timesheet_approval",
     description:
-      "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing or has not approved, so the pay run can be prepared. An internal nudge: it approves nothing.",
+      "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing or has not approved, so the pay run can be prepared. Only for office staff asking from inside the office; the desk refuses anyone else. An internal nudge: it approves nothing.",
     parameters: obj({ period: PERIOD }),
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
         const nudge = await desk.requestTimesheetApproval(
-          args.period === undefined ? {} : { period: args.period },
+          { from: await from(api), ...(args.period === undefined ? {} : { period: args.period }) },
           { requestId: requestId("nudge", api) },
         );
         return {

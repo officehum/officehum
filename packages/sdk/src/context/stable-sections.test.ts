@@ -78,6 +78,7 @@ describe("the stable-section check in checkAgent", () => {
     expect(await sectionIssues(bundle)).toEqual([
       'role › sample-desk › sections › agents_md: comes after the "today" section, which changes every day; register stable sections first so the prompt\'s start stays cacheable',
       'role › sample-desk › sections › skills: comes after the "today" section, which changes every day; register stable sections first so the prompt\'s start stays cacheable',
+      'role › sample-desk › sections › writing: comes after the "today" section, which changes every day; register stable sections first so the prompt\'s start stays cacheable',
       'role › sample-desk › sections › append_system: comes after the "today" section, which changes every day; register stable sections first so the prompt\'s start stays cacheable',
     ]);
   });

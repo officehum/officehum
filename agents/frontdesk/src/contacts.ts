@@ -6,6 +6,8 @@ import {
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { int, nul, obj, opt, str, union } from "@earendil-works/pi-schema";
+import type { SenderResolver } from "@officehum/sdk";
+import { customerView, nothingOfTheirs } from "./customer-view.js";
 
 export type Contact = {
   id: string;
@@ -129,8 +131,17 @@ function receiptResult(receipt: ContactReceipt) {
   };
 }
 
+/**
+ * What an outside customer's call reads when a detail it gives is on another contact: neither which
+ * detail nor whose, since either would tell them who is on the books.
+ */
+const DETAILS_NOT_USABLE =
+  "Nothing was saved: a person at the office has to check these details. Tell the sender a person will look at it, and nothing about why.";
+
+/** Refuses an email or phone another contact has. `outside`: the call's work is a customer's own. */
 function assertAvailableChannels(
   contacts: readonly Contact[],
+  outside: boolean,
   email: string | null,
   phone: string | null,
   exceptId?: string,
@@ -140,14 +151,18 @@ function assertAvailableChannels(
       ? undefined
       : contacts.find((contact) => contact.id !== exceptId && contact.email === email);
   if (duplicateEmail !== undefined) {
-    throw new Error(`Email is already used by ${duplicateEmail.id}.`);
+    throw new Error(
+      outside ? DETAILS_NOT_USABLE : `Email is already used by ${duplicateEmail.id}.`,
+    );
   }
   const duplicatePhone =
     phone === null
       ? undefined
       : contacts.find((contact) => contact.id !== exceptId && contact.phone === phone);
   if (duplicatePhone !== undefined) {
-    throw new Error(`Phone is already used by ${duplicatePhone.id}.`);
+    throw new Error(
+      outside ? DETAILS_NOT_USABLE : `Phone is already used by ${duplicatePhone.id}.`,
+    );
   }
 }
 
@@ -165,18 +180,25 @@ const UPDATE_PARAMETERS = obj({
   phone: opt(union([str(), nul()])),
 });
 
-/** Build the portable Front Desk contact tools; their only storage dependency is the invocation API. */
-export function contactTools(): ToolRegistration[] {
+/**
+ * Build the portable Front Desk contact tools; their only storage dependency is the invocation API.
+ * With a `sender`, a customer outside the office lists and corrects only their own contact.
+ */
+export function contactTools(sender?: SenderResolver): ToolRegistration[] {
   const list = defineTool({
     name: "list_contacts",
     description: "List current session contacts with exact IDs and profile revisions.",
     parameters: LIST_PARAMETERS,
     replay: "safe",
     execute: async (args, api, context) => {
+      const view = await customerView(sender, api);
       const query = args.query?.trim().toLowerCase() ?? "";
       const state = await api.snapshot(ContactsDoc, context);
       const contacts = (state?.contacts ?? [])
         .filter((contact) => {
+          // A customer outside the office is shown their own contact whatever they search for: it is all
+          // they may see, and a miss would read as if they had none.
+          if (view.outside) return view.owns(contact);
           if (query.length === 0) return true;
           return (
             contact.id === query ||
@@ -190,7 +212,15 @@ export function contactTools(): ToolRegistration[] {
           (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
         );
       return {
-        output: [{ type: "text" as const, text: displayContacts(contacts) }],
+        output: [
+          {
+            type: "text" as const,
+            text:
+              view.outside && contacts.length === 0
+                ? nothingOfTheirs("contact")
+                : displayContacts(contacts),
+          },
+        ],
         details: { contacts },
       };
     },
@@ -204,6 +234,7 @@ export function contactTools(): ToolRegistration[] {
     replay: "safe",
     executionMode: "parallel",
     execute: async (args, api, context) => {
+      const { outside } = await customerView(sender, api);
       const normalized = {
         name: normalizedName(args.name),
         email: args.email === undefined ? null : normalizedEmail(args.email),
@@ -221,7 +252,7 @@ export function contactTools(): ToolRegistration[] {
             throw new Error("This call identity was already used with different arguments.");
           return { contact: detached(prior.contact), replayed: true };
         }
-        assertAvailableChannels(state.contacts, normalized.email, normalized.phone);
+        assertAvailableChannels(state.contacts, outside, normalized.email, normalized.phone);
         const contact: Contact = {
           id: `contact-${state.nextId}`,
           ...normalized,
@@ -249,6 +280,7 @@ export function contactTools(): ToolRegistration[] {
       if (args.name === undefined && args.email === undefined && args.phone === undefined) {
         throw new Error("Provide at least one profile field to update.");
       }
+      const view = await customerView(sender, api);
       const id = normalizedText(args.id, "Contact ID", 254);
       const normalized = {
         id,
@@ -273,7 +305,11 @@ export function contactTools(): ToolRegistration[] {
             throw new Error("This call identity was already used with different arguments.");
           return { contact: detached(prior.contact), replayed: true };
         }
-        const contact = state.contacts.find((candidate) => candidate.id === id);
+        // Checked after the replay above: a customer who corrected their own address no longer owns the
+        // contact by the old one, and must still be given the receipt of the call that changed it.
+        const contact = state.contacts.find(
+          (candidate) => candidate.id === id && view.owns(candidate),
+        );
         if (contact === undefined) throw new Error(`Unknown contact ${id}.`);
         if (contact.revision !== args.expectedRevision) {
           throw new Error(
@@ -282,7 +318,7 @@ export function contactTools(): ToolRegistration[] {
         }
         const email = "email" in normalized ? normalized.email : contact.email;
         const phone = "phone" in normalized ? normalized.phone : contact.phone;
-        assertAvailableChannels(state.contacts, email, phone, id);
+        assertAvailableChannels(state.contacts, view.outside, email, phone, id);
         if ("name" in normalized) contact.name = normalized.name;
         if ("email" in normalized) contact.email = normalized.email;
         if ("phone" in normalized) contact.phone = normalized.phone;

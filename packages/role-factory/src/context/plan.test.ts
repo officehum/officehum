@@ -79,7 +79,7 @@ describe("context_plan in ROLE_SPEC.md", () => {
     );
     const manifest = manifestFromRoleSpec(spec);
     expect(manifest.contextPlan).toEqual({
-      promptBudgetTokens: 4000,
+      promptBudgetTokens: 4500,
       historyFilter: { keepRecentRounds: 2, keepCitedIds: true, maxToolResultTokens: 200 },
     });
     // C5 (masking) was declined, and retrieval, sub-agents and memory are shown but not built.

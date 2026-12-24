@@ -1009,7 +1009,7 @@ describe("sample-counts: a spec with a reviewed context plan", () => {
     generateRole(parsed(COUNTS_SPEC), dir);
     const manifest = asJson(dir, "officehum.json");
     expect(manifest.contextPlan).toEqual({
-      promptBudgetTokens: 4000,
+      promptBudgetTokens: 4500,
       historyFilter: { keepRecentRounds: 2, keepCitedIds: true, maxToolResultTokens: 200 },
     });
     expect(manifest.tools).toEqual([
@@ -1062,7 +1062,7 @@ describe("sample-counts: a spec with a reviewed context plan", () => {
     // The generated role.test.ts (two checks) and the two context checks.
     expect(output).toMatch(/Tests\s+4 passed/);
     // The measurement the context test prints, so a run shows how much room the budget leaves.
-    expect(output).toMatch(/30 rounds, budget 4000: largest request \d+ tokens with the plan/);
+    expect(output).toMatch(/30 rounds, budget 4500: largest request \d+ tokens with the plan/);
     console.info(/\d+ rounds, budget .*/.exec(output)?.[0]);
   }, 180_000);
 });

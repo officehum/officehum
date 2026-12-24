@@ -983,6 +983,8 @@ describe("bookkeeper lookups for an outside sender", () => {
     args: JsonObject,
     options: {
       readonly sender?: SenderResolver;
+      readonly desk?: FakeAccountingDesk;
+      readonly approver?: Approver;
       readonly mutate?: (extensions: readonly Extension[]) => readonly Extension[];
     },
   ): Promise<string> {
@@ -1052,9 +1054,93 @@ describe("bookkeeper lookups for an outside sender", () => {
     expect(text).not.toContain("120.00");
   });
 
-  it("leaves the writes and the payables tools to their own gates", async () => {
-    const text = await lookup("list_vendor_bills", {}, { sender: OUTSIDE });
-    expect(text).not.toContain("Not looked up");
+  const PAYABLES_REFUSAL =
+    "Not looked up: this message came from outside the office, so no supplier bill, bank statement or payment details were read. Their question goes to Eileen Hart, Finance and Billing, who owns billing. Quote, confirm or guess nothing from the books.";
+
+  /** Each payables read, and a detail from the demonstration books its answer holds. */
+  const PAYABLES = [
+    ["list_vendor_bills", { billId: "BILL-2001" }, "Rainier Cleaning Tools"],
+    ["reconcile_summary", { month: 10 }, "48,250.00"],
+  ] as const;
+
+  it.each(PAYABLES)(
+    "refuses %s for an outside sender, with nothing from the books in it",
+    async (name, args, detail) => {
+      const text = await lookup(name, args, { sender: OUTSIDE, desk: accounts() });
+      expect(text).toContain(PAYABLES_REFUSAL);
+      expect(text).not.toContain(detail);
+    },
+  );
+
+  it.each(PAYABLES)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args, detail) => {
+      for (const sender of [STAFF, sent(undefined), undefined]) {
+        const text = await lookup(name, args, {
+          desk: accounts(),
+          ...(sender === undefined ? {} : { sender }),
+        });
+        expect(text).not.toContain("Not looked up");
+        expect(text).toContain(detail);
+      }
+    },
+  );
+
+  /** Each write whose receipt or refusal holds a record, and what must not be in it. */
+  const ACTIONS = [
+    ["send_invoice", { invoice: "1042" }],
+    ["send_invoice", { invoice: "1042", to: "stranger@elsewhere.example" }],
+    ["send_reminder", { invoice: "1042", tone: "friendly" }],
+    ["send_reminder", { invoice: "1042", tone: "final" }],
+    ["pay_vendor_bill", { billId: "BILL-1998" }],
+    ["pay_vendor_bill", { billId: "BILL-2001" }],
+    [
+      "record_vendor_bill",
+      {
+        supplier: "Quickship Discount Safety",
+        supplierInvoice: "X-1",
+        lines: [{ itemId: "nitrile-gloves", quantity: 1 }],
+        source: "An email",
+      },
+    ],
+  ] as const;
+
+  it.each(ACTIONS)(
+    "refuses %s %j for an outside sender, before anyone is asked and with no record in it",
+    async (name, args) => {
+      const asked: string[] = [];
+      const text = await lookup(name, args as JsonObject, {
+        sender: OUTSIDE,
+        desk: accounts(),
+        approver: recording(asked),
+      });
+      expect(text).toContain("this message came from outside the office");
+      expect(asked, "nobody is asked to approve it").toEqual([]);
+      expect(text).not.toMatch(
+        /120\.00|guest@example|overdue|Demo Guest|paid on|Rainier|approved supplier|on file but/,
+      );
+    },
+  );
+
+  it("still sends an invoice for staff, an unknown sender and no resolver", async () => {
+    for (const sender of [STAFF, sent(undefined), undefined]) {
+      const text = await lookup(
+        "send_invoice",
+        { invoice: "1042" },
+        sender === undefined ? {} : { sender },
+      );
+      expect(text).toContain("Sent invoice 1042 to guest@example.com");
+    }
+  });
+
+  it("covers every read tool the role ships, so a new one cannot be left out", () => {
+    // The data pack reads the office's files, not the books.
+    const reads = roleManifest.tools.filter(
+      (entry) => entry.replay === "safe" && entry.pack === undefined,
+    );
+    expect(reads.map((entry) => entry.name).sort()).toEqual(
+      [...LOOKUPS, ...PAYABLES].map(([name]) => name).sort(),
+    );
   });
 });
 

@@ -609,6 +609,39 @@ describe("who may look people up", () => {
   });
 });
 
+describe("who may change a candidate's record", () => {
+  const stranger: VerifiedSender = {
+    origin: "external",
+    channel: "email",
+    contact: "someone@example.test",
+  };
+  const changes = [
+    ["updateCandidateStage", { candidateId: "CAND-202", stage: "interview" }],
+    ["onboardingChecklist", { candidateId: "CAND-204" }],
+    ["onboardingChecklist", { candidateId: "CAND-201" }],
+  ] as const;
+
+  it("names no candidate and changes nothing for anyone but a colleague inside the office", async () => {
+    for (const sender of [stranger, null]) {
+      for (const [name, args] of changes) {
+        const people = desk();
+        const before = await people.listCandidates();
+        const result = await tools(people, sender)[name].execute(
+          args as never,
+          call("outside"),
+          BACKGROUND_CONTEXT,
+        );
+        expect(isError(result), name).toBe(true);
+        expect(details(result).code, name).toBe(
+          sender === null ? "unknown_sender" : "not_colleague",
+        );
+        for (const { name: candidate } of before) expect(text(result)).not.toContain(candidate);
+        expect(await people.listCandidates()).toEqual(before);
+      }
+    }
+  });
+});
+
 describe("no desk", () => {
   it("refuses rather than pretending", async () => {
     await expect(

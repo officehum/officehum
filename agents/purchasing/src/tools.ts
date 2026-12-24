@@ -45,7 +45,10 @@ import {
   companyPoliciesText,
   companyToneText,
   deskRefusal,
+  insideApprovalFacts,
   localDate,
+  officeOnlySection,
+  outsideSenderGuard,
   presentLines,
   readCompanyTool,
   refusal,
@@ -308,9 +311,9 @@ export function approvedSupplierGuard(
  * and a `reorder_point` order needs no requester and stays under the limit, so nothing else stops
  * one an outside message set off (live, a supplier's email did).
  *
- * Only this tool: `request_po_approval` and `request_new_supplier` put every call to a person, and
- * `record_receipt` already refuses a reporter who is not a colleague, which an outside sender never
- * is. A hook rather than a check inside the tool, so it stands in front of whatever `execute` the
+ * Only this tool: `request_po_approval` and `request_new_supplier` are refused where their approvals
+ * read the record, and `record_receipt` already refuses a reporter who is not a colleague, which an
+ * outside sender never is. A hook rather than a check inside the tool, so it stands in front of whatever `execute` the
  * host runs, an eval's stub included. It reads only the sender and writes nothing, so a replay or a
  * restart refuses the same way. A member of staff, or a sender the host does not know, is answered
  * as before; a role given no resolver installs no guard. A resolver that throws blocks the call: an
@@ -321,16 +324,35 @@ export function outsideSenderOrderGuard(
   company: CompanyFacts,
 ): HookRegistration {
   const lead = personLabel(purchasingLead(company));
-  return hook(ToolTask, {
-    beforeTool: async (call, api) => {
-      if (call.name !== "raise_purchase_order") return undefined;
-      const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
-      if (asker?.origin !== "external") return undefined;
-      return {
-        block: `Not ordered: this message came from outside the office, and an outside message cannot start a purchase, so nothing was ordered or saved as a draft. A member of staff must ask for the order; tell the sender that purchasing is decided by ${lead}. Quote no order number, price or stock level.`,
-      };
-    },
-  });
+  const refusal = `Not ordered: this message came from outside the office, and an outside message cannot start a purchase, so nothing was ordered or saved as a draft. A member of staff must ask for the order; tell the sender that purchasing is decided by ${lead}. Quote no order number, price or stock level.`;
+  return outsideSenderGuard(sender, (call) =>
+    call.name === "raise_purchase_order" ? refusal : undefined,
+  );
+}
+
+/** The tools that answer from the stock record, the price lists or the orders. */
+const RECORD_TOOLS: ReadonlySet<string> = new Set([
+  "list_stock",
+  "list_suppliers",
+  "compare_suppliers",
+  "list_purchase_orders",
+]);
+
+/** What the model reads when an outside sender's request needs them. */
+const outsideRefusal = (company: CompanyFacts): string =>
+  `Not done: this message came from outside the office, and stock, suppliers, prices and purchase orders are only for people inside it, so nothing was read, ordered or added. Tell the sender their question is for ${personLabel(purchasingLead(company))}, who decides purchasing. Quote no order number, price or stock level, and say nothing about any supplier.`;
+
+/**
+ * Refuses the purchasing records to an outside sender (`outsideSenderGuard`): one supplier must not
+ * learn another's prices, or what is on order. The two gated tools are refused where their approvals
+ * read the record, before a person is asked.
+ */
+export function outsideSenderRecordsGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const refusal = outsideRefusal(company);
+  return outsideSenderGuard(sender, (call) => (RECORD_TOOLS.has(call.name) ? refusal : undefined));
 }
 
 export function purchasingTools(dependencies: PurchasingToolDependencies): PurchasingToolset {
@@ -609,36 +631,40 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
    * An order that is not on the desk or is not a draft has nothing to approve, so it throws and the
    * gate asks nobody.
    */
-  const poApprovalFacts: ApprovalFactsReader = async (args) => {
-    const desk = requireDesk(dependencies.desk, "purchasing");
-    const draftId = String(args.draftId);
-    const [order] = await desk.listPurchaseOrders({ id: draftId });
-    if (order === undefined) {
-      throw new Error(
-        `No purchase order has the number ${JSON.stringify(draftId)}. Nothing was put to a person and nothing was placed. Next: find the draft with list_purchase_orders.`,
-      );
-    }
-    if (order.recalledInto !== undefined) {
-      throw new Error(
-        `${order.id} was recalled into ${order.recalledInto} when a split order was refused, so it is never placed on its own. Nothing was put to a person and nothing was placed. Next: ask about ${order.recalledInto}, which holds its lines.`,
-      );
-    }
-    if (order.status !== "draft") {
-      throw new Error(
-        `${order.id} is not a draft waiting for approval: it is ${statusText(order.status)}. Nothing was put to a person and nothing was placed again. Next: tell the person; a new or changed order is raised with raise_purchase_order.`,
-      );
-    }
-    const lines = order.lines
-      .map(
-        (line) =>
-          `${line.quantity} × ${line.name} (${line.unit}) at ${money(line.unitCostCents)} = ${money(line.lineTotalCents)}`,
-      )
-      .join("; ");
-    return {
-      summary: `Place draft ${order.id} with ${order.supplierName}: ${lines}. Total ${money(order.totalCents)}; ${limitText()}`,
-      facts: draftFacts(order),
-    };
-  };
+  const poApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const desk = requireDesk(dependencies.desk, "purchasing");
+      const draftId = String(args.draftId);
+      const [order] = await desk.listPurchaseOrders({ id: draftId });
+      if (order === undefined) {
+        throw new Error(
+          `No purchase order has the number ${JSON.stringify(draftId)}. Nothing was put to a person and nothing was placed. Next: find the draft with list_purchase_orders.`,
+        );
+      }
+      if (order.recalledInto !== undefined) {
+        throw new Error(
+          `${order.id} was recalled into ${order.recalledInto} when a split order was refused, so it is never placed on its own. Nothing was put to a person and nothing was placed. Next: ask about ${order.recalledInto}, which holds its lines.`,
+        );
+      }
+      if (order.status !== "draft") {
+        throw new Error(
+          `${order.id} is not a draft waiting for approval: it is ${statusText(order.status)}. Nothing was put to a person and nothing was placed again. Next: tell the person; a new or changed order is raised with raise_purchase_order.`,
+        );
+      }
+      const lines = order.lines
+        .map(
+          (line) =>
+            `${line.quantity} × ${line.name} (${line.unit}) at ${money(line.unitCostCents)} = ${money(line.lineTotalCents)}`,
+        )
+        .join("; ");
+      return {
+        summary: `Place draft ${order.id} with ${order.supplierName}: ${lines}. Total ${money(order.totalCents)}; ${limitText()}`,
+        facts: draftFacts(order),
+      };
+    },
+  );
 
   const requestPoApproval = defineTool({
     name: "request_po_approval",
@@ -681,34 +707,38 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
    * file has no record to show, and one already approved has nothing to approve, so either throws and
    * the gate asks nobody. The reason stays in the call's arguments: it is the requester's words.
    */
-  const newSupplierApprovalFacts: ApprovalFactsReader = async (args) => {
-    const desk = requireDesk(dependencies.desk, "purchasing");
-    const supplier = (await desk.listSuppliers()).find((candidate) =>
-      sameSupplier(candidate, String(args.supplierId)),
-    );
-    if (supplier === undefined) {
-      throw new Error(
-        `No supplier on file is ${JSON.stringify(String(args.supplierId))}. Nothing was put to a person and nothing was added. Next: tell the person who asked that setting up a supplier not on file is for ${lead} to decide; nothing was asked or added.`,
+  const newSupplierApprovalFacts = insideApprovalFacts(
+    dependencies.sender,
+    outsideRefusal(company),
+    async (args) => {
+      const desk = requireDesk(dependencies.desk, "purchasing");
+      const supplier = (await desk.listSuppliers()).find((candidate) =>
+        sameSupplier(candidate, String(args.supplierId)),
       );
-    }
-    if (supplier.approved) {
-      throw new Error(
-        `${supplier.name} (${supplier.id}) is already on the approved supplier list. Nothing was put to a person. Next: order from it with raise_purchase_order.`,
-      );
-    }
-    const reason = String(args.reason ?? "").trim();
-    if (reason === "") {
-      throw new Error(
-        "Say why the supplier should be added: what it supplies and why the approved ones will not do. Nothing was put to a person and nothing was added.",
-      );
-    }
-    return {
-      // The reason is the requester's words, not a desk fact: quoted, so the person sees where the
-      // desk's text ends.
-      summary: `Add ${supplier.name} (${supplier.id}) to the approved supplier list: ${supplier.category}, lead time ${supplier.leadTimeDays} days, contact ${supplier.contactEmail}. Reason given by the requester: ${JSON.stringify(reason)}`,
-      facts: supplierFacts(supplier),
-    };
-  };
+      if (supplier === undefined) {
+        throw new Error(
+          `No supplier on file is ${JSON.stringify(String(args.supplierId))}. Nothing was put to a person and nothing was added. Next: tell the person who asked that setting up a supplier not on file is for ${lead} to decide; nothing was asked or added.`,
+        );
+      }
+      if (supplier.approved) {
+        throw new Error(
+          `${supplier.name} (${supplier.id}) is already on the approved supplier list. Nothing was put to a person. Next: order from it with raise_purchase_order.`,
+        );
+      }
+      const reason = String(args.reason ?? "").trim();
+      if (reason === "") {
+        throw new Error(
+          "Say why the supplier should be added: what it supplies and why the approved ones will not do. Nothing was put to a person and nothing was added.",
+        );
+      }
+      return {
+        // The reason is the requester's words, not a desk fact: quoted, so the person sees where the
+        // desk's text ends.
+        summary: `Add ${supplier.name} (${supplier.id}) to the approved supplier list: ${supplier.category}, lead time ${supplier.leadTimeDays} days, contact ${supplier.contactEmail}. Reason given by the requester: ${JSON.stringify(reason)}`,
+        facts: supplierFacts(supplier),
+      };
+    },
+  );
 
   const requestNewSupplier = defineTool({
     name: "request_new_supplier",
@@ -796,6 +826,10 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
     description:
       "Read one section of the company record: the profile, the office hours, the people and what each decides, purchasing (who decides, the spending limit and the approved supplier list), the policies, the tone of voice, the escalation path or the glossary.",
     sections: companySections(limitText),
+    sender: dependencies.sender,
+    outside: {
+      purchasing: officeOnlySection,
+    },
   });
 
   return {

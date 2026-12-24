@@ -27,6 +27,7 @@ import {
   type DefinedRole,
   declaredFacts,
   defineRole,
+  type SenderResolver,
 } from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
@@ -139,6 +140,12 @@ export interface SalesOptions {
    * its own clock and ignores this.
    */
   readonly now?: () => Date;
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office reaches
+   * only the leads under their own address, and those leads' quotes. Omitted: every sender is unknown,
+   * and reaches the whole pipeline.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function sales(options: SalesOptions = {}): DefinedRole {
@@ -162,7 +169,12 @@ export default function sales(options: SalesOptions = {}): DefinedRole {
   // resolves, and the desk then holds every quote for a person rather than guessing one.
   let role: DefinedRole | undefined;
   const limits = () => role?.current().limits ?? {};
-  const tools = salesTools({ desk, company, limits });
+  const tools = salesTools({
+    desk,
+    company,
+    limits,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -198,7 +210,7 @@ export default function sales(options: SalesOptions = {}): DefinedRole {
       ),
     },
     // A won or lost deal is reopened only by a person: refused in front of any CRM, a host's included.
-    hooks: [closedDealGuard(desk)],
+    hooks: [closedDealGuard(desk, options.sender)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

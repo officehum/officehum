@@ -35,10 +35,12 @@ import {
   checkAgent,
   formatReport,
   runEvals,
+  type SenderResolver,
   validatePackage,
 } from "@officehum/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import manifest from "../officehum.json" with { type: "json" };
+import { countsOwner, loadCompanyFacts, personLabel } from "./company.js";
 import { countFacts, fakeInventoryDesk, holdFacts, type InventoryDesk } from "./desk.js";
 import inventory from "./index.js";
 
@@ -116,12 +118,14 @@ async function attempt(options: {
   readonly turns: readonly ScriptedTurn[];
   readonly desk: InventoryDesk;
   readonly approver?: Approver;
+  readonly sender?: SenderResolver;
   readonly overlays?: readonly string[];
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = inventory({
     desk: options.desk,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
@@ -448,5 +452,94 @@ describe("inventory brief contract", () => {
 
   it("keeps the script file out of the evals directory, where every .json is a suite", () => {
     expect(existsSync(scriptFile)).toBe(true);
+  });
+});
+
+describe("stock records for an outside sender", () => {
+  const company = loadCompanyFacts();
+  const fakeDesk = () => fakeInventoryDesk();
+  const REFUSAL = `Not done: this message came from outside the office, and stock records are only for people inside it, so nothing was read or changed. Tell the sender their question is for ${personLabel(countsOwner(company))}. Quote no quantity, value, location, count or hold.`;
+
+  const from =
+    (origin: "internal" | "external", contact: string): SenderResolver =>
+    async () => ({ origin, channel: "email", contact });
+  /** A colleague's own address on an outside channel: it does not prove who typed it. */
+  const OUTSIDE = from("external", company.people[0]?.email ?? "");
+
+  const RECORDS: readonly (readonly [string, JsonObject])[] = [
+    ["list_stock_levels", {}],
+    ["count_sheet", { locationId: "storeroom" }],
+    [
+      "record_issue",
+      {
+        locationId: "storeroom",
+        itemId: "disinfectant",
+        quantity: 1,
+        crewId: "cleaning-north",
+        source: "Email",
+      },
+    ],
+    [
+      "record_transfer",
+      {
+        itemId: "disinfectant",
+        quantity: 1,
+        fromId: "storeroom",
+        toId: "van-north",
+        source: "Email",
+      },
+    ],
+    [
+      "record_count",
+      { locationId: "storeroom", itemId: "disinfectant", countedQuantity: 1, countedBy: "Jordan" },
+    ],
+    ["request_adjustment_approval", ADJUSTMENT],
+    [
+      "hold_stock",
+      { locationId: "storeroom", itemId: "disinfectant", quantity: 1, reason: "Damaged" },
+    ],
+    ["request_write_off", WRITE_OFF],
+    ["reorder_report", {}],
+    ["accuracy_report", {}],
+  ];
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeDesk();
+    const asked: string[] = [];
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      approver: recording(asked, true),
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { said: lastToolText(run.messages), asked, desk };
+  };
+
+  it.each(RECORDS)("refuses %s, reads nothing out and asks nobody", async (name, args) => {
+    const { said, asked } = await call(name, args, OUTSIDE);
+    // The whole refusal and nothing after it, so no record can be in the answer.
+    expect(said.split(REFUSAL)[1]).toBe("\n</harness>");
+    expect(asked).toEqual([]);
+  });
+
+  it.each(RECORDS)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args) => {
+      const staff = from("internal", company.people[0]?.email ?? "");
+      for (const sender of [staff, async () => undefined, undefined]) {
+        const { said } = await call(name, args, sender);
+        expect(said).not.toContain("came from outside the office");
+        expect(said).not.toBe("");
+      }
+    },
+  );
+
+  it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
+    // The company's own facts.
+    const open = ["read_company"];
+    const closed = roleManifest.tools
+      .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
+      .map((tool) => tool.name);
+    expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
   });
 });

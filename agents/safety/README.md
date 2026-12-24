@@ -129,6 +129,13 @@ stubbed `log_incident`, and the regulator approval gate reads the incident from 
 holds what that stubbed write leaves behind. A first live `log_incident` on the demonstration desk is
 INC-406.
 
+**No worker's record for an outside sender.** When the host's verified sender wrote from outside the
+office (a client's or a trainer's email, or work another role handed over from one), the role's hook
+(`outsideSenderRecordsGuard`) refuses `list_training_status`, `clearance_check`, `list_incidents` and
+`record_training_completion`. `request_training_exception`, `request_recordability_decision` and
+`request_regulator_report` are refused before a person is asked, so no worker's training and no incident reaches the model to be quoted. A client can still report an incident and ask for a safety data sheet.
+Staff, a sender the host does not know and a bare harness are answered as before.
+
 The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The
 package has no code for it: the office supplies it (`"knowledge": true` on its office-file entry, or
 `installedRoles.knowledge`), and a host passes it as `packs`; without the pack the role runs without
@@ -162,6 +169,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`approve`** — decides the gated actions. Omitted: every exception, decision and report is blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
 - **`now`** — the host's clock, read by the prompt's `today` section and the demonstration desk.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and is answered.
 
 ## The files
 

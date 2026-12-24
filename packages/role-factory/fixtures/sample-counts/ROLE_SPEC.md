@@ -75,9 +75,9 @@ context_profile:
 context_plan:
   - rule: C1
     technique: promptBudgetTokens
-    reason: Every role keeps the prompt it sends every turn small and stable, so it is held to 4,000 tokens and its skills are read only as needed.
+    reason: Every role keeps the prompt it sends every turn small and stable, so it is held to 4,500 tokens and its skills are read only as needed.
     accepted: true
-    config: 4000
+    config: 4500
   - rule: C5
     technique: maskAmounts
     reason: Its answers contain exact figures, so sample amounts in its skills are masked and it takes every figure from a tool or the engine, with its source.

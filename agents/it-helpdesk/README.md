@@ -91,6 +91,8 @@ colleague on the company record writing from inside the office (`unknown_sender`
 otherwise). `list_my_access`, `send_password_reset` and `request_sign_in_method_change` act on the
 sender's own account; their optional `person` argument exists so the desk can refuse anyone else
 (`someone_else`) whether or not that person exists, which says nothing about their account.
+A sender who wrote from outside the office is refused `read_company`'s `it` section, which says which
+access groups carry administrator rights.
 
 **Nothing secret leaves the desk.** A reset goes to the address on file, which no receipt carries; no
 tool returns a password, a link or a code, and `read_company` prints names and titles only.

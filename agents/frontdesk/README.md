@@ -144,6 +144,24 @@ Because a Messenger is optional, the role stays portable: with no transport `sen
 `reply_message` are still registered and each refuses with a clear error, rather than the package
 reaching for one.
 
+## A customer outside the office
+
+When the host's verified sender wrote from outside the office (`origin: "external"`), including work
+another role handed over from such a message, the desk shows them their own contact, the bookings
+linked to it, and nobody else's. Their contact is the one that carries the exact address or number they
+wrote from. A booking holds a name and no address, so one made without a `contactId` is not shown to
+them: a person has to find it. They can correct only that contact and move or cancel only those
+bookings, still with a person's approval, and a refusal never says whose record it was. A booking or
+an email for somebody else's contact is refused like one for a contact that does not exist. Those
+refusals come from a hook that runs before the approval (`src/customer-guard.ts`), so nobody is asked
+about them. Giving an email or phone that another contact has saves nothing and says only that a person
+has to check the details, not which detail or whose; that it was refused at all still differs from a
+save. The open calendar and a new booking stay available to everyone. `src/customer-view.ts` holds the
+rule.
+
+The factory takes the sender as `sender`. Omitted, every sender is unknown, and staff and unknown
+senders reach every record as before.
+
 ## Approval gates
 
 The manifest declares eight approvals; the ones that are conditional use code conditions that read
@@ -207,6 +225,7 @@ the first contact with a new destination and each inbound reply wait for an appr
 | `src/index.ts` | The factory and the calendar tools (the discount condition is manifest data) |
 | `src/bookings.ts` | The `frontdesk.bookings` document: the discount a booking was made with |
 | `src/contacts.ts` | The `frontdesk.contacts` document and the contact tools |
+| `src/customer-view.ts` | Which contacts and bookings a customer outside the office may reach |
 | `src/messaging.ts` | Outbound messaging and the first-contact condition |
 | `src/replies.ts` | Inbound threaded replies and the inbound conversation guard |
 | `evals/situations.json` | The eval scenarios |

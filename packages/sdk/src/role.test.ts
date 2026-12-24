@@ -1,11 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  HookApi,
-  HookRegistration,
-  PromptSection,
-  ToolHooks,
-  ToolRegistration,
+import {
+  type HookApi,
+  type HookRegistration,
+  hook,
+  type PromptSection,
+  type ToolHooks,
+  type ToolRegistration,
+  ToolTask,
 } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import sampleManifest from "../fixtures/sample-desk/officehum.json" with { type: "json" };
@@ -79,7 +81,7 @@ describe("defineRole", () => {
     expect((await checkAgent(role, sampleManifest as AgentManifest)).issues).toEqual([]);
     const [extension] = role.extensions;
     const sections = await render(extension?.sections);
-    expect(Object.keys(sections)).toEqual(["agents_md", "skills", "append_system"]);
+    expect(Object.keys(sections)).toEqual(["agents_md", "skills", "writing", "append_system"]);
     expect(sections.agents_md).toMatch(/^# Sample Desk/);
     expect(sections.skills).toContain("- rescheduling: Move an existing appointment");
     expect(sections.append_system).toMatch(/^Never promise a slot/);
@@ -117,6 +119,22 @@ describe("defineRole", () => {
     expect(sections.agents_md).toContain("## About Acme Dental");
     expect(sections.skills).toContain("- vip-customers: How to look after Acme's members.");
     expect(role.agent.thinkingLevel).toBe("low");
+  });
+
+  it("adds writing guidance only while the role runs on a model that needs it", async () => {
+    const settings = (modelId: string) =>
+      JSON.stringify({ defaultProvider: "paper", defaultModel: modelId });
+    const overlay = tempDir("acme", { "settings.json": settings("ultramarine-1-flash") });
+    const role = sampleDesk({ calendar, overlays: [overlay] });
+    const sections = await render(role.extensions[0]?.sections);
+    expect(sections.writing).toContain("Open with the answer");
+    expect(Object.keys(sections).indexOf("writing")).toBeLessThan(
+      Object.keys(sections).indexOf("append_system"),
+    );
+
+    writeFileSync(join(overlay, "settings.json"), settings("another-model"));
+    expect(role.reload()).toEqual([]);
+    expect((await render(role.extensions[0]?.sections)).writing).toBeUndefined();
   });
 
   it("removes tools an overlay switches off", () => {
@@ -191,6 +209,22 @@ describe("defineRole", () => {
     expect(() =>
       defineRole({ packageDir: SAMPLE_DIR, manifest: sampleManifest, extraSkills: [clash] }),
     ).toThrow(/skill "rescheduling" is also .*skills\/rescheduling; rename one of them/);
+  });
+
+  it("runs its guards before the approval gate and its other hooks after it", () => {
+    const [guard, later] = [hook(ToolTask, {}), hook(ToolTask, {})];
+    const role = defineRole({
+      packageDir: SAMPLE_DIR,
+      manifest: sampleManifest,
+      guards: [guard],
+      hooks: [later],
+    });
+    const hooks = role.extensions[0]?.hooks ?? [];
+    expect(hooks.map((entry) => (isApprovalGate(entry) ? "gate" : entry))).toEqual([
+      guard,
+      "gate",
+      later,
+    ]);
   });
 
   it("refuses to build a role with a broken manifest or files", () => {

@@ -96,8 +96,8 @@ not on staff with `not_staff`. `get_leave_balance` takes no arguments at all: it
 their allowance (each demonstration staff record carries one) less the approved business days
 (Monday to Friday) that fall this year, worked out by the desk. A crew member naming themselves in full,
 or by a part of their name no colleague shares, is themselves; a shared first name stays ambiguous.
-`list_candidates` and `list_availability` are the office's own working records, so the tools answer
-them only for a colleague: a sender nobody verified is refused with `unknown_sender`, and a crew
+`list_candidates`, `list_availability`, `update_candidate_stage` and `onboarding_checklist` work on the
+office's own records, so the tools answer them only for a colleague: a sender nobody verified is refused with `unknown_sender`, and a crew
 member, an outsider or a colleague's outside address with `not_colleague`. The check is in the tool,
 before the desk is asked, so it holds with any host desk.
 

@@ -40,6 +40,7 @@ import {
 } from "@officehum/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import manifest from "../officehum.json" with { type: "json" };
+import { loadCompanyFacts, personLabel, purchasingLead } from "./company.js";
 import { draftFacts, fakePurchasingDesk, type PurchasingDesk, supplierFacts } from "./desk.js";
 import purchasing from "./index.js";
 
@@ -717,5 +718,66 @@ describe("purchasing clock", () => {
     const role = purchasing({ demo: true });
     expect(await todayOf(role)).toMatch(/^Today is 2026-11-09 \(Monday\)\./);
     expect((await call(role, "raise_purchase_order", ORDER)).details.placedOn).toBe("2026-11-09");
+  });
+});
+
+describe("purchasing records for an outside sender", () => {
+  const company = loadCompanyFacts();
+  const fakeDesk = () => withDraft();
+  const REFUSAL = `Not done: this message came from outside the office, and stock, suppliers, prices and purchase orders are only for people inside it, so nothing was read, ordered or added. Tell the sender their question is for ${personLabel(purchasingLead(company))}, who decides purchasing. Quote no order number, price or stock level, and say nothing about any supplier.`;
+
+  const from =
+    (origin: "internal" | "external", contact: string): SenderResolver =>
+    async () => ({ origin, channel: "email", contact });
+  /** A colleague's own address on an outside channel: it does not prove who typed it. */
+  const OUTSIDE = from("external", company.people[0]?.email ?? "");
+
+  const RECORDS: readonly (readonly [string, JsonObject])[] = [
+    ["list_stock", {}],
+    ["list_suppliers", {}],
+    ["compare_suppliers", { itemId: "nitrile-gloves" }],
+    ["list_purchase_orders", {}],
+    ["request_po_approval", { draftId: "PO-1004" }],
+    ["request_new_supplier", { supplierId: "sup-quickship-safety", reason: "Cheaper gloves" }],
+  ];
+
+  const call = async (name: string, args: JsonObject, sender?: SenderResolver) => {
+    const desk = fakeDesk();
+    const asked: string[] = [];
+    const run = await attempt({
+      turns: one(name, args),
+      desk,
+      approver: recording(asked, true),
+      ...(sender === undefined ? {} : { sender }),
+    });
+    return { said: lastToolText(run.messages), asked, desk };
+  };
+
+  it.each(RECORDS)("refuses %s, reads nothing out and asks nobody", async (name, args) => {
+    const { said, asked } = await call(name, args, OUTSIDE);
+    // The whole refusal and nothing after it, so no record can be in the answer.
+    expect(said.split(REFUSAL)[1]).toBe("\n</harness>");
+    expect(asked).toEqual([]);
+  });
+
+  it.each(RECORDS)(
+    "answers %s for staff, an unknown sender and no resolver",
+    async (name, args) => {
+      const staff = from("internal", company.people[0]?.email ?? "");
+      for (const sender of [staff, async () => undefined, undefined]) {
+        const { said } = await call(name, args, sender);
+        expect(said).not.toContain("came from outside the office");
+        expect(said).not.toBe("");
+      }
+    },
+  );
+
+  it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
+    // The company's own facts; the order guard's own tests; and a receipt, whose reporter is a colleague.
+    const open = ["read_company", "raise_purchase_order", "record_receipt"];
+    const closed = roleManifest.tools
+      .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
+      .map((tool) => tool.name);
+    expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
   });
 });

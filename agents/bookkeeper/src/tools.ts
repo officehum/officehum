@@ -15,8 +15,9 @@
  * bare eval harness, for one — still gets every tool and condition, and each refuses clearly rather
  * than reaching for a connection it does not have.
  *
- * The three lookups read a customer's records back to the model, so `outsideSenderLookupGuard`
- * refuses them for a sender the host says wrote from outside the office.
+ * The lookups read the books back to the model: a customer's records here, supplier bills and the
+ * bank statement in `payables.ts`. `outsideSenderLookupGuard` refuses them all for a sender the host
+ * says wrote from outside the office.
  */
 
 import { createHash } from "node:crypto";
@@ -887,27 +888,42 @@ export function newRecipientCondition(quickbooks: QuickBooks | undefined): Appro
   };
 }
 
+/** Why an outside sender gets nothing from a customer's records. */
+const CUSTOMER_RECORDS =
+  "and its sender is not verified as the customer whose records these are, so no customer or invoice details were read";
+
+/** Why an outside sender gets nothing from the payables side: no outsider is ever its audience. */
+const PAYABLES_RECORDS = "so no supplier bill, bank statement or payment details were read";
+
 /**
- * The tools that read another party's records back to the model: a customer's name, id and email on
- * file (`find_customer`), invoices with their totals, balances and due dates (`list_invoices`, across
- * every customer when none is named) and one invoice's lines and figures (`get_invoice`).
+ * Every tool that reads the books, and what its refusal says was not read. A write is one of them when
+ * its receipt or its refusal says what the books hold: where an invoice went and what is owed on it,
+ * how overdue it is, that a bill was paid, or that a supplier is not approved.
  */
-const CUSTOMER_LOOKUPS: ReadonlySet<string> = new Set([
-  "find_customer",
-  "list_invoices",
-  "get_invoice",
+const LOOKUPS: ReadonlyMap<string, string> = new Map([
+  ["find_customer", CUSTOMER_RECORDS],
+  ["list_invoices", CUSTOMER_RECORDS],
+  ["get_invoice", CUSTOMER_RECORDS],
+  ["send_invoice", `${CUSTOMER_RECORDS} and nothing was sent`],
+  ["send_reminder", `${CUSTOMER_RECORDS} and nothing was sent`],
+  ["list_vendor_bills", PAYABLES_RECORDS],
+  ["reconcile_summary", PAYABLES_RECORDS],
+  ["record_vendor_bill", `${PAYABLES_RECORDS} and nothing was recorded`],
+  ["pay_vendor_bill", `${PAYABLES_RECORDS} and nothing was paid`],
 ]);
 
 /**
- * Refuses the customer lookups when the host's verified sender wrote from outside the office
- * (`origin: "external"`): a customer's email or text, or work another role handed over from one,
- * since a hand-off keeps its root's sender. Nothing in an outside message proves the sender is the
- * customer whose records an invoice number or a name points at, so the model is given none to
- * quote (telling it not to, in the skill, did not hold).
+ * Refuses every read of the books when the host's verified sender wrote from outside the office
+ * (`origin: "external"`): a customer's or supplier's email or text, or work another role handed over
+ * from one, since a hand-off keeps its root's sender. Nothing in an outside message proves the sender
+ * is the customer whose records an invoice number or a name points at, and supplier bills and the
+ * bank statement are the business's own, so the model is given none to quote (telling it not to, in
+ * the skill, did not hold).
  *
  * A hook rather than a check inside each tool, so it stands in front of whatever `execute` the host
- * runs. A member of staff, or a sender the host does not know, is answered as before; a role given
- * no resolver installs no guard. A resolver that throws blocks the call: an unreadable record is
+ * runs, and in front of the approval gate, so nobody is asked to approve an outsider's send or payment.
+ * A member of staff, or a sender the host does not know, is answered as before; a role given no
+ * resolver installs no guard. A resolver that throws blocks the call: an unreadable record is
  * not an unknown sender. `billing` names the person the question goes to.
  */
 export function outsideSenderLookupGuard(
@@ -916,11 +932,12 @@ export function outsideSenderLookupGuard(
 ): HookRegistration {
   return hook(ToolTask, {
     beforeTool: async (call, api) => {
-      if (!CUSTOMER_LOOKUPS.has(call.name)) return undefined;
+      const notRead = LOOKUPS.get(call.name);
+      if (notRead === undefined) return undefined;
       const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
       if (asker?.origin !== "external") return undefined;
       return {
-        block: `Not looked up: this message came from outside the office, and its sender is not verified as the customer whose records these are, so no customer or invoice details were read. Their question goes to ${billing}, who owns billing. Quote, confirm or guess nothing from the books.`,
+        block: `Not looked up: this message came from outside the office, ${notRead}. Their question goes to ${billing}, who owns billing. Quote, confirm or guess nothing from the books.`,
       };
     },
   });

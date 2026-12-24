@@ -25,11 +25,17 @@
  */
 
 import { fileURLToPath } from "node:url";
-import { type Approver, type DefinedRole, defineRole, type ToolPack } from "@officehum/sdk";
+import {
+  type Approver,
+  type DefinedRole,
+  defineRole,
+  type SenderResolver,
+  type ToolPack,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeQualityDesk, type QualityDesk } from "./desk.js";
-import { qualityTools } from "./tools.js";
+import { outsideSenderRecordsGuard, qualityTools } from "./tools.js";
 
 export {
   type ChecklistItem,
@@ -90,6 +96,7 @@ export {
 } from "./desk.js";
 export {
   type CompanySection,
+  outsideSenderRecordsGuard,
   PASS_SCORE_LIMIT,
   type QualityToolDependencies,
   type QualityToolset,
@@ -128,6 +135,12 @@ export interface QualityOptions {
    * without it.
    */
   readonly packs?: readonly ToolPack[];
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office is given
+   * no inspection and no report, and may only have a complaint recorded at a site whose
+   * `contactEmail` is their own. Omitted: every sender is unknown, and is answered.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function quality(options: QualityOptions = {}): DefinedRole {
@@ -146,7 +159,12 @@ export default function quality(options: QualityOptions = {}): DefinedRole {
   // no limit resolves, and the desk then scores without judging rather than guessing a pass mark.
   let role: DefinedRole | undefined;
   const limits = () => role?.current().limits ?? {};
-  const tools = qualityTools({ desk, company, limits });
+  const tools = qualityTools({
+    desk,
+    company,
+    limits,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -170,6 +188,9 @@ export default function quality(options: QualityOptions = {}): DefinedRole {
     // only the report: the gate reads its cause, action and verification from the desk, shows them
     // to the person and hands them to the tool on a yes, so the desk closes only what they saw.
     approvalFacts: { close_nonconformance: tools.closureApprovalFacts },
+    ...(options.sender === undefined
+      ? {}
+      : { hooks: [outsideSenderRecordsGuard(options.sender, company)] }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

@@ -41,6 +41,7 @@ import {
   companyPeopleText,
   companyToneText,
   deskRefusal,
+  officeOnlySection,
   readCompanyTool,
   refusal,
   requestId,
@@ -839,6 +840,8 @@ export function itHelpdeskTools(dependencies: ItHelpdeskToolDependencies): ItHel
     description:
       "Read one section of the company record: the profile, the hours, the people (names, titles and what each decides), it (who decides IT and purchases, the systems and their owners, the access groups and which carry administrator rights), the tone of voice, the escalation path or the glossary.",
     sections: COMPANY_SECTIONS,
+    sender: dependencies.sender,
+    outside: { it: officeOnlySection },
   });
 
   return {

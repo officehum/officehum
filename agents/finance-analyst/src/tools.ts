@@ -280,6 +280,51 @@ export function explanationSenderGuard(
   });
 }
 
+/** The tools whose answer, or whose refusal, puts the company's figures in front of the model. */
+const FIGURE_TOOLS: ReadonlySet<string> = new Set([
+  "list_periods",
+  "budget_vs_actual",
+  "margin_by_service",
+  "receivables_aging",
+  "cash_forecast",
+  // Its refusal names each unexplained variance and its amount.
+  "save_report_draft",
+  // Their refusals name the drafts, who a report was released to, and every budget line.
+  "request_report_release",
+  "request_budget_revision",
+]);
+
+/**
+ * Refuses every read of the company's figures when the host's verified sender wrote from outside the
+ * office (`origin: "external"`): a lender's or supplier's email, or work another role handed over
+ * from one, since a hand-off keeps its root's sender. Sending financials outside the company is a
+ * person's decision, so the model is given none to quote. `read_company` is refused for its budget
+ * section only.
+ *
+ * A hook rather than a check inside each tool, so it stands in front of whatever `execute` the host
+ * runs, and in front of the approval gate, so nobody is asked about an outsider's release or budget
+ * revision. A member of staff, or a sender the host does not know, is answered as before. A resolver that throws blocks the
+ * call: an unreadable record is not an unknown sender.
+ */
+export function outsideSenderFiguresGuard(
+  sender: SenderResolver,
+  company: CompanyFacts,
+): HookRegistration {
+  const decider = personLabel(budgetApprover(company), "the person who approves the budget");
+  return hook(ToolTask, {
+    beforeTool: async (call, api) => {
+      const { section } = call.arguments as Readonly<Record<string, unknown>>;
+      const budget = call.name === "read_company" && section === "budget";
+      if (!budget && !FIGURE_TOOLS.has(call.name)) return undefined;
+      const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
+      if (asker?.origin !== "external") return undefined;
+      return {
+        block: `Not done: this message came from outside the office, and the company's figures are only for people inside it, so no figure was read and nothing was saved. Sending anything financial outside the company is ${decider}'s decision: tell the sender so. Quote, confirm or guess no figure.`,
+      };
+    },
+  });
+}
+
 /**
  * Builds the ten tools over one desk and one company. Every one is plain Pi Durable: they install
  * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.

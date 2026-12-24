@@ -96,6 +96,20 @@ call names another date or reason. A gated call that carries no approved facts i
 nobody was asked and there is nothing to compare. The desk still checks the overtime figure and the
 new date itself.
 
+**A client from outside sees only their own.** When the host's verified sender wrote from outside the
+office, every desk tool, both approvals and the role's hook work on a view of the desk
+(`src/client-view.ts`) that holds only the jobs whose `contactEmail` is the sender's. Another client's
+job is refused in the same words as one that does not exist, for a write as for a read. The
+crews' weeks are never shown to them: `list_crews` refuses, and no receipt or refusal says how full a
+crew's week is or when it is away. A crew can still be put on their job, with a person approving any
+overtime and seeing the crew's week when they do; the one figure the role is told is the overtime that
+job needs, since `request_overtime` is called with it. A crew id that does not exist is refused without
+listing the crews. Their job can still be moved: a date the crew
+cannot take is refused in the same words for a day off as for a full week. In
+`read_company`, the crews section is refused to them. A host desk that leaves
+`contactEmail` out shows an outside sender no job. Staff, a sender the host does not know and a bare
+harness reach the whole schedule.
+
 "Today", and so "this week" in `list_crews`, is the company's day (`hours.timezone`), in the prompt
 and on the desk alike; `fakeOperationsDesk` takes it as `timeZone`.
 
@@ -148,6 +162,8 @@ const root = await harness.root(context, { agent: role.agent });
 - **`company`** — a host's own company facts, in the shape of `references/facts.json`.
 - **`approve`** — decides the gated actions. Omitted: overtime and a contract move are both blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
+- **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
+  Omitted: every sender is unknown, and reaches the whole schedule.
 
 ## The files
 
@@ -160,5 +176,6 @@ const root = await harness.root(context, { agent: role.agent });
 | `src/tools.ts` | The eight tools, the receipts they return, and the two approvals' facts readers |
 | `src/company.ts` | The company facts as the role reads them |
 | `src/desk.ts` | The `OperationsDesk` interface, `fakeOperationsDesk` and the demonstration week |
+| `src/client-view.ts` | The desk as a client writing from outside the office may see it |
 | `src/*.test.ts` | The desk's limits, each tool, the approval gates on a real harness, the package and the scenarios |
 | `skills/` | `dispatching-crews`, `changing-the-schedule`, `handling-call-outs`, and the generated `company-handbook` |

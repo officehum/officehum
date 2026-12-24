@@ -611,7 +611,7 @@ accepted; a spec that accepts one is refused.
 
 | Rule | When | Recommends | Technique | Can be accepted |
 | --- | --- | --- | --- | --- |
-| C1 | always | stable sections, skills read as needed, and a prompt budget: 4,000 tokens, 3,000 for a real-time role | `promptBudgetTokens` | yes |
+| C1 | always | stable sections, skills read as needed, and a prompt budget: 4,500 tokens, 3,500 for a real-time role | `promptBudgetTokens` | yes |
 | C2 | the reference material is small (about 8,000 tokens), changes quarterly or less, and is not one business's own | skill references, one file per topic | `skillReferences` | no: nothing to switch on; write them in `knowledge.skills[].references` |
 | C3 | the reference material is large, changes monthly or faster, or is one business's own | retrieval sources searched and cited | `retrieval` | no: not available yet |
 | C4 | some facts are tables | data tables in the engine, queried by tools | `engineTables` | no: nothing to switch on; keep them in `role.engine` |
@@ -626,7 +626,7 @@ accepted; a spec that accepts one is refused.
 | C13 | it writes in a strict format | document templates, examples with amounts masked | `documentTemplates` | no: not available yet |
 
 C6's numbers are the ones the SDK's own long-session test runs with. A first draft (keep 3
-rounds, stub results over 1,500 tokens) cannot hold a long session to a 4,000-token budget: three whole
+rounds, stub results over 1,500 tokens) cannot hold a long session to a 4,500-token budget: three whole
 rounds of results that size already exceed it, and smaller results are never stubbed.
 
 **No second schema.** A built technique's `config` is checked against the SDK's own schema for that
@@ -638,7 +638,7 @@ hand-written spec stubs it in its own scenarios, as it stubs every declared tool
 
 The `sample-counts` fixture (`packages/role-factory/fixtures/`) is a spec with a reviewed plan. The
 generate tests build its package, check it in strict mode, and run a scripted 30-round session on a bare
-harness that stays within the 4,000-token budget with the plan and exceeds it without.
+harness that stays within the 4,500-token budget with the plan and exceeds it without.
 
 Not built yet: a README section listing each accepted technique, generated
 `evals/context.json`, and the techniques for rules C9, C11 and C12.

@@ -29,6 +29,7 @@ import {
   companyData,
   type DefinedRole,
   defineRole,
+  type SenderResolver,
   type ToolPack,
 } from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
@@ -118,6 +119,12 @@ export interface OperationsOptions {
    * without it.
    */
   readonly packs?: readonly ToolPack[];
+  /**
+   * Who each call's work came from, as the host verified it. A sender from outside the office reaches
+   * only the jobs whose `contactEmail` is their own address, and no crew's week. Omitted: every sender
+   * is unknown, and reaches the whole schedule.
+   */
+  readonly sender?: SenderResolver;
 }
 
 export default function operations(options: OperationsOptions = {}): DefinedRole {
@@ -137,7 +144,11 @@ export default function operations(options: OperationsOptions = {}): DefinedRole
         now,
       })
     : options.desk;
-  const tools = operationsTools({ desk, company });
+  const tools = operationsTools({
+    desk,
+    company,
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
+  });
   return defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -169,7 +180,7 @@ export default function operations(options: OperationsOptions = {}): DefinedRole
     },
     // A contract visit's move or crew, and a week past its cap, are a person's decision: refused in
     // front of any scheduling system, from the schedule the desk reports.
-    hooks: [scheduleDecisionGuard(desk, company)],
+    hooks: [scheduleDecisionGuard(desk, company, options.sender)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

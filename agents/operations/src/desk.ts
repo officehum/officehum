@@ -30,6 +30,11 @@ import { loadCompanyFacts } from "./company.js";
 export interface Job {
   id: string;
   client: string;
+  /**
+   * The address the client writes from. A sender from outside the office reaches only the jobs that
+   * carry theirs, so a desk that leaves it out shows an outside sender no job.
+   */
+  contactEmail?: string | null;
   /** The site, in the client's own terms. */
   site: string;
   /** What the visit is, in the company's service words. */
@@ -184,7 +189,9 @@ export type DeskRefusal =
   | "fits"
   | "recurring"
   | "one_off"
-  | "changed";
+  | "changed"
+  /** A crew's week stands in the way, and the sender is outside the office (`client-view.ts`). */
+  | "crews_private";
 
 /** A refusal the model reads: a job that does not exist, a week that is full, a contract visit. */
 export class OperationsDeskError extends Error {
@@ -262,6 +269,17 @@ export interface FakeOperationsDeskOptions {
   /** The clock. Omitted: the Monday of the demonstration week, so "this week" has work in it. */
   readonly now?: () => Date;
 }
+
+/** Who writes for each client of the demonstration week. */
+const DEMO_CONTACTS: Readonly<Record<string, string>> = {
+  "Little Acorns Childcare": "director@littleacorns.example",
+  "Sellwood Law Partners": "office@sellwoodlaw.example",
+  "Burnside Property Group": "facilities@burnsidepg.example",
+  "Gateway Accounting": "accounts@gatewayaccounting.example",
+  "Riverside Dental": "alice@riversidedental.example",
+  "Hawthorne Family Dental": "grace@hawthornefamilydental.example",
+  "Woodstock Community Church": "office@woodstockchurch.example",
+};
 
 /** Monday of the demonstration week, at the start of the office day on the US west coast. */
 export const DEMO_NOW = "2026-11-09T15:00:00.000Z";
@@ -411,7 +429,10 @@ export function demoJobs(): readonly Job[] {
       notes: "Replace the closer on the third-floor fire door.",
     },
   ];
-  return [...visits, ...oneOff];
+  return [...visits, ...oneOff].map((job) => ({
+    ...job,
+    contactEmail: DEMO_CONTACTS[job.client] ?? null,
+  }));
 }
 
 /** The demonstration week's approved time off. */
