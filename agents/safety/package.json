@@ -1,6 +1,6 @@
 {
   "name": "@officehum/safety",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Compliance and Safety role: keeps training records and works out due and overdue courses in code, logs incidents with the reporting deadline computed from the company's limits, answers from safety data sheets, schedules toolbox talks, and asks a person before a training exception, a recordability decision or a regulator report.",
   "keywords": [
     "officehum",
@@ -54,13 +54,13 @@
     "@earendil-works/pi-schema": "1.9.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.9.0",
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
     "@earendil-works/pi-schema": "1.9.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }

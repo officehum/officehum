@@ -1,6 +1,6 @@
 {
   "name": "@officehum/tools-documents",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable document reading pack: PDF, Word, Excel, CSV and email files to text and tables, with page and sheet references; OCR and checked extraction for bills, receipts and invoices.",
   "keywords": [
     "officehum",
@@ -44,8 +44,8 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",
-    "@officehum/sdk": "0.0.0",
-    "@officehum/tools-paper-office": "0.0.0",
+    "@officehum/sdk": "0.1.0",
+    "@officehum/tools-paper-office": "0.1.0",
     "postal-mime": "4.2.1",
     "tesseract.js": "7.0.0",
     "unpdf": "1.9.1"

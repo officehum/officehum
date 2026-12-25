@@ -1,6 +1,6 @@
 {
   "name": "@officehum/tools-images",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable image tool pack: generate images on the business's own provider key, turn them into the exact sizes and formats a business needs, and look at them. Nothing is sent or posted.",
   "keywords": [
     "officehum",
@@ -41,7 +41,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0",
+    "@officehum/sdk": "0.1.0",
     "@silvia-odwyer/photon": "0.3.3"
   },
   "peerDependencies": {
