@@ -1,6 +1,6 @@
 {
   "name": "@officehum/support",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Portable Customer Support role: answers clients' questions, logs complaints as cases, books re-cleans inside the re-clean window, asks a person for every credit, escalates safety, refunds and complaints about staff to the right person by title, and closes a case only with a recorded outcome.",
   "keywords": [
     "officehum",
@@ -54,13 +54,13 @@
     "@earendil-works/pi-schema": "1.9.x"
   },
   "dependencies": {
-    "@officehum/sdk": "0.0.0"
+    "@officehum/sdk": "0.1.0"
   },
   "devDependencies": {
     "@earendil-works/chord": "1.9.0",
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
     "@earendil-works/pi-schema": "1.9.0",
-    "@officehum/runner": "0.0.0"
+    "@officehum/runner": "0.1.0"
   }
 }

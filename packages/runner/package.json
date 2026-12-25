@@ -1,6 +1,6 @@
 {
   "name": "@officehum/runner",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Runs one Office Hum role package on a Pi Durable harness: the harness adapter, role loading, one-role runs, the bare eval runner, the scripted model and the eval judge.",
   "keywords": [
     "officehum",
@@ -48,7 +48,7 @@
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-durable": "1.9.0",
     "@earendil-works/pi-schema": "1.9.0",
-    "@officehum/memory": "0.0.0",
-    "@officehum/sdk": "0.0.0"
+    "@officehum/memory": "0.1.0",
+    "@officehum/sdk": "0.1.0"
   }
 }
