@@ -10,64 +10,87 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "results": {
+      "label": "results, margins, cash and budget",
+      "audience": {
+        "departments": ["finance"],
+        "responsibilities": ["billing", "budget"]
+      }
+    }
+  },
   "tools": [
     {
       "name": "list_periods",
       "replay": "safe",
-      "description": "List the fiscal year's months, which are closed and which is still open, the report drafts saved for each, the variance explanations recorded, and the forecast versions."
+      "description": "List the fiscal year's months, which are closed and which is still open, the report drafts saved for each, the variance explanations recorded, and the forecast versions.",
+      "shows": "results"
     },
     {
       "name": "budget_vs_actual",
       "replay": "safe",
-      "description": "Compare one closed month's actuals with the original budget, for the month and the year to date: every line's budget, actual and variance, favourable or unfavourable, worked out by the desk. Refuses a month that is not closed."
+      "description": "Compare one closed month's actuals with the original budget, for the month and the year to date: every line's budget, actual and variance, favourable or unfavourable, worked out by the desk. Refuses a month that is not closed.",
+      "shows": "results"
     },
     {
       "name": "margin_by_service",
       "replay": "safe",
-      "description": "Work out one closed month's revenue, direct costs and gross margin for each service, worked out by the desk. Overhead is not apportioned to the services, and the receipt says so."
+      "description": "Work out one closed month's revenue, direct costs and gross margin for each service, worked out by the desk. Overhead is not apportioned to the services, and the receipt says so.",
+      "shows": "results"
     },
     {
       "name": "receivables_aging",
       "replay": "safe",
-      "description": "Age the open receivables by due date as of today: not yet due, then overdue by 1 to 30, 31 to 60, 61 to 90 and over 90 days, with each period's total and share, worked out by the desk."
+      "description": "Age the open receivables by due date as of today: not yet due, then overdue by 1 to 30, 31 to 60, 61 to 90 and over 90 days, with each period's total and share, worked out by the desk.",
+      "shows": "results"
     },
     {
       "name": "cash_forecast",
       "replay": "safe",
-      "description": "Forecast cash week by week from today's bank balance, the receivables, the bills and the payroll dates the desk holds. It is a forecast, an estimate only, and the receipt states its assumptions."
+      "description": "Forecast cash week by week from today's bank balance, the receivables, the bills and the payroll dates the desk holds. It is a forecast, an estimate only, and the receipt states its assumptions.",
+      "shows": "results"
     },
     {
       "name": "record_variance_explanation",
       "replay": "unsafe",
       "noApproval": "An internal note of why a closed month's line differed from the budget, as the person who gave it said: the cause and whether it is timing or permanent. It changes no figure, no budget and no ledger entry, and sends nothing.",
-      "description": "Record why one line of a closed month differed from the budget: the cause, whether it is timing or permanent, and the person on the company record who gave it. When the host gives a verified sender, the role's own hook records it only as given by that sender, and refuses one from outside the office."
+      "description": "Record why one line of a closed month differed from the budget: the cause, whether it is timing or permanent, and the person on the company record who gave it. When the host gives a verified sender, the role's own hook records it only as given by that sender, and refuses one from outside the office.",
+      "shows": "results",
+      "anyoneMayAsk": true
     },
     {
       "name": "save_report_draft",
       "replay": "unsafe",
       "noApproval": "A draft kept inside the role until a person releases it. The desk refuses it while a variance over the limit has no explanation, when it states a money figure the computed results do not hold, or a forecast figure not labelled as an estimate.",
-      "description": "Save a draft management report for a closed month: a title and the commentary. The desk refuses it while a variance over the limit is unexplained, names any money figure the computed results do not contain, and refuses a forecast figure not labelled as an estimate."
+      "description": "Save a draft management report for a closed month: a title and the commentary. The desk refuses it while a variance over the limit is unexplained, names any money figure the computed results do not contain, and refuses a forecast figure not labelled as an estimate.",
+      "shows": "results"
     },
     {
       "name": "request_report_release",
       "replay": "unsafe",
-      "description": "Ask a person to release one saved draft to named recipients, each one of the company's people. The desk refuses anyone outside the company before anyone is asked. The person sees the draft and its recipients as the desk holds them."
+      "description": "Ask a person to release one saved draft to named recipients, each one of the company's people. The desk refuses anyone outside the company before anyone is asked. The person sees the draft and its recipients as the desk holds them.",
+      "shows": "results"
     },
     {
       "name": "request_budget_revision",
       "replay": "unsafe",
-      "description": "Ask a person to revise one budget line's forecast, with the reason. It takes no amount: the person approving enters the line's revised monthly budget with their yes. Once approved, the desk opens a new forecast version at that amount, recording who entered it; the original budget never changes."
+      "description": "Ask a person to revise one budget line's forecast, with the reason. It takes no amount: the person approving enters the line's revised monthly budget with their yes. Once approved, the desk opens a new forecast version at that amount, recording who entered it; the original budget never changes.",
+      "shows": "results",
+      "anyoneMayAsk": true
     },
     {
       "name": "read_company",
       "replay": "safe",
-      "description": "Read one section of the company record: profile, hours, people, budget (the fiscal year, who approves it, every line with its kind and monthly budget, and the variance explanation limit), policies, tone, escalation or glossary."
+      "description": "Read one section of the company record: profile, hours, people, budget (the fiscal year, who approves it, every line with its kind and monthly budget, and the variance explanation limit), budget_lines (each line's id, name and kind, without amounts), policies, tone, escalation or glossary.",
+      "shows": "office",
+      "sections": { "budget": "results" }
     },
     {
       "name": "data_inspect",
       "replay": "safe",
       "pack": "data",
-      "description": "Show a spreadsheet or export's columns, their types, the row count and its first ten rows, from the office's files, before it is queried."
+      "description": "Show a spreadsheet or export's columns, their types, the row count and its first ten rows, from the office's files, before it is queried.",
+      "shows": "results"
     },
     {
       "name": "data_query",
@@ -75,7 +98,8 @@
       "pack": "data",
       "writes": true,
       "description": "Answer a question over spreadsheets and exports in the office's files with one SQL query; every figure comes from the query.",
-      "noApproval": "saves a result of more than 200 rows as a new CSV file in the office's files, once per call; nothing leaves the office"
+      "noApproval": "saves a result of more than 200 rows as a new CSV file in the office's files, once per call; nothing leaves the office",
+      "shows": "results"
     },
     {
       "name": "data_export",
@@ -83,7 +107,8 @@
       "pack": "data",
       "writes": true,
       "description": "Save a query's rows as a new CSV or Excel draft in the office's files.",
-      "noApproval": "saves a new CSV or Excel draft in the office's files, once per call; it never edits an existing file and nothing leaves the office"
+      "noApproval": "saves a new CSV or Excel draft in the office's files, once per call; it never edits an existing file and nothing leaves the office",
+      "shows": "results"
     },
     {
       "name": "chart_render",
@@ -91,7 +116,8 @@
       "pack": "data",
       "writes": true,
       "description": "Draw a chart of a query's result and save it as an image in the office's files; the chart's numbers come only from the query.",
-      "noApproval": "saves a new chart image in the office's files, once per call; nothing leaves the office"
+      "noApproval": "saves a new chart image in the office's files, once per call; nothing leaves the office",
+      "shows": "results"
     }
   ],
   "connectors": [],

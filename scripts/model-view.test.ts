@@ -85,6 +85,8 @@ async function call(role: string, name: string, args: unknown, index: number): P
       conversationId: "conversation-1",
       taskId: "task-1",
       callId: `call-${index}`,
+      // The hooks in front of a tool do not run here, so nothing has said who is asking.
+      memo: async () => undefined,
     };
     return shown(await tool.execute(args, identity, BACKGROUND_CONTEXT));
   } catch (error) {

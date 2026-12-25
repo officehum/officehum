@@ -6,17 +6,60 @@
   "department": "front-office",
   "role": "Manages approved contacts, messages, and UTC appointments",
   "defaultModel": { "provider": "paper", "modelId": "ultramarine-1-flash", "thinkingLevel": "max" },
+  "records": {
+    "contacts_and_bookings": {
+      "label": "bookings and contacts",
+      "audience": "everyone"
+    }
+  },
   "tools": [
-    { "name": "check_schedule", "replay": "safe" },
-    { "name": "list_bookings", "replay": "safe" },
-    { "name": "list_contacts", "replay": "safe" },
-    { "name": "create_contact", "replay": "safe", "writes": true },
-    { "name": "update_contact", "replay": "safe", "writes": true },
-    { "name": "send_message", "outside": true, "replay": "safe", "writes": true },
-    { "name": "reply_message", "outside": true, "replay": "safe", "writes": true },
-    { "name": "book_appointment", "replay": "safe", "writes": true },
-    { "name": "reschedule_appointment", "replay": "safe", "writes": true },
-    { "name": "cancel_appointment", "replay": "safe", "writes": true }
+    { "name": "check_schedule", "replay": "safe", "shows": "anyone" },
+    { "name": "list_bookings", "replay": "safe", "shows": "contacts_and_bookings" },
+    { "name": "list_contacts", "replay": "safe", "shows": "contacts_and_bookings" },
+    {
+      "name": "create_contact",
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    },
+    {
+      "name": "update_contact",
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    },
+    {
+      "name": "send_message",
+      "outside": true,
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    },
+    {
+      "name": "reply_message",
+      "outside": true,
+      "replay": "safe",
+      "shows": "anyone",
+      "writes": true
+    },
+    {
+      "name": "book_appointment",
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    },
+    {
+      "name": "reschedule_appointment",
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    },
+    {
+      "name": "cancel_appointment",
+      "replay": "safe",
+      "shows": "contacts_and_bookings",
+      "writes": true
+    }
   ],
   "connectors": ["google-calendar"],
   "limits": {

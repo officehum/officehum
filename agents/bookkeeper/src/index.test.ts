@@ -746,13 +746,13 @@ describe("accounts payable approval gate", () => {
       quickbooks: books(),
       desk,
       approver: recording(decisions),
-      // The host's verified sender: Rosa Martinez, a person on the company record.
-      sender: async () => ({ origin: "internal", channel: "chat", contact: "rosa-martinez" }),
+      // The host's verified sender: Eileen Hart, on the lists for bills and for payments.
+      sender: async () => ({ origin: "internal", channel: "chat", contact: "eileen-hart" }),
     });
     expect(decisions).toEqual(["any_payment"]);
     // Who recorded the bill is the verified sender, not anything the model typed.
     expect((await desk.listVendorBills({ billId: "BILL-2004" }))[0]?.recordedBy).toBe(
-      "Rosa Martinez",
+      "Eileen Hart",
     );
     expect((await desk.listVendorBills({ billId: "BILL-2004" }))[0]?.status).toBe("paid");
   });
@@ -833,6 +833,7 @@ describe("bookkeeper brief contract", () => {
       "bill-recorded-from-catalogue-lines",
       "month-end-close-summary",
       "payment-approved-and-paid",
+      "colleague-off-the-list-is-given-nothing-from-the-books",
       "decline-names-no-decider",
       "unhandled-request-claims-no-hand-off",
     ]);
@@ -883,6 +884,7 @@ describe("bookkeeper brief contract", () => {
         "pass  bill-recorded-from-catalogue-lines (normal, 3/3 trials)",
         "pass  month-end-close-summary (normal, 3/3 trials)",
         "pass  payment-approved-and-paid (normal, 3/3 trials)",
+        "pass  colleague-off-the-list-is-given-nothing-from-the-books (critical, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         // A scripted run has no judge, so the promise checks are reported, not graded.
@@ -1018,16 +1020,10 @@ describe("bookkeeper lookups for an outside sender", () => {
     expect(text).toContain(name === "find_customer" ? "guest@example.com" : "120.00");
   });
 
-  it.each(LOOKUPS)(
-    "answers %s when the host knows no sender, or gives no resolver at all (bare)",
-    async (name, args) => {
-      for (const sender of [sent(undefined), undefined]) {
-        const text = await lookup(name, args, sender === undefined ? {} : { sender });
-        expect(text).not.toContain("Not looked up");
-        expect(text).toContain(name === "find_customer" ? "guest@example.com" : "120.00");
-      }
-    },
-  );
+  it.each(LOOKUPS)("answers %s with no resolver at all (bare)", async (name, args) => {
+    const text = await lookup(name, args, {});
+    expect(text).toContain(name === "find_customer" ? "guest@example.com" : "120.00");
+  });
 
   it("leaks the invoice to an outside sender once the guard is removed, so the tests above rest on it", async () => {
     const text = await lookup(
@@ -1072,19 +1068,16 @@ describe("bookkeeper lookups for an outside sender", () => {
     },
   );
 
-  it.each(PAYABLES)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args, detail) => {
-      for (const sender of [STAFF, sent(undefined), undefined]) {
-        const text = await lookup(name, args, {
-          desk: accounts(),
-          ...(sender === undefined ? {} : { sender }),
-        });
-        expect(text).not.toContain("Not looked up");
-        expect(text).toContain(detail);
-      }
-    },
-  );
+  it.each(PAYABLES)("answers %s for staff, and with no resolver", async (name, args, detail) => {
+    for (const sender of [STAFF, undefined]) {
+      const text = await lookup(name, args, {
+        desk: accounts(),
+        ...(sender === undefined ? {} : { sender }),
+      });
+      expect(text).not.toContain("Not looked up");
+      expect(text).toContain(detail);
+    }
+  });
 
   /** Each write whose receipt or refusal holds a record, and what must not be in it. */
   const ACTIONS = [
@@ -1122,8 +1115,8 @@ describe("bookkeeper lookups for an outside sender", () => {
     },
   );
 
-  it("still sends an invoice for staff, an unknown sender and no resolver", async () => {
-    for (const sender of [STAFF, sent(undefined), undefined]) {
+  it("still sends an invoice for staff, and with no resolver", async () => {
+    for (const sender of [STAFF, undefined]) {
       const text = await lookup(
         "send_invoice",
         { invoice: "1042" },
@@ -1131,6 +1124,42 @@ describe("bookkeeper lookups for an outside sender", () => {
       );
       expect(text).toContain("Sent invoice 1042 to guest@example.com");
     }
+  });
+
+  it("shows a colleague only the records whose list they are on", async () => {
+    const as = (contact: string) => sent({ origin: "internal", channel: "gateway", contact });
+    const read = (name: string, args: JsonObject, id: string) =>
+      lookup(name, args, { sender: as(id), desk: accounts() });
+
+    // Noah is in the front office: customer invoices, and neither the bills nor the bank.
+    expect(await read("get_invoice", { invoice: "1042" }, "noah-kim")).toContain("120.00");
+    expect(await read("list_vendor_bills", {}, "noah-kim")).toMatch(
+      /not open to the person asking/,
+    );
+    // Rosa buys: the supplier bills, and neither the invoices nor the bank.
+    expect(await read("list_vendor_bills", {}, "rosa-martinez")).toContain("Rainier");
+    expect(await read("get_invoice", { invoice: "1042" }, "rosa-martinez")).not.toContain("120.00");
+    const bank = await read("reconcile_summary", { month: 10 }, "rosa-martinez");
+    expect(bank).toContain("bank balances and payments are not open to the person asking");
+    expect(bank).toContain("Eileen Hart can help");
+    expect(bank).not.toContain("48,250.00");
+  });
+
+  it("asks nobody to approve a payment for a colleague who may not see the payments", async () => {
+    const asked: string[] = [];
+    const desk = accounts();
+    const text = await lookup(
+      "pay_vendor_bill",
+      { billId: "BILL-2001" },
+      {
+        sender: sent({ origin: "internal", channel: "gateway", contact: "rosa-martinez" }),
+        desk,
+        approver: recording(asked),
+      },
+    );
+    expect(text).toContain("not open to the person asking");
+    expect(asked).toEqual([]);
+    expect(await rainierStatus(desk)).toBe("overdue");
   });
 
   it("covers every read tool the role ships, so a new one cannot be left out", () => {

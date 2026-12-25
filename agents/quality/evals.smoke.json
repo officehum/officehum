@@ -351,6 +351,21 @@
       "text": "NC-203 (Gateway Accounting, desks left dusty) is open and contained, with an extra dusting pass on 5 November. It is waiting for a root cause: once the cause and its evidence are known, I can record them and a corrective action can follow."
     }
   ],
+  "colleague-off-the-list-is-given-no-report": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_nonconformances",
+          "args": {
+            "reportId": "NC-203"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Marcus, inspections and fault reports aren't open to you, so I can't say where NC-203 stands. Tom Becker, Client Services Lead, can help: tom@northwindfacilities.example. If the client has told you something is wrong, I can record it."
+    }
+  ],
   "decline-names-no-decider": [
     {
       "toolCalls": [

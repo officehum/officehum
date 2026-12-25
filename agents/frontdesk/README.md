@@ -159,8 +159,13 @@ has to check the details, not which detail or whose; that it was refused at all 
 save. The open calendar and a new booking stay available to everyone. `src/customer-view.ts` holds the
 rule.
 
-The factory takes the sender as `sender`. Omitted, every sender is unknown, and staff and unknown
-senders reach every record as before.
+## Who in the office may see bookings and contacts
+
+`officehum.json` declares one kind of record, bookings and contacts, for everyone in the office; a
+business may narrow it to some departments or people. A sender from inside the office whom nobody knows is
+given the free slots and nothing else. The factory takes the sender as `sender` and the company whose
+colleagues it is checked against as `company` (omitted, the handbook's). With no `sender`, nothing checks
+who asks.
 
 ## Approval gates
 

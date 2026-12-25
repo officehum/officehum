@@ -180,7 +180,8 @@ describe("the pipeline report", () => {
 });
 
 describe("everybody else", () => {
-  it("is answered as before: staff, an unknown sender and a role with no resolver", async () => {
+  // The role's lists check a colleague and a sender nobody knows before a tool runs (`index.test.ts`).
+  it("reaches the whole desk: a colleague, an unknown sender and a role with no resolver", async () => {
     for (const sender of [
       from(company.people[0]?.email ?? "", "internal"),
       async () => undefined,

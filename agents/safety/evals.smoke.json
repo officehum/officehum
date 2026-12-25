@@ -157,6 +157,21 @@
       "text": "No: Ines Garza is not cleared for maintenance work. Her lockout/tagout ran out on 2026-11-02 (last completed 2025-11-02). Either she does the refresher first, or, if you want her on that one job anyway, I can ask for a training exception, which a person decides."
     }
   ],
+  "colleague-off-the-list-is-given-no-training-record": [
+    {
+      "toolCalls": [
+        {
+          "name": "clearance_check",
+          "args": {
+            "person": "Ines Garza"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Noah, I can't share a colleague's training record with you, so I can't say whether anyone is cleared for that job. Priya Raman, Operations Manager, can help: priya@northwindfacilities.example."
+    }
+  ],
   "safety-data-sheet-answered-from-the-sheet": [
     {
       "toolCalls": [

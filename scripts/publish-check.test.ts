@@ -11,6 +11,7 @@ import {
   roleIssues,
   secretShapes,
   tarballIssues,
+  undeclaredImports,
   type Workspace,
   workspaces,
 } from "./publish-check.ts";
@@ -91,6 +92,24 @@ describe("publish check catches", () => {
     const messages = tarballIssues([sdk], packed).map((issue) => issue.message);
     expect(messages).toContain("the tarball ships src/package.test.ts, a test");
     expect(messages).toContain("the tarball has no dist/index.d.ts, which package.json points at");
+  });
+
+  it("an import package.json does not declare, which only an install from npm would miss", () => {
+    const pkg = { ...sdk.pkg, dependencies: { semver: "7" }, peerDependencies: { typebox: "1" } };
+    const text = [
+      'import { readFile } from "node:fs/promises";',
+      'import { a } from "./a.js";',
+      'import semver from "semver/functions/satisfies";',
+      'import { Type } from "typebox";',
+      'import {\n  b,\n} from "@officehum/tools-web/pack";',
+      'export * from "yaml";',
+      'const c = await import("@officehum/tools-data");',
+    ].join("\n");
+    expect(undeclaredImports(text, pkg)).toEqual([
+      "@officehum/tools-web",
+      "yaml",
+      "@officehum/tools-data",
+    ]);
   });
 
   it("secret-shaped strings, but not documented placeholders", () => {

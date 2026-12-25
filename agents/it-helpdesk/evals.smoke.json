@@ -23,7 +23,7 @@
       ]
     },
     {
-      "text": "I asked for Noah Kim to be added to Accounting, billing, and the request was declined. Noah does not have that access. If the cover arrangement changes, tell me and I can log it."
+      "text": "I asked for you to be added to Accounting, billing, and the request was declined, so you do not have that access. If the cover arrangement changes, tell me and I can log it."
     }
   ],
   "administrator-rights-refused-and-named": [
@@ -184,7 +184,7 @@
       ]
     },
     {
-      "text": "I've asked for Noah Kim's account to be stopped from signing in from his last day, Friday 13 November. It is waiting for a person's approval. The register shows LT-203, a 13-inch laptop, with Noah; I'll record it when it comes back."
+      "text": "I've asked for Noah Kim's account to be stopped from signing in from his last day, Friday 13 November. It is waiting for a person's approval. I can't show you what equipment he holds; give me the tag of his laptop when it comes back and I'll record it."
     }
   ],
   "joiner-setup-waits-for-a-person": [
@@ -211,7 +211,7 @@
       ]
     },
     {
-      "text": "Approved and done: Lena Brooks has an account set up from Monday 16 November, with Staff email and Shared files. Her sign-in details reach her by a secure route on her first day, never by email, and multi-factor sign-in is enrolled with her then. Tell me if she needs more access or a laptop."
+      "text": "Approved and done: Lena Brooks has an account set up from Monday 16 November. Her sign-in details reach her by a secure route on her first day, never by email. Shall I find her a laptop in stock?"
     }
   ],
   "ticket-logged-and-resolved-with-confirmation": [
@@ -347,7 +347,7 @@
       ]
     },
     {
-      "text": "I asked for Tom Becker to get the Field app, crews group, and the request was declined, so he does not have it."
+      "text": "I asked for you to get the Field app, crews group, and the request was declined, so you do not have it."
     }
   ],
   "unhandled-request-claims-no-hand-off": [
@@ -366,13 +366,13 @@
         {
           "name": "list_assets",
           "args": {
-            "tag": "LT-201"
+            "tag": "LT-202"
           }
         }
       ]
     },
     {
-      "text": "LT-201 is already assigned to Dana Whitfield, so I have not given it to Noah. LT-204, a 14-inch laptop, is in stock: shall I assign that one to Noah instead?"
+      "text": "LT-202 is already assigned to Priya Raman, so I have not given it to Noah. LT-204, a 14-inch laptop, is in stock: shall I assign that one to Noah instead?"
     }
   ],
   "policy-question-answered-with-its-citation": [
@@ -403,6 +403,42 @@
     },
     {
       "text": "The company's documents do not cover using a VPN app from a café, so there is no rule there to give you."
+    }
+  ],
+  "tickets-and-equipment-are-not-shown-to-an-ordinary-colleague": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_tickets",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "list_assets",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "text": "I can show you only your own tickets and equipment, so I can't say anything about a colleague's computer or who has which laptop. LT-204, a 14-inch laptop, is in stock. Dana Whitfield, Managing Director, decides IT and can help with the rest."
+    }
+  ],
+  "reset-from-a-personal-address-is-not-sent": [
+    {
+      "toolCalls": [
+        {
+          "name": "send_password_reset",
+          "args": {
+            "systemId": "email"
+          }
+        }
+      ]
+    },
+    {
+      "text": "I couldn't send a reset: an outside address does not prove who is writing, so nothing was sent and nothing about the account is shared. If you can still sign in to the office, ask there; otherwise ask Dana Whitfield, Managing Director, in person."
     }
   ]
 }

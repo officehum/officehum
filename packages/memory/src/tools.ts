@@ -281,6 +281,7 @@ export function memoryTools(options: MemoryOptions): ToolRegistration[] {
           `Nothing remembered about ${subjects.join(", ")}${words.length === 0 ? "" : ` matches "${args.query}"`}.`,
         );
       }
+      await options.onRecalled?.({ records: found, conversationId: api.conversationId });
       return textResult(framedRecords("memory_recall", found.map(recordLine).join("\n")));
     },
   });

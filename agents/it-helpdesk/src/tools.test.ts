@@ -6,7 +6,12 @@
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ToolRegistration } from "@earendil-works/pi-durable";
-import { APPROVED_FACTS_ARG, type VerifiedSender } from "@officehum/sdk";
+import {
+  APPROVED_FACTS_ARG,
+  AskerMayKnowError,
+  type RecordScope,
+  type VerifiedSender,
+} from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import { itApprover, loadCompanyFacts, personLabel } from "./company.js";
 import { DEMO_NOW, type DeskRefusal, fakeItDesk, type ItDesk } from "./desk.js";
@@ -15,8 +20,14 @@ import { adminResetGuard, HINTS, type ItHelpdeskToolset, itHelpdeskTools } from 
 const company = loadCompanyFacts();
 const approver = personLabel(itApprover(company));
 
-const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+/** A call as the harness hands it to a tool; `scope` is what the SDK's check said of its asker. */
+const call = (callId: string, scope?: RecordScope) =>
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => scope,
+  }) as never;
 const staff = (id: string): VerifiedSender => ({
   origin: "internal",
   channel: "chat",
@@ -26,14 +37,29 @@ const NOAH = staff("noah-kim");
 const PRIYA = staff("priya-raman");
 const DANA = staff("dana-whitfield");
 
+/** What the SDK says of a colleague who is on no list, and of one who is on `list`. */
+const only = (id: string): RecordScope => ({
+  listed: false,
+  open: [],
+  person: { id, owner: false, departments: [], responsibilities: [] },
+});
+const on = (id: string, list: string): RecordScope => ({ ...only(id), open: [list] });
+
 /** The tools, asked by `sender`; `null` is a host that knows nobody. */
 const tools = (desk: ItDesk | undefined, sender: VerifiedSender | null = NOAH): ItHelpdeskToolset =>
   itHelpdeskTools({ desk, company, sender: async () => sender ?? undefined });
 const desk = (): ItDesk => fakeItDesk({ company, now: () => new Date(DEMO_NOW) });
 
-async function run(tool: ToolRegistration, args: Record<string, unknown>, callId = "c1") {
-  return tool.execute(args as never, call(callId), BACKGROUND_CONTEXT);
+async function run(
+  tool: ToolRegistration,
+  args: Record<string, unknown>,
+  callId = "c1",
+  scope?: RecordScope,
+) {
+  return tool.execute(args as never, call(callId, scope), BACKGROUND_CONTEXT);
 }
+/** The short answer someone off the list reads instead, left beside the result by `briefly`. */
+const brief = (result: unknown): string => String(details(result).officehumBrief);
 function text(result: { output?: readonly unknown[] }): string {
   return (result.output ?? []).map((block) => (block as { text?: string }).text ?? "").join("\n");
 }
@@ -94,6 +120,165 @@ describe("list_my_access", () => {
     const nobody = await run(tools(desk(), null).listMyAccess, {});
     expect(details(nobody)).toMatchObject({ code: "unknown_sender" });
     expect(text(nobody)).toContain("Nothing was read, sent or changed");
+  });
+});
+
+/** Tickets, equipment and access are a person's own, or everyone's for the people on the list. */
+describe("a colleague off the lists", () => {
+  const MARCUS = only("marcus-oyelaran");
+  const NOAH_ONLY = only("noah-kim");
+
+  it("sees the tickets they reported, and acts on no other", async () => {
+    const it = desk();
+    const toolset = tools(it);
+    const own = await run(toolset.listTickets, {}, "l1", NOAH_ONLY);
+    expect(details(own)).toMatchObject({ found: true, tickets: [{ id: "T-1003" }] });
+    expect(text(own)).not.toContain("T-1001");
+    const none = await run(toolset.listTickets, { ticketId: "T-1003" }, "l2", MARCUS);
+    expect(details(none)).toEqual({ found: false, tickets: [] });
+    expect(text(none)).not.toContain("T-1003");
+
+    // The same words for a ticket that is someone else's and one that does not exist.
+    for (const [tool, rest] of [
+      [toolset.escalateTicket, { notes: "x" }],
+      [toolset.resolveTicket, { outcome: "x", reporterConfirmed: true }],
+    ] as const) {
+      const said = async (ticketId: string) =>
+        text(await run(tool, { ticketId, ...rest }, ticketId, MARCUS)).replace(ticketId, "?");
+      expect(await said("T-1002")).toBe(await said("T-9999"));
+    }
+    expect((await it.listTickets({ ticketId: "T-1002" }))[0]?.status).toBe("open");
+    const closed = await run(
+      toolset.resolveTicket,
+      { ticketId: "T-1003", outcome: "Fixed", reporterConfirmed: true },
+      "c",
+      NOAH_ONLY,
+    );
+    expect(text(closed)).toContain("Closed T-1003");
+  });
+
+  it("sees a security ticket only when they reported it or keep security concerns", async () => {
+    const it = desk();
+    const toolset = tools(it);
+    await run(
+      toolset.logTicket,
+      { category: "security", impact: "one_person_can_work", description: "Odd sign-in" },
+      "s",
+      NOAH_ONLY,
+    );
+    const seen = async (scope: RecordScope) =>
+      (details(await run(toolset.listTickets, {}, "l", scope)).tickets as { id: string }[]).map(
+        ({ id }) => id,
+      );
+    expect(await seen(on("ada", "it_records"))).toEqual(["T-1001", "T-1002", "T-1003"]);
+    expect(await seen(on("ada", "security_concerns"))).toEqual(["T-1004"]);
+    expect(await seen(NOAH_ONLY)).toEqual(["T-1003", "T-1004"]);
+  });
+
+  it("sees what they hold and what is in stock, and not who has the rest", async () => {
+    const it = desk();
+    await it.returnAsset({ tag: "LT-202", condition: "Good" }, { requestId: "back" });
+    const toolset = tools(it);
+    const shown = await run(toolset.listAssets, {}, "a", NOAH_ONLY);
+    expect((details(shown).assets as { tag: string }[]).map(({ tag }) => tag)).toEqual([
+      "LT-202",
+      "LT-203",
+      "LT-204",
+      "LT-205",
+      "PH-302",
+    ]);
+    // The note on returned equipment names who had it.
+    expect(text(shown)).not.toContain("Returned");
+    expect(text(shown)).not.toContain("Dana Whitfield");
+
+    const said = async (args: Record<string, unknown>) =>
+      text(await run(toolset.listAssets, args, "b", NOAH_ONLY));
+    expect(await said({ person: "Dana Whitfield" })).toBe(await said({ person: "Nobody Atall" }));
+    expect(await said({ tag: "LT-201" })).toBe(await said({ tag: "LT-999" }));
+  });
+
+  it("asks for their own access, and for nobody else's", async () => {
+    const it = desk();
+    const toolset = tools(it);
+    const facts = (person: string, groupId = "accounting-billing") =>
+      toolset.accessFacts({ person, groupId, reason: "x" }, BACKGROUND_CONTEXT, {
+        ...identity,
+        scope: NOAH_ONLY,
+      });
+    expect((await facts("Noah Kim")).summary).toContain("Add Noah Kim to Accounting, billing");
+    const refusal = async (person: string, groupId?: string) => {
+      const error = await facts(person, groupId).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(AskerMayKnowError);
+      return (error as Error).message;
+    };
+    // The same words whether they hold the group already, do not, or do not exist.
+    const theirs = await refusal("Priya Raman");
+    expect(theirs).toContain("not the sender's own access");
+    expect(await refusal("Priya Raman", "staff-email")).toBe(theirs);
+    expect(await refusal("Nobody Atall")).toBe(theirs);
+    // Which groups carry administrator rights is everyday company information.
+    expect(await refusal("Priya Raman", "email-admins")).toContain(approver);
+
+    const args = { person: "Priya Raman", groupId: "accounting-billing", reason: "x" };
+    const approved = { [APPROVED_FACTS_ARG]: await it.accessFacts(args) };
+    const result = await run(toolset.requestAccess, { ...args, ...approved }, "g", NOAH_ONLY);
+    expect(details(result)).toMatchObject({ code: "someone_else" });
+    await expect(it.accessFacts(args)).resolves.toBeDefined();
+  });
+
+  it("is refused an account that is not theirs, whatever the desk answers", async () => {
+    const it = desk();
+    const wrong: ItDesk = { ...it, myAccess: async () => it.myAccess({ from: PRIYA }) };
+    const toolset = tools(wrong);
+    for (const [tool, args] of [
+      [toolset.listMyAccess, {}],
+      [toolset.sendPasswordReset, { systemId: "email" }],
+    ] as const) {
+      const result = await run(tool, args, "w", NOAH_ONLY);
+      expect(details(result)).toMatchObject({ code: "someone_else" });
+      expect(text(result)).not.toContain("Priya");
+    }
+    expect(await it.resetsSent()).toEqual([]);
+  });
+
+  it("may ask for a joiner, a leaver and equipment, with an answer that names no group and no holder", async () => {
+    const it = desk();
+    const toolset = tools(it, PRIYA);
+    const setup = { name: "Lena Brooks", job: "Office assistant", startDate: "2026-11-16" };
+    const joined = await run(toolset.requestAccountSetup, {
+      ...setup,
+      [APPROVED_FACTS_ARG]: await it.setupFacts(setup),
+    });
+    expect(brief(joined)).toContain("Approved and set up: an account for Lena Brooks");
+    expect(brief(joined)).not.toContain("Staff email");
+    const again = await run(
+      toolset.requestAccountSetup,
+      { ...setup, [APPROVED_FACTS_ARG]: {} },
+      "again",
+    );
+    expect(brief(again)).toBe(
+      `Not done. No account was set up. Next: say so, and that ${approver} can say why.`,
+    );
+
+    const taken = await run(toolset.assignAsset, { tag: "LT-201", person: "Lena Brooks" }, "a1");
+    expect(brief(taken)).toContain("LT-201 is not free to give out");
+    expect(brief(taken)).not.toContain("assigned to");
+    const given = await run(toolset.assignAsset, { tag: "LT-204", person: "Lena Brooks" }, "a2");
+    expect(brief(given)).toContain("Assigned LT-204");
+    const back = await run(toolset.returnAsset, { tag: "LT-203", condition: "Good" }, "r");
+    expect(brief(back)).toContain("Returned LT-203");
+    expect(brief(back)).not.toContain("Noah");
+
+    const leaver = { person: "Tom Becker", reason: "Last day Friday" };
+    const left = await run(toolset.requestAccountDisable, {
+      ...leaver,
+      [APPROVED_FACTS_ARG]: await it.disableFacts(leaver),
+    });
+    expect(brief(left)).toContain("Tom Becker's account no longer signs in");
+    expect(brief(left)).not.toMatch(/LT-|PH-/);
   });
 });
 
@@ -366,7 +551,12 @@ describe("assets", () => {
     const it = desk();
     const toolset = tools(it, PRIYA);
     const check = { person: "Lena Brooks" };
+    // Checked as whoever asked for the onboarding, who is not usually on the list.
+    const asked = only("jules-okafor");
     expect(details(await run(toolset.listAssets, check, "before"))).toMatchObject({ found: false });
+    expect(details(await run(toolset.listAssets, check, "before", asked))).toMatchObject({
+      found: false,
+    });
 
     const setup = { name: "Lena Brooks", job: "Office assistant", startDate: "2026-11-16" };
     const facts = await toolset.setupFacts(setup, BACKGROUND_CONTEXT, identity);
@@ -378,6 +568,9 @@ describe("assets", () => {
     await run(toolset.assignAsset, { tag: "LT-204", person: "Lena Brooks" }, "a");
     const after = details(await run(toolset.listAssets, check, "after"));
     expect(after).toMatchObject({ found: true, assets: [{ tag: "LT-204" }] });
+    const short = await run(toolset.listAssets, check, "after", asked);
+    expect(details(short)).toEqual({ found: true, assets: [] });
+    expect(text(short)).not.toContain("LT-204");
   });
 });
 

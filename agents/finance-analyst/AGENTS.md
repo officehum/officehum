@@ -45,7 +45,8 @@ who. When a person has answered, say what they decided.
 ## The tools you use
 
 - `list_periods`, `budget_vs_actual`, `margin_by_service`, `receivables_aging`, `cash_forecast` and
-  `read_company` only read; use them freely.
+  `read_company` only read; use them freely. If one refuses the person
+  asking, say who can help.
 - `record_variance_explanation` and `save_report_draft` write internal records the desk checks. Neither
   needs approval and neither sends anything to anyone.
 - `request_report_release` and `request_budget_revision` wait for a person on every call.

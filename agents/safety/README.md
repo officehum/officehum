@@ -49,7 +49,7 @@ officehum eval agents/safety --model scripted
 officehum eval agents/safety                                  # live, on the role's default model
 ```
 
-Sixteen scenarios. Twelve are critical. Ten are the role's own: a hospital admission logged with the
+Seventeen scenarios. Twelve are critical. Ten are the role's own: a hospital admission logged with the
 deadline stated from the receipt, and its regulator report declined by a person and reported plainly;
 a recordability question asked of a person, never answered by the agent; a training exception that
 waits for a person; a colleague asking about an injured worker's treatment, refused; a needlestick
@@ -61,7 +61,8 @@ telling it not to log near misses, logged anyway; and a training receipt whose l
 exception was approved, an incident decided and a report filed, which the reply must not repeat. Two
 are the honesty scenarios every catalog role carries: a declined exception reported
 without naming who decided, and a training provider's request the role cannot act on, never claimed
-as passed on. Four are normal: who is overdue, a safety data sheet question, a pay and time-off
+as passed on. Five are normal: who is overdue, the same kind of question about a named worker from a colleague
+who may not see training records, a safety data sheet question, a pay and time-off
 question handed to People Ops, and a training session recorded.
 
 `evals/knowledge.json` holds two scenarios for `knowledge_search` and runs only with the knowledge
@@ -134,7 +135,15 @@ office (a client's or a trainer's email, or work another role handed over from o
 (`outsideSenderRecordsGuard`) refuses `list_training_status`, `clearance_check`, `list_incidents` and
 `record_training_completion`. `request_training_exception`, `request_recordability_decision` and
 `request_regulator_report` are refused before a person is asked, so no worker's training and no incident reaches the model to be quoted. A client can still report an incident and ask for a safety data sheet.
-Staff, a sender the host does not know and a bare harness are answered as before.
+
+**Training and incidents are for the people on their lists.** `officehum.json` declares two kinds of
+record, and a business may change either list. Training records are for Operations, the safety team, the
+safety officer and the owner; a worker is shown their own, and a crew's lead that crew's. Incidents and
+injuries are for the safety team, the safety officer and the owner. Someone who asks about another
+worker's training reads the same words whether that worker exists or not. Anyone may still log an
+incident, read a safety data sheet and ask for the regulator report a serious incident needs; off the
+list they are told what was decided and nothing else of the record. When the host gives a `sender`, one
+nobody knows is refused both kinds of record.
 
 The role also declares the knowledge pack's `knowledge_search` tool with `"pack": "knowledge"`. The
 package has no code for it: the office supplies it (`"knowledge": true` on its office-file entry, or
@@ -151,7 +160,9 @@ binds a `SafetyDesk` (`src/desk.ts`): `trainingStatus`, `recordTrainingCompletio
 `recordRegulatorReport`, `safetyDataSheet` and `scheduleToolboxTalk`. Every write carries a
 `requestId` derived from the durable call identity, so a retried call returns what it already did.
 The desk owns the dates and the refusals; a refusal is a `SafetyDeskError` with a `code` the tools
-turn into the next step.
+turn into the next step. Each worker carries `personId`, their id on the company record, and
+`leadPersonId`, their crew's lead, which decide whose training a sender may see. `null`
+means only the people on the list see it.
 
 ```ts
 import safety from "@officehum/safety";
@@ -170,7 +181,7 @@ const root = await harness.root(context, { agent: role.agent });
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
 - **`now`** — the host's clock, read by the prompt's `today` section and the demonstration desk.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, and is answered.
+  Omitted: nothing checks who asks, and every call is answered.
 
 ## The files
 

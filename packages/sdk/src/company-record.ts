@@ -77,6 +77,8 @@ export interface CompanyHours {
 export interface CompanyRecordPerson extends CompanyPerson {
   /** Where they work: `office`, `maintenance`, `purchasing` or `field`. */
   readonly department: string;
+  /** The departments whose records they may see (the manifest's `DEPARTMENTS`): `./audience.ts`. */
+  readonly departments?: readonly string[];
   /** Absent for a person an office's own records give no email. */
   readonly email?: string;
   /** As the company writes it; a verified sender's phone matches it on "+" and digits. */

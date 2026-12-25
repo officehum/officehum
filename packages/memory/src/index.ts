@@ -11,6 +11,7 @@ export {
   MEMORY_HYGIENE_SKILL,
   type MemoryOptions,
   memoryExtension,
+  type RecalledInput,
   type ReviewItem,
   type SavedInput,
   type SearchInput,

@@ -42,7 +42,7 @@ export type Hours = CompanyHours;
 export type Person = CompanyRecordPerson;
 export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> & {
   readonly refunds: Pick<CompanyRefundPolicy, "creditNeeds" | "refundNeeds">;
-};
+} & Partial<Pick<CompanyPolicies, "discounts">>;
 export type Tone = CompanyTone;
 export type EscalationRule = CompanyEscalationRule;
 export type GlossaryEntry = CompanyGlossaryEntry;

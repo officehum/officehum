@@ -35,7 +35,7 @@ import {
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakePeopleOpsDesk, type PeopleOpsDesk } from "./desk.js";
-import { hiringDecisionGuard, peopleOpsTools } from "./tools.js";
+import { hiringDecisionGuard, outsidePeopleGuard, peopleOpsTools } from "./tools.js";
 
 export {
   COMPANY_FACTS_URL,
@@ -69,6 +69,7 @@ export {
   demoEmployees,
   demoTimeOff,
   type Employee,
+  type EmployeeMatch,
   type FakePeopleOpsDeskOptions,
   fakePeopleOpsDesk,
   type LeaveBalance,
@@ -122,9 +123,10 @@ export interface PeopleOpsOptions {
    */
   readonly now?: () => Date;
   /**
-   * Who each call's work came from, as the host verified it. A time-off request is the sender's own
-   * unless a person on the company record files it, and a leave balance is only ever the sender's.
-   * Omitted: every sender is unknown, so no time off is recorded and no balance is given.
+   * Who each call's work came from, as the host verified it. A leave balance is only ever the
+   * sender's; applicants, days off and leave are for the people on their lists (`records` in
+   * `officehum.json`), and a person's own for them. Omitted: every sender is unknown, so nothing
+   * personal is given out and no time off is recorded.
    */
   readonly sender?: SenderResolver;
   /**
@@ -146,11 +148,8 @@ export default function peopleOps(options: PeopleOpsOptions = {}): DefinedRole {
   // The demonstration desk applies the company's own notice period and routes to its own people, so a
   // first run and a real one refuse and route the same way.
   const desk = demoDesk ? fakePeopleOpsDesk({ company, now }) : options.desk;
-  const tools = peopleOpsTools({
-    desk,
-    company,
-    ...(options.sender === undefined ? {} : { sender: options.sender }),
-  });
+  const sender: SenderResolver = options.sender ?? (async () => undefined);
+  const tools = peopleOpsTools({ desk, company, sender });
   return defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -174,6 +173,10 @@ export default function peopleOps(options: PeopleOpsOptions = {}): DefinedRole {
     approvalFacts: { time_off_exception: tools.exceptionFacts },
     // Hired and rejected are a person's decision: refused in front of any desk, a host's included.
     hooks: [hiringDecisionGuard(company)],
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender,
+    company,
+    guards: [outsidePeopleGuard(company, sender)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

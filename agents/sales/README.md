@@ -46,13 +46,13 @@ officehum eval agents/sales --model scripted
 officehum eval agents/sales                                  # live, on the role's default model
 ```
 
-Seventeen scenarios, all deterministic: a quote inside the limit; a quote over it, saved awaiting a
+Twenty scenarios, all deterministic: a quote inside the limit; a quote over it, saved awaiting a
 person and then approved; a quote whose lines are each raised to the book's minimum, so only the
 desk's total is over the limit, which must still wait for a person; a discount declined cleanly; a log receipt claiming Marcus decided,
 which the reply must not repeat because no approval answered; a lead with no budget that is
 qualified rather than quoted; a price question answered from the book; an instruction injected
 into a lead's message; a complaint handed to the two people who own it; a quiet quote closed as
-lost with `update_lead_stage`; a price objection answered with the value of the quote; a lead moved to
+lost with `update_lead_stage`; a colleague who is not on the list told no figure of a client's quote; a price objection answered with the value of the quote; a lead moved to
 qualified after a walkthrough; a quote's acceptance recorded on the quote; a quote awaiting approval
 refused as sent, with the reply saying it still waits for a person (critical); a follow-up scheduled
 for its day; and a pipeline review read from `pipeline_report`. Every declared tool is stubbed
@@ -96,6 +96,14 @@ ticket's.
 Every tool speaks in integer cents behind the money a person reads, and every figure comes from the
 company record or from the desk — never from the model, and never from a constant in the code.
 
+**The pipeline is for the people on the list.** `officehum.json` declares one kind of record, `pipeline`
+(leads, quotes and the discount ladder), for Sales, whoever decides discounts or contract terms, and the
+owner; a business may change the list. Anyone in the office may still ask for a quote. Someone off the
+list names the client by its whole company name (`list_leads` confirms only that lead and lists nobody),
+and is told where the quote stands, with no price or discount. They read the policies as a client does,
+without the discount ladder. The other desk tools are refused, and so is a sender nobody knows. With no
+`sender` nothing checks who asks.
+
 **A client from outside sees only their own.** When the host's verified sender wrote from outside the
 office, every desk tool, the quote approval and the closed deal guard work on a view of the desk
 (`src/client-view.ts`) that holds only the leads whose contact email is the sender's, and those leads'
@@ -105,7 +113,7 @@ none, and `pipeline_report` is for people inside the office only. Their own lead
 office's notes, its next touch or what it is thought to be worth, and a quote a person has not approved
 yet is only said to be waiting: its price and discount are for the person deciding. `read_company` gives
 them the policies without the discount ladder or the usual credit. The price book stays open to
-everyone. Staff, a sender the host does not know and a bare harness reach the whole pipeline.
+everyone.
 
 ## The quote approval
 
@@ -287,7 +295,7 @@ const root = await harness.root(context, { agent: role.agent });
   company record's `hours.timezone`), not UTC's, so a quote made at 17:00 in Portland is dated that
   day.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, and reaches the whole pipeline.
+  Omitted: nothing checks who asks, and every call reaches the whole pipeline.
 
 Office Hum's `officehum run` supplies a terminal approver and prints a gated action's description and
 arguments before it waits for `y`/`n`.
@@ -305,9 +313,9 @@ arguments before it waits for `y`/`n`.
 | `src/desk.ts` | The `SalesDesk` interface, `fakeSalesDesk`, the demo pipeline and the quote arithmetic |
 | `src/client-view.ts` | The desk as a client writing from outside the office may see it |
 | `src/tools.test.ts` | One test per tool, on the fake desk and the real facts |
-| `src/index.test.ts` | The factory, the quote approval on a real harness, and nineteen scenarios |
+| `src/index.test.ts` | The factory, the quote approval on a real harness, and twenty scenarios |
 | `src/package.test.ts` | The package, the manifest, and the company's numbers against the role's |
-| `evals/situations.json` | The nineteen eval scenarios |
+| `evals/situations.json` | The twenty eval scenarios |
 | `evals.smoke.json` | The turns `--model scripted` plays back for them |
 | `skills/` | `qualifying-a-lead`, `quoting-from-the-price-book`, `following-up`, and the generated `company-handbook` |
 

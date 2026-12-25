@@ -41,11 +41,12 @@ export type Profile = Pick<
 >;
 export type Hours = CompanyHours;
 export type Person = CompanyRecordPerson;
-export type Policies = Pick<CompanyPolicies, "safety" | "commitments">;
+export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> &
+  Partial<Pick<CompanyPolicies, "discounts" | "refunds">>;
 export type Tone = CompanyTone;
 export type EscalationRule = CompanyEscalationRule;
 export type GlossaryEntry = CompanyGlossaryEntry;
-export type Crew = Pick<CompanyCrew, "id" | "name">;
+export type Crew = Pick<CompanyCrew, "id" | "name"> & Partial<Pick<CompanyCrew, "leadPersonId">>;
 export type SupplyItem = Pick<CompanySupplyItem, "id" | "name" | "unit">;
 
 /**

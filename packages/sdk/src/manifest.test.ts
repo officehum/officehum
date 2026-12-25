@@ -63,6 +63,96 @@ describe("validateManifest", () => {
     }
   });
 
+  describe("records and what each tool shows", () => {
+    const record = { label: "supplier prices", audience: { departments: ["finance"] } };
+    const shown = (first: object, second: object = { shows: "office" }, records: object = {}) =>
+      messages(
+        withFields({
+          records: { prices: record, ...records },
+          tools: [
+            { name: "check_schedule", replay: "safe", ...first },
+            { name: "book_appointment", replay: "unsafe", ...second },
+          ],
+        }),
+      );
+
+    it("takes one record, several, an everyday one and nothing private", () => {
+      expect(shown({ shows: "prices" })).toEqual([]);
+      expect(shown({ shows: ["prices"], own: true }, { shows: "anyone" })).toEqual([]);
+      expect(shown({ shows: "prices", anyoneMayAsk: true })).toEqual([]);
+      const pay = { pay: { label: "pay statements", audience: "own" } };
+      expect(shown({ shows: "prices" }, { shows: "pay", own: true }, pay)).toEqual([]);
+    });
+
+    it("asks every tool of a role that declares records what it shows", () => {
+      expect(shown({ shows: "prices" }, {})).toEqual([
+        expect.stringContaining("tools[1].shows: is missing"),
+      ]);
+    });
+
+    it("refuses a record nobody declared, shows or could tell from an everyday one", () => {
+      expect(shown({ shows: ["prices", "costs"] })).toEqual([
+        expect.stringContaining('tools[0].shows: "costs" is not a record this role declares'),
+      ]);
+      expect(shown({ shows: "office" })).toEqual([
+        expect.stringContaining("records.prices: is shown by no tool"),
+      ]);
+      expect(shown({ shows: "prices" }, undefined, { office: record })).toEqual([
+        expect.stringContaining("records.office"),
+      ]);
+      expect(shown({ shows: ["prices", "office"] })).toEqual([
+        expect.stringContaining('tools[0].shows: "office" is not a record'),
+      ]);
+    });
+
+    it("refuses a rule about records on a tool that shows none, and two rules on one tool", () => {
+      expect(shown({ shows: "prices" }, { shows: "office", own: true })).toEqual([
+        expect.stringContaining("tools[1].own: needs a record in shows"),
+      ]);
+      expect(shown({ shows: "prices", own: true, anyoneMayAsk: true })).toEqual([
+        expect.stringContaining("tools[0].anyoneMayAsk: cannot stand beside own"),
+      ]);
+    });
+
+    it("asks a tool for own when it shows a record that is only its person's own", () => {
+      const pay = { pay: { label: "pay statements", audience: "own" } };
+      expect(shown({ shows: "prices" }, { shows: "pay" }, pay)).toEqual([
+        expect.stringContaining("tools[1].own: is missing"),
+      ]);
+    });
+
+    it("takes a record for some sections of read_company, and only there", () => {
+      const reading = (tool: object) =>
+        messages(
+          withFields({
+            records: { prices: record },
+            tools: [
+              { name: "check_schedule", replay: "safe", shows: "office" },
+              { name: "book_appointment", replay: "unsafe", shows: "office" },
+              { name: "read_company", replay: "safe", ...tool },
+            ],
+          }),
+        );
+      expect(reading({ shows: "office", sections: { suppliers: "prices" } })).toEqual([]);
+      expect(
+        reading({ shows: "office", sections: { suppliers: "prices" }, anyoneMayAsk: true }),
+      ).toEqual([]);
+      expect(reading({ shows: "prices", sections: { suppliers: "costs" } })).toEqual([
+        expect.stringContaining('tools[2].sections.suppliers: "costs" is not a record'),
+      ]);
+      expect(shown({ shows: "prices", sections: { suppliers: "prices" } })).toEqual([
+        expect.stringContaining("tools[0].sections: is only for read_company"),
+      ]);
+    });
+
+    it("refuses an audience of nobody, or of a department or responsibility that does not exist", () => {
+      for (const audience of [{}, { departments: ["treasury"] }, { responsibilities: ["gold"] }]) {
+        const records = { prices: { ...record, audience } };
+        expect(shown({ shows: "prices" }, undefined, records)).not.toEqual([]);
+      }
+    });
+  });
+
   it("requires replay on every tool, with no default", () => {
     const tools = [{ name: "check_schedule" }, { name: "book_appointment", replay: "unsafe" }];
     expect(messages(withFields({ tools }))).toEqual([

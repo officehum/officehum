@@ -29,6 +29,7 @@ import type {
   ConditionDeclaration,
 } from "./manifest.js";
 import { limitName } from "./manifest.js";
+import type { RecordScope } from "./record-access.js";
 
 /** The cancellation and deadline context Pi Durable passes to hooks. */
 export type HookContext = Parameters<ToolHooks["beforeTool"]>[2];
@@ -132,6 +133,8 @@ export function declaredFacts(
 export interface ApprovalCallIdentity {
   readonly conversationId: unknown;
   readonly taskId: unknown;
+  /** What the person asking may see, for a tool that shows records with a list (`./record-access.ts`). */
+  readonly scope?: RecordScope;
 }
 
 /** A gated call a person declined, as a declined handler receives it. */

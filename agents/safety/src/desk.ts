@@ -25,6 +25,8 @@ export interface Worker {
   readonly id: string;
   readonly name: string;
   readonly crewId: string;
+  /** Their id in the office's own people records; `null` or omitted when they have none. */
+  readonly personId?: string | null;
 }
 
 /** Where one required course stands for one person on the desk's day. */
@@ -45,6 +47,9 @@ export interface WorkerTraining {
   readonly workerId: string;
   readonly name: string;
   readonly crewId: string;
+  /** Whose record it is, by the office's own person ids, and who leads their crew. */
+  readonly personId: string | null;
+  readonly leadPersonId: string | null;
   readonly courses: readonly CourseStatus[];
 }
 
@@ -401,14 +406,14 @@ export function incidentFacts(incident: Incident): Record<string, unknown> {
 /** The demonstration workers: two on each cleaning crew and two on the maintenance crew. */
 export function demoWorkers(): readonly Worker[] {
   return [
-    { id: "W-01", name: "Ana Lucero", crewId: "cleaning-north" },
-    { id: "W-02", name: "Ben Hollis", crewId: "cleaning-north" },
-    { id: "W-03", name: "Carla Mendes", crewId: "cleaning-central" },
-    { id: "W-04", name: "Dmitri Volkov", crewId: "cleaning-central" },
-    { id: "W-05", name: "Grace Liu", crewId: "cleaning-south" },
-    { id: "W-06", name: "Hector Ruiz", crewId: "cleaning-south" },
-    { id: "W-07", name: "Ines Garza", crewId: "maintenance" },
-    { id: "W-08", name: "Kofi Mensah", crewId: "maintenance" },
+    { id: "W-01", name: "Ana Lucero", crewId: "cleaning-north", personId: "ana-lucero" },
+    { id: "W-02", name: "Ben Hollis", crewId: "cleaning-north", personId: "ben-hollis" },
+    { id: "W-03", name: "Carla Mendes", crewId: "cleaning-central", personId: "carla-mendes" },
+    { id: "W-04", name: "Dmitri Volkov", crewId: "cleaning-central", personId: "dmitri-volkov" },
+    { id: "W-05", name: "Grace Liu", crewId: "cleaning-south", personId: "grace-liu" },
+    { id: "W-06", name: "Hector Ruiz", crewId: "cleaning-south", personId: "hector-ruiz" },
+    { id: "W-07", name: "Ines Garza", crewId: "maintenance", personId: "ines-garza" },
+    { id: "W-08", name: "Kofi Mensah", crewId: "maintenance", personId: "kofi-mensah" },
   ];
 }
 
@@ -779,6 +784,8 @@ export function fakeSafetyDesk(options: FakeSafetyDeskOptions = {}): SafetyDesk 
     workerId: worker.id,
     name: worker.name,
     crewId: worker.crewId,
+    personId: worker.personId ?? null,
+    leadPersonId: facts.crews?.find(({ id }) => id === worker.crewId)?.leadPersonId ?? null,
     courses: statusesFor(worker, worker.crewId),
   });
 

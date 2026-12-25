@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { Approver } from "../packages/sdk/src/approvals.ts";
 import type { SenderResolver } from "../packages/sdk/src/company.ts";
 import { dataPack } from "../packages/tools-data/src/pack.ts";
 import { freeCatalogRole } from "./company.ts";
@@ -58,16 +59,24 @@ function packsFor(role: string): unknown[] {
   return [dataPack({ filesFor: async () => undefined, createdBy: `role:${role}` })];
 }
 
-/** One role as a demonstration host builds it, for work from `sender` when the host knows one. */
-export async function build(role: string, sender?: SenderResolver): Promise<Bundle> {
+/**
+ * One role as a demonstration host builds it, for work from `sender` when the host knows one. With no
+ * `approve`, every action that needs an approval is refused.
+ */
+export async function build(
+  role: string,
+  sender?: SenderResolver,
+  { approve, now = NOW }: { readonly approve?: Approver; readonly now?: Date } = {},
+): Promise<Bundle> {
   const url = pathToFileURL(join(ROOT, "agents", role, "src", "index.ts")).href;
   const factory = (await import(url)).default as (options: Record<string, unknown>) => Bundle;
   const packs = packsFor(role);
   return factory({
     demo: true,
-    now: () => new Date(NOW),
+    now: () => new Date(now),
     ...(packs.length === 0 ? {} : { packs }),
     ...(sender === undefined ? {} : { sender }),
+    ...(approve === undefined ? {} : { approve }),
   });
 }
 
@@ -90,9 +99,62 @@ export async function roleTool(role: string, name: string): Promise<Tool | undef
   return tools(await build(role)).find((tool) => tool.name === name);
 }
 
+/** What a tool, or a hook in front of it, reads of the call it is in: a real call's memo, kept here. */
+function toolApi() {
+  const memos = new Map<string, unknown>();
+  return {
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId: "call-1",
+    // A conversation that has stored nothing yet.
+    snapshot: async () => undefined,
+    // Set once with a value, read without one, as Pi Durable's own is.
+    memo: async (name: string, ...rest: unknown[]) => {
+      if (rest.length === 2 && !memos.has(name)) memos.set(name, rest[0]);
+      return memos.get(name);
+    },
+  };
+}
+
+/** What the first of the role's hooks to refuse this call says; `undefined` when none does. */
+export async function refusalOf(
+  bundle: Bundle,
+  name: string,
+  args: Readonly<Record<string, unknown>>,
+  api = toolApi(),
+): Promise<string | undefined> {
+  const call = { type: "toolCall", id: "call-1", name, arguments: args };
+  const hooks = bundle.extensions.flatMap((extension) => extension.hooks ?? []) as readonly {
+    readonly handlers?: {
+      beforeTool?(...args: unknown[]): Promise<{ block?: string } | undefined>;
+    };
+  }[];
+  for (const { handlers } of hooks) {
+    const block = (await handlers?.beforeTool?.(call, api, BACKGROUND_CONTEXT))?.block;
+    if (block !== undefined) return block;
+  }
+  return undefined;
+}
+
+/** What the model reads for this call: a refusal by one of the role's hooks, or else the tool's answer. */
+export async function answerOf(
+  bundle: Bundle,
+  name: string,
+  args: Readonly<Record<string, unknown>>,
+): Promise<string> {
+  const api = toolApi();
+  const refused = await refusalOf(bundle, name, args, api);
+  if (refused !== undefined) return refused;
+  const tool = tools(bundle).find((candidate) => candidate.name === name);
+  const result = (await tool?.execute(args, api, BACKGROUND_CONTEXT)) as {
+    readonly output?: readonly { readonly text?: string }[];
+  };
+  return (result.output ?? []).map((block) => block.text ?? "").join("\n");
+}
+
 /**
  * What a `read_company` section says for work from inside or outside the office, or from nobody the
- * host knows: a refusal by one of the role's own hooks, or else the tool's answer.
+ * host knows.
  */
 export async function readSection(
   role: string,
@@ -104,20 +166,5 @@ export async function readSection(
     role,
     async () => origin && { origin, channel: origin === "internal" ? "chat" : "email", contact },
   );
-  const call = { type: "toolCall", id: "call-1", name: "read_company", arguments: { section } };
-  const api = { conversationId: "conversation-1", taskId: "task-1", callId: "call-1" };
-  const hooks = bundle.extensions.flatMap((extension) => extension.hooks ?? []) as readonly {
-    readonly handlers?: {
-      beforeTool?(...args: unknown[]): Promise<{ block?: string } | undefined>;
-    };
-  }[];
-  for (const { handlers } of hooks) {
-    const block = (await handlers?.beforeTool?.(call, api, BACKGROUND_CONTEXT))?.block;
-    if (block !== undefined) return block;
-  }
-  const tool = tools(bundle).find((candidate) => candidate.name === "read_company");
-  const result = (await tool?.execute(call.arguments, api, BACKGROUND_CONTEXT)) as {
-    readonly output?: readonly { readonly text?: string }[];
-  };
-  return (result.output ?? []).map((block) => block.text ?? "").join("\n");
+  return answerOf(bundle, "read_company", { section });
 }

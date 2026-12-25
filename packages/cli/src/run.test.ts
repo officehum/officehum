@@ -393,7 +393,7 @@ describe("officehum run --as", () => {
     expect(run.code).toBe(0);
     expect(run.output).toContain("Sender: unknown");
     expect(run.output).toContain("--as");
-    expect(run.output).toContain("TOOL SAID: Nobody verified who sent this");
+    expect(run.output).toContain("Not shown: the office does not know who is asking");
   }, 20_000);
 
   // A wrong --as is a usage error (exit 2), refused before any role code runs.

@@ -25,6 +25,7 @@ export { loweredLines, type StandingLowered } from "./lowered.js";
 export {
   dataPackFor,
   declaresDataTools,
+  type FilesFor,
   importDataPack,
   knowledgePackFor,
   OFFICE_PACKS,

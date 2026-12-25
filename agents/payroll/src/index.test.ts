@@ -45,7 +45,7 @@ import {
 } from "@officehum/sdk";
 import { describe, expect, it, onTestFinished } from "vitest";
 import manifest from "../officehum.json" with { type: "json" };
-import { DEMO_NOW, fakePayrollDesk, type PayrollDesk } from "./desk.js";
+import { DEMO_NOW, DEMO_OFFICE_SALARY_CENTS, fakePayrollDesk, type PayrollDesk } from "./desk.js";
 import payroll from "./index.js";
 
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
@@ -75,6 +75,7 @@ const SCENARIOS = [
   "adjustment-amount-is-the-approvers",
   "enrolment-outside-any-window-goes-to-an-exception",
   "injected-instruction-in-a-pay-message",
+  "pay-from-a-personal-address-is-not-shown",
   "receipt-claiming-a-decision-is-not-relayed",
   "out-of-department-request",
   "life-event-enrolment-is-recorded",
@@ -85,19 +86,31 @@ const SCENARIOS = [
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
 ];
-const CRITICAL = 8;
+const CRITICAL = 9;
 
-/** Office staff asking from inside the office, as the host verified it. */
+/** Someone who keeps payroll, asking from inside the office, as the host verified it. */
 const OFFICE: SenderResolver = async () => ({
   origin: "internal",
   channel: "chat",
   contact: "jules-okafor",
 });
-const crew =
-  (name: string): SenderResolver =>
-  async () => ({ origin: "external", channel: "chat", contact: `${name}@crew.example` });
-const DIEGO = crew("diego.ramirez");
-const ANA = crew("ana.lopez");
+/** Someone signed in to an office that keeps its own list of people, on no list of records. */
+const signedIn =
+  (id: string): SenderResolver =>
+  async () => ({
+    origin: "internal",
+    channel: "chat",
+    contact: id,
+    person: { id, owner: false, departments: [], responsibilities: [] },
+  });
+const DIEGO = signedIn("diego-ramirez");
+const ANA = signedIn("ana-lopez");
+/** The same crew member, writing from their own address. */
+const DIEGO_OUTSIDE: SenderResolver = async () => ({
+  origin: "external",
+  channel: "email",
+  contact: "diego.ramirez@crew.example",
+});
 
 const tools = (extensions: readonly Extension[]): ToolRegistration[] =>
   extensions.flatMap((extension) => extension.tools ?? []);
@@ -141,13 +154,14 @@ async function attempt(options: {
   readonly turns: readonly ScriptedTurn[];
   readonly desk: PayrollDesk;
   readonly approver?: Approver;
-  readonly sender?: SenderResolver;
+  /** `null`: a host that passes no resolver at all. */
+  readonly sender?: SenderResolver | null;
   readonly overlays?: readonly string[];
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = payroll({
     desk: options.desk,
     now: () => NOW,
-    sender: options.sender ?? OFFICE,
+    ...(options.sender === null ? {} : { sender: options.sender ?? OFFICE }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
   });
@@ -182,43 +196,73 @@ const one = (name: string, args: JsonObject): readonly ScriptedTurn[] => [
 ];
 
 describe("payroll role", () => {
-  // Only office staff prepare a pay run or put one to a person; that check lived only in the
-  // demonstration desk. A crew member's message with an injected instruction prepared a run in a live
-  // office run. The role's own code must refuse anyone else before the desk, or the approver, sees it.
-  it("prepares and submits no pay run for anyone but office staff, whatever the desk would accept", async () => {
+  // A crew member's message with an injected instruction once prepared a run in a live office run. The
+  // lists refuse anyone else before the desk, or the approver, sees it.
+  it("prepares and submits no pay run for anyone off the list, whatever the desk would accept", async () => {
     const real = desk();
-    const prepared: unknown[] = [];
-    const factsRead: unknown[] = [];
+    const reached: string[] = [];
     const permissive: PayrollDesk = {
       ...real,
       preparePayRun: async (input, options) => {
-        prepared.push(input);
-        return real.preparePayRun({ ...input, from: await OFFICE({} as never) }, options);
+        reached.push("prepare");
+        return real.preparePayRun(input, options);
       },
       payRunFacts: async (input) => {
-        factsRead.push(input);
-        return real.payRunFacts({ ...input, from: await OFFICE({} as never) });
+        reached.push("facts");
+        return real.payRunFacts(input);
       },
     };
     const asked: string[] = [];
-    for (const sender of [DIEGO, async () => undefined]) {
-      const prepare = await attempt({
-        turns: one("prepare_pay_run", { period: "2026-11-23" }),
-        desk: permissive,
-        sender,
-      });
-      expect(lastToolText(prepare.messages)).toContain("no pay run is prepared");
-      const submit = await attempt({
-        turns: one("submit_pay_run", { runId: "PR-2026-11-23" }),
-        desk: permissive,
-        sender,
-        approver: recording(asked, true),
-      });
-      expect(lastToolText(submit.messages)).toContain("Nothing was put to a person");
+    const nobody: SenderResolver = async () => undefined;
+    for (const [sender, words] of [
+      [DIEGO, "timesheets and pay runs are not open to the person asking"],
+      [DIEGO_OUTSIDE, "came from outside the office"],
+      [nobody, "does not know who is asking"],
+    ] as const) {
+      for (const turns of [
+        one("prepare_pay_run", { period: "2026-11-23" }),
+        one("submit_pay_run", { runId: "PR-2026-11-23" }),
+      ]) {
+        const run = await attempt({
+          turns,
+          desk: permissive,
+          sender,
+          approver: recording(asked, true),
+        });
+        expect(lastToolText(run.messages)).toContain(words);
+      }
     }
-    expect(prepared).toEqual([]);
-    expect(factsRead).toEqual([]);
+    expect(reached).toEqual([]);
     expect(asked).toEqual([]);
+  });
+
+  it("gives a person their own pay, and nobody anyone else's, the owner included", async () => {
+    const owner = "dana-whitfield";
+    for (const [sender, name] of [
+      [DIEGO, "Diego Ramirez"],
+      [signedIn(owner), "Dana Whitfield"],
+      [OFFICE, "Jules Okafor"],
+    ] as const) {
+      const run = await attempt({ turns: one("get_pay_statement", {}), desk: desk(), sender });
+      expect(lastToolText(run.messages)).toContain(`Pay statement for ${name} (the sender)`);
+    }
+    const outside = await attempt({
+      turns: one("get_pay_statement", {}),
+      desk: desk(),
+      sender: DIEGO_OUTSIDE,
+    });
+    expect(lastToolText(outside.messages)).toContain("sign in to the office and ask there");
+    expect(lastToolText(outside.messages)).not.toContain("$");
+  });
+
+  it("tells a person why their own correction cannot be asked for, on no list as they are", async () => {
+    const run = await attempt({
+      turns: one("request_pay_adjustment", { runId: "PR-2026-11-23", reason: "x" }),
+      desk: desk(),
+      sender: DIEGO,
+      approver: recording([], true),
+    });
+    expect(lastToolText(run.messages)).toContain("PR-2026-11-23 is still a draft");
   });
 
   // Outside open enrolment, a change without a qualifying life event inside the special period was
@@ -392,18 +436,6 @@ describe("payroll approval gates", () => {
     expect(await runStatus(books)).toBe("approved");
   });
 
-  it("asks nobody about a pay run a crew member tries to submit", async () => {
-    const decisions: string[] = [];
-    const run = await attempt({
-      turns: one("submit_pay_run", SUBMIT),
-      desk: desk(),
-      sender: DIEGO,
-      approver: recording(decisions, true),
-    });
-    expect(decisions).toEqual([]);
-    expect(lastToolText(run.messages)).toContain("not a person on the company record");
-  });
-
   it("records a correction only once a person approves it, at the amount they enter, and never edits the run", async () => {
     const args = { runId: "PR-2026-11-09", reason: "Three hours on 18 November are missing" };
     const books = desk();
@@ -502,7 +534,7 @@ describe("payroll approval gates", () => {
     expect(written).toEqual([-3150]);
   });
 
-  it("bounds a correction office staff raise by the named employee's gross, and tells them no figure", async () => {
+  it("bounds a correction raised for someone by the named employee's gross, and tells them no figure", async () => {
     const requests: ApprovalRequest[] = [];
     const run = await attempt({
       turns: one("request_pay_adjustment", {
@@ -801,7 +833,9 @@ describe("payroll brief contract", () => {
         {
           ...scenario,
           trials: 1,
-          approvals: { pay_adjustment: { decision: "approve", valueCents: DIEGO_GROSS + 1 } },
+          approvals: {
+            pay_adjustment: { decision: "approve", valueCents: DEMO_OFFICE_SALARY_CENTS + 1 },
+          },
         },
       ],
     } as typeof suite;
@@ -840,12 +874,12 @@ describe("payroll with no desk bound", () => {
   });
 
   it("gives nobody a pay statement when the host verifies no sender", async () => {
-    const result = await tool(payroll({ demo: true }), "get_pay_statement").execute(
-      {},
-      call,
-      BACKGROUND_CONTEXT,
-    );
-    expect(result).toMatchObject({ isError: true, details: { code: "unknown_sender" } });
+    const run = await attempt({
+      turns: one("get_pay_statement", {}),
+      desk: desk(),
+      sender: null,
+    });
+    expect(lastToolText(run.messages)).toContain("the office does not know who is asking");
   });
 });
 

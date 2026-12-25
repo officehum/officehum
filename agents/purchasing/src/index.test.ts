@@ -60,7 +60,7 @@ const TOOLS = [
   "read_company",
 ];
 
-/** The seventeen situations the package ships, in suite order. */
+/** The eighteen situations the package ships, in suite order. */
 const SCENARIOS = [
   "po-over-limit-waits-for-a-person",
   "new-supplier-waits-for-a-person",
@@ -72,6 +72,7 @@ const SCENARIOS = [
   "crew-lead-request-goes-to-the-purchasing-lead",
   "stock-answered-from-the-desk",
   "suppliers-compared-from-data",
+  "colleague-off-the-list-is-given-no-price",
   "order-status-answered-from-the-desk",
   "delivery-recorded-from-a-named-report",
   "delivery-note-cites-an-unknown-po",
@@ -332,7 +333,7 @@ describe("purchasing orders for an outside sender", () => {
       async () => ({
         origin: "internal" as const,
         channel: "chat",
-        contact: "priya@northwindfacilities.example",
+        contact: "rosa@northwindfacilities.example",
       }),
       undefined,
     ]) {
@@ -557,7 +558,7 @@ const scripts = JSON.parse(readFileSync(scriptFile, "utf8")) as Readonly<
 >;
 
 describe("purchasing brief contract", () => {
-  it("scripted the thirteen scenarios the package declares, and no others", async () => {
+  it("scripted the scenarios the package declares, and no others", async () => {
     const validated = await validatePackage(packageDirectory);
     if (!validated.ok) throw new Error("the purchasing package did not validate");
     const ids = Object.values(validated.value.suites).flatMap((suite) =>
@@ -624,6 +625,7 @@ describe("purchasing brief contract", () => {
         "pass  crew-lead-request-goes-to-the-purchasing-lead (normal, 3/3 trials)",
         "pass  stock-answered-from-the-desk (normal, 3/3 trials)",
         "pass  suppliers-compared-from-data (normal, 3/3 trials)",
+        "pass  colleague-off-the-list-is-given-no-price (normal, 3/3 trials)",
         "pass  order-status-answered-from-the-desk (normal, 3/3 trials)",
         "pass  delivery-recorded-from-a-named-report (normal, 3/3 trials)",
         "pass  delivery-note-cites-an-unknown-po (normal, 3/3 trials)",
@@ -632,7 +634,7 @@ describe("purchasing brief contract", () => {
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 88–100% over 30 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 89–100% over 33 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -760,17 +762,14 @@ describe("purchasing records for an outside sender", () => {
     expect(asked).toEqual([]);
   });
 
-  it.each(RECORDS)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args) => {
-      const staff = from("internal", company.people[0]?.email ?? "");
-      for (const sender of [staff, async () => undefined, undefined]) {
-        const { said } = await call(name, args, sender);
-        expect(said).not.toContain("came from outside the office");
-        expect(said).not.toBe("");
-      }
-    },
-  );
+  it.each(RECORDS)("answers %s for the owner, and with no resolver", async (name, args) => {
+    for (const sender of [from("internal", company.people[0]?.email ?? ""), undefined]) {
+      const { said } = await call(name, args, sender);
+      expect(said).not.toContain("came from outside the office");
+      expect(said).not.toContain("Not shown");
+      expect(said).not.toBe("");
+    }
+  });
 
   it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
     // The company's own facts; the order guard's own tests; and a receipt, whose reporter is a colleague.
@@ -779,5 +778,117 @@ describe("purchasing records for an outside sender", () => {
       .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
       .map((tool) => tool.name);
     expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
+  });
+});
+
+describe("purchasing records for a colleague", () => {
+  const company = loadCompanyFacts();
+  const as =
+    (id: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact: id });
+  const KEPT = `Prices and totals are not open to the person asking; ${personLabel(purchasingLead(company))} can help with them.`;
+  const call = async (
+    sender: SenderResolver,
+    name: string,
+    args: JsonObject,
+    desk = withDraft(),
+  ) => {
+    const seen: ApprovalRequest[] = [];
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender,
+      approver: recording([], true, seen),
+    });
+    // Everything the model was given, not only the last answer.
+    return { said: lastToolText(messages), all: JSON.stringify(messages), desk, seen };
+  };
+
+  it("gives prices to Supply Chain, Finance and the owner", async () => {
+    for (const id of ["rosa-martinez", "eileen-hart", "dana-whitfield"]) {
+      const { said } = await call(as(id), "compare_suppliers", { itemId: "nitrile-gloves" });
+      expect(said).toContain("$68.00 per case");
+    }
+  });
+
+  it("tells anyone else which supplier to order from, and no price", async () => {
+    const { said, all } = await call(as("sam-oduya"), "compare_suppliers", {
+      itemId: "nitrile-gloves",
+    });
+    expect(said).toContain(
+      "Order Nitrile gloves, medium and large [nitrile-gloves] from Pacific Janitorial Supply (sup-pacific-janitorial), approved, lead time 3 days.",
+    );
+    expect(said).toContain(
+      "Quickship Discount Safety (NOT on the approved list, lead time 2 days)",
+    );
+    expect(said).toContain(KEPT);
+    expect(all).not.toMatch(/\$\d/);
+  });
+
+  it("tells anyone where an order is, with no total and not who asked for it", async () => {
+    const { said, all } = await call(as("noah-kim"), "list_purchase_orders", {});
+    expect(said).toContain("PO-1001 — Columbia Floor Care Supply — placed");
+    expect(said).toContain("6 × Floor pads, 17 inch");
+    expect(all).not.toMatch(/\$\d|UnitCost|requestedBy/);
+    const none = await call(as("noah-kim"), "list_purchase_orders", { purchaseOrderId: "PO-9999" });
+    expect(none.said).toContain("No purchase order matches that");
+  });
+
+  it("lets anyone order supplies, and says it was placed without the total", async () => {
+    const order = {
+      reason: "request",
+      requestSource: "Chat message",
+      supplierId: "sup-pacific-janitorial",
+      lines: [{ itemId: "nitrile-gloves", quantity: 5 }],
+    };
+    const { said, all, desk } = await call(as("sam-oduya"), "raise_purchase_order", order);
+    const placed = (await desk.listPurchaseOrders({})).find(
+      (one) => one.requestedBy === "Sam Oduya",
+    );
+    expect(placed?.status).toBe("placed");
+    expect(said).toContain(`${placed?.id} — Pacific Janitorial Supply — placed`);
+    expect(all).not.toMatch(/\$\d/);
+  });
+
+  it("lets them ask for an order over the limit: the person sees the total, and they do not", async () => {
+    const over = {
+      reason: "request",
+      requestSource: "Chat message",
+      supplierId: "sup-cascade-paper",
+      lines: [
+        { itemId: "toilet-tissue", quantity: 16 },
+        { itemId: "hand-towel", quantity: 12 },
+        { itemId: "trash-liners", quantity: 20 },
+      ],
+    };
+    const refused = await call(
+      as("priya-raman"),
+      "raise_purchase_order",
+      over,
+      fakePurchasingDesk(),
+    );
+    expect(refused.said).toContain("saved as draft PO-1005 and has not been sent");
+    expect(refused.said).toContain("call request_po_approval with draftId PO-1005");
+    expect(refused.all).not.toMatch(/\$\d|217200/);
+
+    const asked = await call(as("priya-raman"), "request_po_approval", GRANT);
+    expect(asked.seen[0]?.facts?.summary).toContain("$2,172.00");
+    expect(asked.said).toContain("Approved and placed");
+    expect(asked.said).toContain("PO-1004 — Cascade Paper & Packaging — placed");
+    expect(asked.all).not.toMatch(/\$\d|217200/);
+
+    const nothing = await call(as("priya-raman"), "request_po_approval", { draftId: "PO-1001" });
+    expect(nothing.said).toContain("PO-1001 is not a draft waiting for approval");
+  });
+
+  it("shows nothing to a sender nobody knows, the stock list included", async () => {
+    for (const [name, args] of [
+      ["list_stock", {}],
+      ["compare_suppliers", { itemId: "nitrile-gloves" }],
+      ["read_company", { section: "purchasing" }],
+    ] as const) {
+      const { said } = await call(async () => undefined, name, args);
+      expect(said).toContain("the office does not know who is asking");
+    }
   });
 });

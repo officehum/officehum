@@ -46,7 +46,9 @@ export type Person = CompanyRecordPerson;
 export type SupplyItem = CompanySupplyItem;
 /** A crew stock is issued to. */
 export type Crew = CompanyCrew;
-export type Policies = Pick<CompanyPolicies, "safety" | "commitments">;
+/** What this role reads of the policies, and who decides discounts and refunds, which it only passes on. */
+export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> &
+  Partial<Pick<CompanyPolicies, "discounts" | "refunds">>;
 export type Tone = CompanyTone;
 export type EscalationRule = CompanyEscalationRule;
 export type GlossaryEntry = CompanyGlossaryEntry;

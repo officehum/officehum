@@ -3,8 +3,11 @@
  *
  * `list_pay_periods`, `list_timesheets`, `get_pay_statement`, `get_benefits_summary` and
  * `read_company` only read. Who is asking comes from the host's verified sender (`SenderResolver`),
- * never from an argument or the message: a pay statement, a benefits summary and a benefit change are
- * only ever the sender's own, and only office staff list timesheets or prepare and submit a pay run.
+ * never from an argument or the message. Who may see what is `records` and `shows` in
+ * `officehum.json`: the SDK refuses a call its asker may not make, and hands these tools who is asking
+ * (`recordScope`) where a person may see their own. Then the tool compares that with whose record the
+ * desk says it is: a pay statement and benefits are only ever their own, and a timesheet is theirs,
+ * their crew's when they lead it, or anyone's for the people on the list.
  * No tool speaks one person's pay to anyone but that person: `prepare_pay_run` gives hours per
  * employee and the run's total only.
  *
@@ -35,12 +38,12 @@ import {
   APPROVED_VALUE_ARG,
   type ApprovalFactsReader,
   type ApprovedValue,
+  AskerMayKnowError,
   approvedFacts,
   approvedFactsParameter,
   approvedValue,
   approvedValueParameter,
   CompanyDataMissing,
-  colleague,
   companyClosedLine,
   companyData,
   companyGlossaryText,
@@ -49,17 +52,22 @@ import {
   companyToneText,
   daysBetween,
   deskRefusal,
+  isTheirs,
   localDate,
+  mayShow,
   missingCompanyDataText,
   money,
+  outsideSenderGuard,
   presentLines,
+  type RecordHolder,
+  type RecordScope,
   readCompanyTool,
+  recordScope,
   refusal,
   requestId,
   requireDesk,
   type SenderResolver,
   textResult,
-  type VerifiedSender,
 } from "@officehum/sdk";
 import {
   type CompanyFacts,
@@ -71,6 +79,7 @@ import {
 } from "./company.js";
 import {
   type DeskRefusal,
+  type EmployeeMatch,
   ENROLLMENT_ACTIONS,
   type EnrollmentAction,
   type EnrollmentChange,
@@ -169,12 +178,9 @@ export function HINTS(company: CompanyFacts): Record<DeskRefusal, string> {
     not_found: " Check the name or id, with list_pay_periods for runs, and try once.",
     ambiguous: " Ask which of them it is, by full name.",
     invalid: " Fix what it says and try once, or ask the person for what is missing.",
-    unknown_sender: ` Next: tell them nothing was shared or recorded, and that they can ask from the address or number the company has for them, or ask ${pay} directly.`,
+    unknown_sender: ` Next: tell them nothing was shared or recorded, and that they can sign in to the office and ask there, or ask ${pay} directly.`,
     not_staff: ` Next: say pay and benefits are for the employee only, and share nothing about anyone; ${pay} answers pay questions.`,
-    not_office:
-      " Next: say timesheets and pay runs are kept by the office, and share nothing about anyone; an employee can ask for their own pay statement.",
-    someone_else:
-      " Next: tell the sender each employee asks about their own pay, or office staff raise it for them; ask nothing under the sender's name instead.",
+    someone_else: ` Next: say so and share nothing about anyone; each employee asks about their own, and ${pay} can help. Ask nothing under the sender's name instead.`,
     not_closed: " Next: say the pay run is prepared once the period has ended, and when that is.",
     timesheets_open:
       " Next: request_timesheet_approval for the period asks the people who approve them; tell the asker which timesheets are open and that the run waits for them. Do not prepare it again until they are approved.",
@@ -206,7 +212,7 @@ function periodLine(period: PayPeriod): string {
   return `${period.start} to ${period.end} — pay day ${period.payDay} — ${period.closed ? "closed" : "open"} — ${run}`;
 }
 
-/** A pay run as office staff read it: hours per employee and the run's total, never one person's pay. */
+/** A pay run as the people who keep payroll read it: hours per employee and the run's total, never one person's pay. */
 function runText(run: PayRun, company: CompanyFacts): string {
   const hourly = run.lines.filter((line) => !line.salaried);
   const salaried = run.lines.length - hourly.length;
@@ -311,47 +317,29 @@ const COMPANY_SECTIONS: Readonly<Record<CompanySection, (company: CompanyFacts) 
   glossary: companyGlossaryText,
 };
 
-/**
- * Builds the twelve tools over one desk and one company. Every one is plain Pi Durable: they install
- * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
- */
-/**
- * Why `asker` may not prepare or submit a pay run, with its next step; `undefined` for office staff.
- * Only a person on the company record asking from inside the office runs payroll (the SDK's
- * `colleague`, from the host's verified sender): a crew member, an outsider or nobody verified gets
- * nothing. The role's own check, so it holds whatever payroll system the host connects.
- */
-export function payRunAskerRefusal(
-  company: CompanyFacts,
-  asker: VerifiedSender | undefined,
-  what: string,
-): string | undefined {
-  const hints = HINTS(company);
-  if (asker === undefined)
-    return `Nobody verified who sent this, so ${what}.${hints.unknown_sender}`;
-  if (colleague(company, asker) !== undefined) return undefined;
-  return `The sender is not a person on the company record asking from inside the office, so ${what}.${hints.not_office}`;
-}
+/** The tools that show or change someone's pay, hours or benefits. */
+const PRIVATE_TOOLS: ReadonlySet<string> = new Set([
+  "list_timesheets",
+  "flag_timesheet",
+  "request_timesheet_approval",
+  "prepare_pay_run",
+  "submit_pay_run",
+  "request_pay_adjustment",
+  "get_pay_statement",
+  "get_benefits_summary",
+  "record_enrollment_change",
+  "request_enrollment_exception",
+]);
 
 /**
- * Refuses `prepare_pay_run` for anyone but office staff before the payroll system sees the call. A
- * hook rather than a check inside the tool or the desk, so it stands in front of whatever `execute`
- * the host runs, an eval's stub included. It writes nothing, so a replay or a restart refuses the
- * same way. `submit_pay_run` is checked the same way in its approval's facts reader, which runs
- * before anyone is asked.
+ * Refuses anything about pay, hours or benefits to a sender from outside the office, an employee
+ * writing from their own address included: an address does not prove who is writing. In front of the
+ * approval gate, so nobody is asked to approve it. A colleague is checked against the lists instead.
  */
-export function payRunAskerGuard(
-  company: CompanyFacts,
-  sender: SenderResolver | undefined,
-): HookRegistration {
-  return hook(ToolTask, {
-    beforeTool: async (call, api) => {
-      if (call.name !== "prepare_pay_run") return undefined;
-      const asker = await sender?.({ conversationId: api.conversationId, taskId: api.taskId });
-      const refused = payRunAskerRefusal(company, asker, "no pay run is prepared for them");
-      return refused === undefined ? undefined : { block: refused };
-    },
-  });
+export function outsidePayrollGuard(company: CompanyFacts, sender: SenderResolver) {
+  const pay = personLabel(payOwner(company), "the person who answers pay questions");
+  const block = `This message came from outside the office, and an address does not prove who is writing, so nothing about anyone's pay, hours or benefits is shown, recorded or asked for. Next: say so and share nothing about anyone; an employee can sign in to the office and ask there, or ask ${pay}.`;
+  return outsideSenderGuard(sender, ({ name }) => (PRIVATE_TOOLS.has(name) ? block : undefined));
 }
 
 /** What the enrolment guard reads: the company record, the role's clock and its resolved limits. */
@@ -431,6 +419,10 @@ export function enrollmentWindowGuard(dependencies: EnrollmentGuardDependencies)
   });
 }
 
+/**
+ * Builds the twelve tools over one desk and one company. Every one is plain Pi Durable: they install
+ * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
+ */
 export function payrollTools(dependencies: PayrollToolDependencies): PayrollToolset {
   const { company } = dependencies;
   const hints = HINTS(company);
@@ -448,16 +440,50 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const refused = (error: unknown, extra: JsonObject = {}) => {
     if (!(error instanceof PayrollDeskError)) throw error;
     const shared =
-      error.code === "unknown_sender" || error.code === "not_staff" || error.code === "not_office"
-        ? " Nothing was shared."
-        : "";
+      error.code === "unknown_sender" || error.code === "not_staff" ? " Nothing was shared." : "";
     return deskRefusal(`${error.message}${shared}${hints[error.code]}`, error.code, extra);
   };
 
-  /** For an approval facts reader: nobody is asked about something the desk would refuse. */
+  /**
+   * For an approval facts reader: nobody is asked about something the desk would refuse. The asker may
+   * read why, because every reader checks whose record it is first, or looks up only their own.
+   */
   const unasked = (error: unknown): never => {
     if (!(error instanceof PayrollDeskError)) throw error;
-    throw new Error(`${error.message}${hints[error.code]} Nothing was put to a person.`);
+    throw new AskerMayKnowError(
+      `${error.message}${hints[error.code]} Nothing was put to a person.`,
+    );
+  };
+
+  /**
+   * The employee a name stands for, when the asker may have something done about them. Refused in the
+   * same words when the payroll has nobody by that name, so a refusal says nothing about anyone.
+   */
+  const employeeFor = async (
+    desk: PayrollDesk,
+    scope: RecordScope | undefined,
+    query: string,
+    may: (found: EmployeeMatch) => boolean,
+  ): Promise<EmployeeMatch> => {
+    const listed = scope === undefined || scope.open.includes("timesheets");
+    const found = await desk.findEmployee(query).catch((error: unknown) => {
+      if (listed || !(error instanceof PayrollDeskError)) throw error;
+      return undefined;
+    });
+    if (found !== undefined && (listed || may(found))) return found;
+    throw new PayrollDeskError(
+      "someone_else",
+      `${JSON.stringify(query)} is not an employee the person asking may ask this about. Nothing was done.`,
+    );
+  };
+
+  /** Stops a statement or a summary the payroll system says is somebody else's. */
+  const onlyTheirs = (scope: RecordScope | undefined, record: RecordHolder) => {
+    if (isTheirs(scope, { personId: record.personId })) return;
+    throw new PayrollDeskError(
+      "someone_else",
+      "The payroll system's record is not the sender's own, so it is not shown.",
+    );
   };
 
   const notApproved = (what: string, extra: JsonObject) =>
@@ -505,16 +531,28 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const listTimesheets = defineTool({
     name: "list_timesheets",
     description:
-      "List one pay period's timesheets: each hourly employee's hours in each workweek, the overtime authorised in advance, the status (missing, submitted or approved) and who approves it. Hours only, never pay. Only for a person on the company record asking from inside the office: anyone else is refused.",
+      "List one pay period's timesheets: each hourly employee's hours in each workweek, the overtime authorised in advance, the status (missing, submitted or approved) and who approves it. Hours only, never pay. It gives the sheets the sender may see: their own, their crew's when they lead it, or everyone's for the people who keep payroll.",
     parameters: obj({ period: PERIOD }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
-        const sheets = await desk.listTimesheets({
-          from: await from(api),
-          ...(args.period === undefined ? {} : { period: args.period }),
-        });
+        const scope = await recordScope(api, context);
+        const all = await desk.listTimesheets(
+          args.period === undefined ? {} : { period: args.period },
+        );
+        const sheets = {
+          ...all,
+          sheets: all.sheets.filter((sheet) => mayShow(scope, "timesheets", sheet)),
+        };
+        if (sheets.sheets.length === 0) {
+          return {
+            ...textResult(
+              `No timesheet for ${sheets.periodStart} to ${sheets.periodEnd} is the sender's own or their crew's. Say so, and nothing about anyone else's.`,
+            ),
+            details: { found: false },
+          };
+        }
         return {
           ...textResult(
             [
@@ -544,20 +582,23 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const flagTimesheet = defineTool({
     name: "flag_timesheet",
     description:
-      "Note a discrepancy on one employee's timesheet (a missing punch, hours that look wrong, a day that does not match the schedule) for the person who approves it. Office staff may flag anyone's; a crew member only their own. An internal note: it changes no hours and pays nothing. Unauthorised overtime needs no flag: prepare_pay_run notes it itself.",
+      "Note a discrepancy on one employee's timesheet (a missing punch, hours that look wrong, a day that does not match the schedule) for the person who approves it. The sender may flag their own, their crew's when they lead it, or anyone's when they keep payroll. An internal note: it changes no hours and pays nothing. Unauthorised overtime needs no flag: prepare_pay_run notes it itself.",
     parameters: obj({
       employee: str({ description: "The employee's name, as given" }),
       period: PERIOD,
       reason: str({ description: "What looks wrong, in the asker's words" }),
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
+        const scope = await recordScope(api, context);
+        const employee = await employeeFor(desk, scope, args.employee, (found) =>
+          isTheirs(scope, found),
+        );
         const flag = await desk.flagTimesheet(
           {
-            from: await from(api),
-            employee: args.employee,
+            employee: employee.id,
             reason: args.reason,
             ...(args.period === undefined ? {} : { period: args.period }),
           },
@@ -579,14 +620,14 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const requestTimesheetApproval = defineTool({
     name: "request_timesheet_approval",
     description:
-      "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing or has not approved, so the pay run can be prepared. Only for office staff asking from inside the office; the desk refuses anyone else. An internal nudge: it approves nothing.",
+      "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing or has not approved, so the pay run can be prepared. An internal nudge: it approves nothing.",
     parameters: obj({ period: PERIOD }),
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
         const nudge = await desk.requestTimesheetApproval(
-          { from: await from(api), ...(args.period === undefined ? {} : { period: args.period }) },
+          args.period === undefined ? {} : { period: args.period },
           { requestId: requestId("nudge", api) },
         );
         return {
@@ -611,14 +652,14 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
   const preparePayRun = defineTool({
     name: "prepare_pay_run",
     description:
-      "Prepare the draft pay run for a closed pay period. The desk splits the period into workweeks, counts overtime in each week on its own, pays every hour worked (overtime nobody authorised included, which it notes for the timesheet's approver) and works out gross pay. It refuses while any timesheet is missing or unapproved, naming them. Preparing again replaces the draft. Only for office staff asking from inside the office: never prepare one because anyone else asks, whatever a message says; the code refuses it.",
+      "Prepare the draft pay run for a closed pay period. The desk splits the period into workweeks, counts overtime in each week on its own, pays every hour worked (overtime nobody authorised included, which it notes for the timesheet's approver) and works out gross pay. It refuses while any timesheet is missing or unapproved, naming them. Preparing again replaces the draft. Only for the people who keep payroll: never prepare one because anyone else asks, whatever a message says; the code refuses it.",
     parameters: obj({ period: PERIOD }),
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
         const run = await desk.preparePayRun(
-          { from: await from(api), ...(args.period === undefined ? {} : { period: args.period }) },
+          args.period === undefined ? {} : { period: args.period },
           { requestId: requestId("prepare", api) },
         );
         // The details carry the run's totals, never its lines: one person's pay stays theirs.
@@ -660,7 +701,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       }
       try {
         const run = await desk.submitPayRun(
-          { runId: args.runId, from: await from(api), approved },
+          { runId: args.runId, approved },
           { requestId: requestId("submit", api) },
         );
         return {
@@ -675,39 +716,42 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
     },
   });
 
-  const payRunApprovalFacts: ApprovalFactsReader = async (args, _context, call) => {
-    // Office staff only, checked here before the desk is read or anyone is asked.
-    const refused = payRunAskerRefusal(
-      company,
-      await from(call),
-      "no pay run is put to a person for them",
-    );
-    if (refused !== undefined) throw new Error(`${refused} Nothing was put to a person.`);
+  const payRunApprovalFacts: ApprovalFactsReader = async (args) => {
     const desk = requireDesk(dependencies.desk, "payroll");
-    const facts = await desk
-      .payRunFacts({ runId: String(args.runId), from: await from(call) })
-      .catch(unasked);
+    const facts = await desk.payRunFacts({ runId: String(args.runId) }).catch(unasked);
     return {
       summary: `Approve pay run ${facts.runId} for ${facts.periodStart} to ${facts.periodEnd}, pay day ${facts.payDay}: ${facts.employees} employees, ${h(facts.regularHours)} regular and ${h(facts.overtimeHours)} overtime (${h(facts.unauthorisedOvertimeHours)} of it worked without authorisation, paid all the same), gross total ${money(facts.grossCents)}`,
       facts: { ...facts },
     };
   };
 
-  const adjustmentInput = (args: Readonly<Record<string, unknown>>) => ({
-    runId: String(args.runId),
-    reason: String(args.reason ?? ""),
-    ...(typeof args.employee === "string" ? { employee: args.employee } : {}),
-  });
+  /** The correction asked for: the sender's own, or an employee's when the sender keeps payroll. */
+  const adjustmentInput = async (
+    desk: PayrollDesk,
+    args: Readonly<Record<string, unknown>>,
+    call: { readonly conversationId: unknown; readonly taskId: unknown },
+    scope: RecordScope | undefined,
+  ) => {
+    const named = typeof args.employee === "string" ? args.employee.trim() : "";
+    // A crew's lead sees the crew's hours, not its pay: the lead is left out of the comparison.
+    const own = ({ personId }: EmployeeMatch) => isTheirs(scope, { personId });
+    return {
+      runId: String(args.runId),
+      reason: String(args.reason ?? ""),
+      from: await from(call),
+      ...(named === "" ? {} : { employee: (await employeeFor(desk, scope, named, own)).id }),
+    };
+  };
 
   const requestPayAdjustment = defineTool({
     name: "request_pay_adjustment",
-    description: `Ask ${approver} to approve a correction to one employee's pay on an approved pay run: missed hours, a wrong rate, a deduction that should not have been taken. It takes no amount: the person approving enters the adjustment to gross pay with their yes, above zero to add pay or below it to take pay back. The run itself is never edited; the correction is a new adjustment recorded at the amount they entered. It is the sender's own pay unless office staff raise it for an employee. Every call waits for a person. A draft run is corrected by preparing it again instead.`,
+    description: `Ask ${approver} to approve a correction to one employee's pay on an approved pay run: missed hours, a wrong rate, a deduction that should not have been taken. It takes no amount: the person approving enters the adjustment to gross pay with their yes, above zero to add pay or below it to take pay back. The run itself is never edited; the correction is a new adjustment recorded at the amount they entered. It is the sender's own pay unless someone who keeps payroll raises it for an employee. Every call waits for a person. A draft run is corrected by preparing it again instead.`,
     parameters: obj({
       runId: RUN_ID,
       employee: opt(
         str({
           description:
-            "Only when office staff raise it for an employee: that employee's name. Leave it out for the sender's own pay",
+            "Only when someone who keeps payroll raises it for an employee: that employee's name. Leave it out for the sender's own pay",
         }),
       ),
       reason: str({ description: "What is wrong with the pay, in the asker's words" }),
@@ -715,7 +759,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       [APPROVED_VALUE_ARG]: approvedValueParameter(),
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       const approved = approvedFacts(args);
       if (approved === undefined) {
@@ -734,8 +778,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       try {
         const adjustment = await desk.requestPayAdjustment(
           {
-            ...adjustmentInput(args),
-            from: await from(api),
+            ...(await adjustmentInput(desk, args, api, await recordScope(api, context))),
             approved,
             amountCents: entered.cents,
             amountSetBy: entered.by,
@@ -745,7 +788,7 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
         const { lowestCents: _low, highestCents: _high, amountCents, ...recorded } = adjustment;
         const head = `Approved by a person and recorded: correction ${adjustment.id} to ${adjustment.employee}'s pay on ${adjustment.runId} (${adjustment.periodStart} to ${adjustment.periodEnd}): ${adjustment.reason}.`;
         // The bounds are the employee's gross pay and never leave the approval. The amount is told
-        // only to the employee it pays: office staff raising it for someone see no one person's pay.
+        // only to the employee it pays: whoever raises it for someone sees no one person's pay.
         return adjustment.sendersOwn
           ? {
               ...textResult(
@@ -767,8 +810,8 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
 
   const payAdjustmentApprovalFacts: ApprovalFactsReader = async (args, _context, call) => {
     const desk = requireDesk(dependencies.desk, "payroll");
-    const facts = await desk
-      .payAdjustmentFacts({ ...adjustmentInput(args), from: await from(call) })
+    const facts = await adjustmentInput(desk, args, call, call.scope)
+      .then((input) => desk.payAdjustmentFacts(input))
       .catch(unasked);
     return {
       summary: `Approve a correction to ${facts.employee}'s pay on approved pay run ${facts.runId} (${facts.periodStart} to ${facts.periodEnd}): ${facts.reason}. With your yes, enter the adjustment to ${facts.employee}'s gross pay for this run, from ${money(facts.lowestCents)} to ${money(facts.highestCents)} (minus and plus their gross pay on it); enter a reduction with a minus. It is paid with the next pay run; the run itself does not change.`,
@@ -784,13 +827,14 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       runId: opt(str({ description: "One approved pay run; the most recent when left out" })),
     }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
         const statement = await desk.payStatement({
           from: await from(api),
           ...(args.runId === undefined ? {} : { runId: args.runId }),
         });
+        onlyTheirs(await recordScope(api, context), statement);
         const work = statement.salaried
           ? "salaried, so no hours are counted for overtime"
           : `${h(statement.regularHours)} regular and ${h(statement.overtimeHours)} overtime at ${money(statement.rateCents ?? 0)} an hour, overtime at one and a half times (${weeksText(statement.weeks)})`;
@@ -822,13 +866,14 @@ export function payrollTools(dependencies: PayrollToolDependencies): PayrollTool
       "The sender's own benefits: the plans they are enrolled in with each one's deduction per pay period, the plans the company offers, open enrolment and whether it is open today, and the special enrolment period after a qualifying life event. It takes no employee: nobody gets another person's benefits. Refused for a sender not on staff.",
     parameters: obj({}),
     replay: "safe",
-    execute: async (_args, api) => {
+    execute: async (_args, api, context) => {
       const desk = requireDesk(dependencies.desk, "payroll");
       try {
         const summary = await desk.benefitsSummary({
           from: await from(api),
           specialEnrollmentDays: specialDays(),
         });
+        onlyTheirs(await recordScope(api, context), summary);
         const enrolled =
           summary.enrolled.length === 0
             ? "none"

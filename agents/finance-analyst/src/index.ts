@@ -151,9 +151,9 @@ export interface FinanceAnalystOptions {
   readonly packs?: readonly ToolPack[];
   /**
    * Who each call's work came from, as the host verified it. A variance explanation is recorded only
-   * as given by that sender, a colleague on the company record, and an outside sender records none
-   * and is given none of the company's figures. Omitted: every sender is unknown, an explanation is
-   * recorded as given by the person it names, and the figures are read for whoever asks.
+   * as given by that sender, a colleague on the company record. The figures are only for the people on
+   * the list in `officehum.json`, never for an outside sender or one nobody knows. Omitted: nothing
+   * checks who asks, and an explanation is recorded as given by the person it names.
    */
   readonly sender?: SenderResolver;
 }
@@ -181,6 +181,9 @@ export default function financeAnalyst(options: FinanceAnalystOptions = {}): Def
     now,
     // "Today" in the prompt is the company's own day, as it is on the desk, not UTC's.
     timeZone: company.hours.timezone,
+    // Who may see the company's figures is `officehum.json`'s; the SDK checks each call.
+    sender: options.sender,
+    company,
     tools: [
       tools.listPeriods,
       tools.budgetVsActual,
@@ -201,8 +204,8 @@ export default function financeAnalyst(options: FinanceAnalystOptions = {}): Def
       budget_revision: tools.revisionApprovalFacts,
     },
     // An explanation is the sender's own; with no resolver there is nobody to check it against, so
-    // it is recorded as given by the person it names, as it always has been. For the same reason only
-    // a sender the host says wrote from outside is refused the company's figures.
+    // it is recorded as given by the person it names, as it always has been. A sender the host says
+    // wrote from outside is refused the company's figures here, a colleague by the role's list.
     ...(options.sender === undefined
       ? {}
       : {

@@ -26,8 +26,10 @@ import { int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
   type ApprovalFactsReader,
+  AskerMayKnowError,
   approvedFacts,
   approvedFactsParameter,
+  briefly,
   companyClosedLine,
   companyContactLine,
   companyData,
@@ -143,11 +145,21 @@ function countLine(count: StockCount): string {
     count.varianceQuantity === null
       ? ""
       : `, difference ${count.varianceQuantity > 0 ? "+" : ""}${count.varianceQuantity} worth ${money(count.varianceCents ?? 0)}`;
-  return `${count.id}: ${count.name} [${count.itemId}] (${count.unit}) at ${count.locationName}, recorded ${count.recordedQuantity}, counted ${counted}${variance}`;
+  return `${countName(count)}, recorded ${count.recordedQuantity}, counted ${counted}${variance}`;
+}
+
+/** Which count it is, for a colleague who may not see a loss: no recorded figure, difference or value. */
+function countName(count: StockCount): string {
+  return `${count.id}: ${count.name} [${count.itemId}] (${count.unit}) at ${count.locationName}`;
+}
+
+/** Which hold it is, with no value. */
+function holdName(hold: StockHold): string {
+  return `${hold.id}: ${hold.quantity} × ${hold.name} [${hold.itemId}] (${hold.unit}) at ${hold.locationName}`;
 }
 
 function holdLine(hold: StockHold): string {
-  return `${hold.id}: ${hold.quantity} × ${hold.name} [${hold.itemId}] (${hold.unit}) at ${hold.locationName}, worth ${money(hold.valueCents)}. Reason: ${hold.reason}`;
+  return `${holdName(hold)}, worth ${money(hold.valueCents)}. Reason: ${hold.reason}`;
 }
 
 const companySections = (
@@ -222,6 +234,8 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
   const { company } = dependencies;
   const limit = (): number | undefined => dependencies.limits?.()[STOCK_ADJUSTMENT_LIMIT];
   const owner = personLabel(countsOwner(company));
+  /** Closes a short answer: what it leaves out, and who has it. */
+  const kept = `What it is worth is not open to the person asking; ${owner} can help with it.`;
   const approver = personLabel(writeOffApprover(company), "the person who approves write-offs");
   const desk = () => requireDesk(dependencies.desk, "inventory");
 
@@ -244,10 +258,28 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
       not_unresolved: "",
       not_held: "",
     };
-    return deskRefusal(`${error.message}${next[error.code]}`, error.code, {
-      ...(error.countId === undefined ? {} : { countId: error.countId }),
-      ...extra,
-    });
+    // The desk's own words can hold a difference and its value, so someone off the list of losses is
+    // told these instead.
+    const why: Record<DeskRefusal, string> = {
+      over_available: "That is more than is available there; list_stock_levels says how much is.",
+      count_waiting: "A confirmed difference there already waits for a person's approval.",
+      record_moved: "",
+      count_changed: "",
+      hold_changed: "",
+      not_found:
+        "Nothing on the desk matches what was given. Check the ids with list_stock_levels or count_sheet.",
+      invalid: error.message,
+      reason_needed: `The recount confirms a difference, and an adjustment carries a reason code. Next: ask why and record the recount again with one of: ${REASON_CODES.join(", ")}.`,
+      not_unresolved: "That count is not a confirmed difference waiting for a person.",
+      not_held: "That hold was already written off.",
+    };
+    return briefly(
+      deskRefusal(`${error.message}${next[error.code]}`, error.code, {
+        ...(error.countId === undefined ? {} : { countId: error.countId }),
+        ...extra,
+      }),
+      `Not done. ${why[error.code]}${next[error.code]}`,
+    );
   };
 
   const listStockLevels = defineTool({
@@ -400,7 +432,16 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
           adjusted: `Adjusted ${line}. The record now shows ${count.recount ?? count.firstCount}, reason code ${count.reasonCode ?? "none"}.`,
           unresolved: `Needs approval: the recount confirms ${line}, ${approvalLimitText(cap)}. The count is recorded as unresolved. Nothing was adjusted. Next: call request_adjustment_approval with countId ${count.id} and a reason code, which asks ${owner}.`,
         };
-        return { ...textResult(messages[count.status]), details: { ...count } };
+        const briefs: Record<StockCount["status"], string> = {
+          accurate: messages.accurate,
+          recount_needed: messages.recount_needed,
+          adjusted: `Adjusted ${countName(count)}: the record now shows the recount. ${kept}`,
+          unresolved: `Needs approval: the recount of ${countName(count)} confirms a difference a person decides. Nothing was adjusted. Next: call request_adjustment_approval with countId ${count.id} and a reason code, which asks ${owner}. ${kept}`,
+        };
+        return briefly(
+          { ...textResult(messages[count.status]), details: { ...count } },
+          briefs[count.status],
+        );
       } catch (error) {
         return refused(error, { itemId: args.itemId, locationId: args.locationId });
       }
@@ -414,7 +455,7 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
       const countId = String(args.countId);
       const [count] = await desk().listCounts({ id: countId });
       if (count === undefined) {
-        throw new Error(
+        throw new AskerMayKnowError(
           `No count has the id ${JSON.stringify(countId)}. Nothing was put to a person and nothing was adjusted.`,
         );
       }
@@ -423,7 +464,7 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
           count.status === "recount_needed"
             ? "its first count differed and it waits for a recount, so record the recount with record_count first"
             : `it is ${count.status}`;
-        throw new Error(
+        throw new AskerMayKnowError(
           `${count.id} is not a confirmed difference waiting for a person: ${why}. Nothing was put to a person and nothing was adjusted.`,
         );
       }
@@ -459,12 +500,15 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
           { countId: args.countId, reasonCode: args.reasonCode as ReasonCode, approved },
           { requestId: requestId("adjustment", api) },
         );
-        return {
-          ...textResult(
-            `Approved and adjusted: ${countLine(count)}. The record now shows ${count.recount ?? count.firstCount}, reason code ${count.reasonCode ?? "none"}.`,
-          ),
-          details: { ...count },
-        };
+        return briefly(
+          {
+            ...textResult(
+              `Approved and adjusted: ${countLine(count)}. The record now shows ${count.recount ?? count.firstCount}, reason code ${count.reasonCode ?? "none"}.`,
+            ),
+            details: { ...count },
+          },
+          `Approved and adjusted: ${countName(count)}. The record now shows the recount. ${kept}`,
+        );
       } catch (error) {
         return refused(error, { countId: args.countId });
       }
@@ -485,12 +529,11 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
     execute: async (args, api) => {
       try {
         const hold = await desk().holdStock(args, { requestId: requestId("hold", api) });
-        return {
-          ...textResult(
-            `Held ${holdLine(hold)}. It cannot be issued or moved. To write it off, call request_write_off with holdId ${hold.id}, which asks ${approver}.`,
-          ),
-          details: { ...hold },
-        };
+        const next = `It cannot be issued or moved. To write it off, call request_write_off with holdId ${hold.id}, which asks ${approver}.`;
+        return briefly(
+          { ...textResult(`Held ${holdLine(hold)}. ${next}`), details: { ...hold } },
+          `Held ${holdName(hold)}. ${next} ${kept}`,
+        );
       } catch (error) {
         return refused(error, { itemId: args.itemId });
       }
@@ -504,12 +547,12 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
       const holdId = String(args.holdId);
       const [hold] = await desk().listHolds({ id: holdId });
       if (hold === undefined) {
-        throw new Error(
+        throw new AskerMayKnowError(
           `No hold has the id ${JSON.stringify(holdId)}: only held stock can be written off, so hold it first with hold_stock. Nothing was put to a person and nothing was written off.`,
         );
       }
       if (hold.status !== "held") {
-        throw new Error(
+        throw new AskerMayKnowError(
           `${hold.id} was already written off. Nothing was put to a person and nothing was written off again.`,
         );
       }
@@ -542,10 +585,13 @@ export function inventoryTools(dependencies: InventoryToolDependencies): Invento
           { holdId: args.holdId, approved },
           { requestId: requestId("write-off", api) },
         );
-        return {
-          ...textResult(`Approved and written off: ${holdLine(hold)}. It is off the record.`),
-          details: { ...hold },
-        };
+        return briefly(
+          {
+            ...textResult(`Approved and written off: ${holdLine(hold)}. It is off the record.`),
+            details: { ...hold },
+          },
+          `Approved and written off: ${holdName(hold)}. It is off the record. ${kept}`,
+        );
       } catch (error) {
         return refused(error, { holdId: args.holdId });
       }

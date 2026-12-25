@@ -7,7 +7,8 @@ Every problem becomes a ticket, however it arrives: a message, an email or a tic
 A ticket moves in order: log it, categorise it, prioritise it, respond to it, close it.
 
 1. **Check first** with `list_tickets`: if the same problem is already open, add to it rather than
-   logging it twice, and say where it stands.
+   logging it twice, and say where it stands. It shows people their own tickets; do not suggest that
+   someone else has reported something.
 2. **Log it** with `log_ticket`: the category, the impact and what is wrong in the person's words.
    The impact is how many people it stops and whether they can still work. You give no priority:
    the desk sets it from the category and impact, and a security ticket is never low. Repeat the

@@ -54,7 +54,7 @@ suite check:
 - sibling dependencies pinned to the sibling's current version, never `*`;
 - each `npm pack` tarball holds its entry points, README, `LICENSE` and `NOTICE`, and no tests, fixtures, env
   files, npm config, Python bytecode, secret-shaped strings or source maps pointing outside the
-  package;
+  package, and its built code imports no package its `package.json` does not declare;
 - `validatePackage` on every role;
 - the bare install: each role is packed with the `@officehum/*` packages it depends on, unpacked
   into a fresh project with only the third-party packages a role may use (Pi Durable, pi-ai,

@@ -35,7 +35,7 @@ import {
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakeItDesk, type ItDesk } from "./desk.js";
-import { adminResetGuard, itHelpdeskTools } from "./tools.js";
+import { adminResetGuard, itHelpdeskTools, outsideItGuard } from "./tools.js";
 
 export {
   type AccessGroup,
@@ -83,6 +83,7 @@ export {
   type ItDesk,
   ItDeskError,
   type NamedPerson,
+  type PersonMatch,
   type Priority,
   priorityFor,
   type ResetReceipt,
@@ -130,9 +131,10 @@ export interface ItHelpdeskOptions {
    */
   readonly now?: () => Date;
   /**
-   * Who each call's work came from, as the host verified it. The desk answers only a colleague
-   * writing from inside the office, and the account tools act only on the sender's own account.
-   * Omitted: every sender is unknown, so nothing is read, sent or changed.
+   * Who each call's work came from, as the host verified it. The account tools act only on the
+   * sender's own account; tickets, access and equipment are for the people on their lists (`records`
+   * in `officehum.json`), and a person's own for them. Omitted: every sender is unknown, so nothing is
+   * read, sent or changed, and only a security concern can be reported.
    */
   readonly sender?: SenderResolver;
   /**
@@ -154,11 +156,8 @@ export default function itHelpdesk(options: ItHelpdeskOptions = {}): DefinedRole
   // The demonstration desk builds its accounts from the company's own people and groups, so a first
   // run and a real one refuse the same privileged group and the same account.
   const desk = demoDesk ? fakeItDesk({ company, now }) : options.desk;
-  const tools = itHelpdeskTools({
-    desk,
-    company,
-    ...(options.sender === undefined ? {} : { sender: options.sender }),
-  });
+  const sender: SenderResolver = options.sender ?? (async () => undefined);
+  const tools = itHelpdeskTools({ desk, company, sender });
   return defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
@@ -192,7 +191,11 @@ export default function itHelpdesk(options: ItHelpdeskOptions = {}): DefinedRole
       account_disable: tools.disableFacts,
     },
     // An administrator's account is reset only in person: refused in front of any directory.
-    hooks: [adminResetGuard(desk, company, options.sender)],
+    hooks: [adminResetGuard(desk, company, sender)],
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender,
+    company,
+    guards: [outsideItGuard(company, sender)],
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     ...(options.packs === undefined ? {} : { packs: options.packs }),

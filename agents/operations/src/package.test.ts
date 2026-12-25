@@ -45,7 +45,7 @@ describe("operations package", () => {
     ]);
     expect(validated.value.suites["evals/knowledge.json"]?.packs).toEqual(["knowledge"]);
     const scenarios = Object.values(validated.value.suites).flatMap((suite) => suite.scenarios);
-    expect(scenarios).toHaveLength(14);
+    expect(scenarios).toHaveLength(15);
     // The knowledge suite runs with the knowledge pack, so it stubs the pack's tool too.
     for (const suite of Object.values(validated.value.suites)) {
       const stubbed = suite.packs === undefined ? TOOLS : [...TOOLS, "knowledge_search"];

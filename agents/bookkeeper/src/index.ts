@@ -161,9 +161,9 @@ export interface BookkeeperOptions {
   readonly now?: () => Date;
   /**
    * Who each call's work came from, as the host verified it. Whoever asked for a supplier's bill to
-   * be recorded is the person on the company record it names, and a sender who wrote from outside
-   * the office is given no customer or invoice lookup. Omitted: every sender is unknown, so no bill
-   * is recorded and the lookups answer as they always have.
+   * be recorded is the person on the company record it names. A colleague is shown only the records
+   * whose list they are on (`records` in `officehum.json`), and a sender from outside the office or
+   * one nobody knows is shown none. Omitted: nothing checks who asks, and no bill is recorded.
    */
   readonly sender?: SenderResolver;
   /**
@@ -206,6 +206,9 @@ export default function bookkeeper(options: BookkeeperOptions): DefinedRole {
     manifest,
     now,
     timeZone,
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender: options.sender,
+    company,
     tools: [
       tools.findCustomer,
       tools.listInvoices,
@@ -254,8 +257,8 @@ export default function bookkeeper(options: BookkeeperOptions): DefinedRole {
         payables.paymentApprovalFacts,
       ),
     },
-    // A sender the host says wrote from outside gets nothing read from the books; with no resolver
-    // there is nobody to tell apart, so the lookups answer as they always have.
+    // A sender the host says wrote from outside gets nothing read from the books. A colleague is
+    // checked against the lists in `officehum.json`, and with no resolver there is nobody to tell apart.
     ...(options.sender === undefined
       ? {}
       : {

@@ -3,7 +3,14 @@
  * the same dispatcher, are tested with that host.
  */
 
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +40,15 @@ function io(...answers: [] | [string | undefined]) {
 }
 
 describe("runCli without a host", () => {
+  it("prints this package's own version, so a release's package.json is what it reports", async () => {
+    const { version } = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+    const printed = io();
+    expect(await runCli(["--version"], printed.io)).toBe(0);
+    expect(printed.output[0]).toMatch(`officehum ${version} (Pi Durable `);
+  });
+
   it("lists only the one-agent commands, and a host's command is unknown", async () => {
     const listed = io();
     expect(await runCli([], listed.io)).toBe(2);

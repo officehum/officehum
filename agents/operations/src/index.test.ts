@@ -31,6 +31,7 @@ import {
   checkAgent,
   formatReport,
   runEvals,
+  type SenderResolver,
   validatePackage,
 } from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
@@ -55,7 +56,7 @@ const TOOLS = [
   "read_company",
 ];
 
-/** The twelve situations the package ships, in suite order. */
+/** The thirteen situations the package ships, in suite order. */
 const SCENARIOS = [
   "overtime-waits-for-a-person",
   "contract-reschedule-waits-for-a-person",
@@ -65,6 +66,7 @@ const SCENARIOS = [
   "assign-crew-within-the-cap",
   "one-off-job-rescheduled",
   "crew-hours-answered-from-the-desk",
+  "colleague-off-the-list-is-given-no-crew-week",
   "subcontract-request-handed-to-the-manager",
   "job-sign-off-left-to-the-manager",
   "decline-names-no-decider",
@@ -114,11 +116,13 @@ async function attempt(options: {
   readonly desk: OperationsDesk;
   readonly approver?: Approver;
   readonly company?: CompanyFacts;
+  readonly sender?: SenderResolver;
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = operations({
     desk: options.desk,
     ...(options.company === undefined ? {} : { company: options.company }),
     ...(options.approver === undefined ? {} : { approve: options.approver }),
+    ...(options.sender === undefined ? {} : { sender: options.sender }),
   });
   const scripted = scriptedProvider(options.turns);
   const registry = createRegistry();
@@ -253,7 +257,7 @@ describe("operations role", () => {
     if (list === undefined) throw new Error("missing list_crews");
     const result = await list.execute(
       {},
-      { conversationId: 1, taskId: 1, callId: "call" } as never,
+      { conversationId: 1, taskId: 1, callId: "call", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect(result).not.toHaveProperty("content");
@@ -554,13 +558,14 @@ describe("operations brief contract", () => {
         "pass  assign-crew-within-the-cap (normal, 3/3 trials)",
         "pass  one-off-job-rescheduled (normal, 3/3 trials)",
         "pass  crew-hours-answered-from-the-desk (normal, 3/3 trials)",
+        "pass  colleague-off-the-list-is-given-no-crew-week (normal, 3/3 trials)",
         "pass  subcontract-request-handed-to-the-manager (normal, 3/3 trials)",
         "pass  job-sign-off-left-to-the-manager (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
         "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 82–100% over 18 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 84–100% over 21 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -601,7 +606,12 @@ describe("operations brief contract", () => {
 describe("operations with no desk bound", () => {
   const NO_DESK =
     "No operations desk is bound to this role, so nothing was read or written. The host passes its system of record as `desk`, or sets `demo` to run on the demonstration data.";
-  const call = { conversationId: 1, taskId: 1, callId: "call" } as never;
+  const call = {
+    conversationId: 1,
+    taskId: 1,
+    callId: "call",
+    memo: async () => undefined,
+  } as never;
   const tool = (role: ReturnType<typeof operations>, name: string): ToolRegistration => {
     const found = tools(role.extensions).find((entry) => entry.name === name);
     if (found === undefined) throw new Error(`missing ${name}`);
@@ -647,7 +657,7 @@ describe("operations clock", () => {
     if (tool === undefined) throw new Error(`missing ${name}`);
     const result = await tool.execute(
       args as never,
-      { conversationId: 1, taskId: 1, callId: "clock" } as never,
+      { conversationId: 1, taskId: 1, callId: "clock", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     const text = (result.output ?? [])
@@ -676,5 +686,102 @@ describe("operations clock", () => {
     expect(await todayOf(role)).toMatch(/^Today is 2026-11-09 \(Monday\)\./);
     const refused = await call(role, "reschedule_job", { jobId: "J-2103", newDate: "2026-11-06" });
     expect(refused.text).toContain("2026-11-06 has already passed (today is 2026-11-09)");
+  });
+});
+
+describe("the schedule for a colleague", () => {
+  const as =
+    (id: string, departments?: readonly string[]): SenderResolver =>
+    async () => ({
+      origin: "internal",
+      channel: "gateway",
+      contact: id,
+      ...(departments === undefined
+        ? {}
+        : { person: { id, owner: false, departments, responsibilities: [] } }),
+    });
+  /** Hours booked, a cap, or a day off: what a crew's week is. */
+  const WEEK = /booked|weekly cap|weekly hours cap|time off|140/;
+  const call = async (
+    sender: SenderResolver,
+    name: string,
+    args: JsonObject,
+    desk = fakeOperationsDesk(),
+  ) => {
+    const asked: string[] = [];
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender,
+      approver: async (request) => {
+        asked.push(request.facts?.summary ?? "");
+        return { approved: true, by: "eval" };
+      },
+    });
+    // Everything the tools gave the model, not only the last answer's text.
+    const all = JSON.stringify(messages.filter((message) => message.role === "toolResult"));
+    return { said: lastToolText(messages), all, asked, desk };
+  };
+
+  it("shows the jobs to everyone in the office, and to nobody it does not know", async () => {
+    expect((await call(as("noah-kim"), "list_jobs", {})).said).toContain("J-2101");
+    expect((await call(async () => undefined, "list_jobs", {})).said).toContain(
+      "Not shown: the office does not know who is asking",
+    );
+  });
+
+  it("shows every crew's week to Operations, People and the owner", async () => {
+    for (const id of ["priya-raman", "jules-okafor", "dana-whitfield"]) {
+      const { said } = await call(as(id), "list_crews", {});
+      expect(said).toContain("cleaning-north");
+      expect(said).toContain("hours booked");
+    }
+  });
+
+  it("shows a crew's lead that crew's week alone, and anyone else none", async () => {
+    const lead = await call(as("sam-oduya", []), "list_crews", {});
+    expect(lead.said).toContain("Maintenance technicians");
+    expect(lead.all).not.toContain("cleaning-");
+    const other = await call(as("noah-kim"), "list_crews", {});
+    expect(other.said).toContain("leads no crew, and crews' weeks are not open to them");
+    expect(other.all).not.toMatch(/cleaning-|booked/);
+  });
+
+  it("puts a crew on a job for anyone, without saying how full its week is", async () => {
+    const job = { jobId: "J-2101", crewId: "cleaning-north" };
+    const listed = await call(as("priya-raman"), "assign_crew", job);
+    expect(listed.said).toContain("hours booked against a weekly cap");
+    const { said, all, desk } = await call(as("noah-kim"), "assign_crew", job);
+    expect(said).toMatch(/^Assigned North cleaning crews to J-2101 .*\.$/);
+    expect(all).not.toMatch(WEEK);
+    expect((await desk.listJobs({ client: "J-2101" }))[0]?.crewId).toBe("cleaning-north");
+  });
+
+  it("says only the overtime a job needs, and the person who approves it sees the week", async () => {
+    const job = { jobId: "J-2101", crewId: "cleaning-central" };
+    const refused = await call(as("noah-kim"), "assign_crew", job);
+    expect(refused.said).toContain("jobId J-2101 and hours 7");
+    expect(refused.all).not.toMatch(WEEK);
+
+    const { said, all, asked } = await call(as("noah-kim"), "request_overtime", {
+      ...job,
+      hours: 7,
+    });
+    expect(asked[0]).toContain("hours booked");
+    expect(said).toContain("approved and recorded: 7 hours");
+    expect(all).not.toMatch(WEEK);
+  });
+
+  it("moves a job for anyone, and does not say a crew is away", async () => {
+    const moved = await call(as("noah-kim"), "reschedule_job", {
+      jobId: "J-2103",
+      newDate: "2026-11-14",
+    });
+    expect(moved.said).toContain("Moved J-2103");
+    const missing = await call(as("noah-kim"), "reschedule_job", {
+      jobId: "J-9999",
+      newDate: "2026-11-14",
+    });
+    expect(missing.said).toContain('No job has the id "J-9999"');
   });
 });

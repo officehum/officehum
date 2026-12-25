@@ -143,8 +143,11 @@ advertising contracts and budgets, the media, legal questions and pricing have n
 office (an agency's or a client's email, or work another role handed over from one), the role's hook
 (`outsideSenderDraftsGuard`) refuses `list_drafts` and `draft_campaign_email`, and the two approvals are
 refused before a person is asked. `read_services` stays open, since its prices are public, and so does
-`draft_post`, whose draft holds only what the sender wrote. Staff, a sender the host does not know and
-a bare harness are answered as before.
+`draft_post`, whose draft holds only what the sender wrote.
+
+**Drafts and audiences are for the people on the list.** `officehum.json` declares one kind of record,
+for everyone in the office; a business may narrow it to some departments or people. When the host gives a
+`sender`, one nobody knows is refused.
 
 ## Bind it to a real marketing system
 
@@ -180,7 +183,7 @@ const root = await harness.root(context, { agent: role.agent });
 - **`approve`** — decides the gated actions. Omitted: every claim approval and publication is blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, and is answered.
+  Omitted: nothing checks who asks, and every call is answered.
 
 ## The files
 

@@ -48,6 +48,7 @@
     "@officehum/runner": "0.0.0",
     "@officehum/sdk": "0.0.0",
     "@officehum/tools-knowledge": "0.0.0",
+    "@officehum/tools-web": "0.0.0",
     "@officehum/tools-paper-office": "0.0.0"
   },
   "peerDependencies": {

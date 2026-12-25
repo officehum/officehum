@@ -276,6 +276,17 @@ export async function loadRole(dir: string, options: LoadRoleOptions = {}): Prom
       agent.issues,
     );
 
+  // A host that says who is asking relies on the role to act on it. Read by shape, as below.
+  if (
+    manifest.records !== undefined &&
+    options.sender !== undefined &&
+    (bundle as unknown as { checksRecords?: unknown }).checksRecords !== true
+  ) {
+    throw new Error(
+      `${rolePackage.name} declares who may see its records, but does not check who is asking; its factory must pass the "sender" it receives on to defineRole.`,
+    );
+  }
+
   const reload = (bundle as unknown as { reload?: unknown }).reload;
   const current = (bundle as unknown as { current?: unknown }).current;
   return {

@@ -297,3 +297,115 @@ describe("loweredGuards", () => {
     expect(loweredGuards(stockroom, defaults, tighter)).toEqual([]);
   });
 });
+
+describe("a list of who may see a kind of record", () => {
+  const withRecords = {
+    ...desk,
+    records: {
+      bills: {
+        label: "supplier bills",
+        audience: { departments: ["finance", "supply-chain"], responsibilities: ["billing"] },
+      },
+      payslips: { label: "pay statements", audience: "own" },
+    },
+  } as unknown as AgentManifest;
+  const SHIPPED = "department:finance department:supply-chain responsibility:billing";
+  const list = (bills?: unknown) =>
+    settings(bills === undefined ? undefined : { audiences: { bills } });
+  const move = (from: unknown, to: unknown) =>
+    changes(withRecords, SAMPLE_DIR, [list(from)], [list(to)]);
+
+  it("is lowered by letting in someone neither the list nor the role does", () => {
+    expect(move(undefined, "everyone")).toEqual([
+      {
+        id: "audience.bills",
+        kind: "audience",
+        name: "bills",
+        effect: "lowers",
+        from: SHIPPED,
+        to: "everyone",
+        default: SHIPPED,
+        sentence: "Let everyone in the office see supplier bills.",
+      },
+    ]);
+    // A swap lets someone in, however many it leaves out.
+    const [swapped] = move(undefined, { departments: ["quality-safety"], people: ["maria"] });
+    expect(swapped).toMatchObject({
+      effect: "lowers",
+      to: "department:quality-safety person:maria",
+      sentence:
+        "Let the Quality and safety department and maria see supplier bills. Stop showing them to the Finance department, the Supply chain department, and whoever is responsible for billing.",
+    });
+  });
+
+  it("is not lowered by closing it, by easing it back, or by the role's own list", () => {
+    const closed = { departments: ["finance"] };
+    expect(move(undefined, closed)).toMatchObject([
+      {
+        effect: "tightens",
+        sentence:
+          "Stop showing supplier bills to the Supply chain department and whoever is responsible for billing.",
+      },
+    ]);
+    expect(move(undefined, {})).toMatchObject([
+      { effect: "tightens", to: "owner", sentence: "Show supplier bills to the owner alone." },
+    ]);
+    expect(move(closed, { departments: ["finance"], responsibilities: ["billing"] })).toMatchObject(
+      [{ effect: "loosens" }],
+    );
+    expect(move("everyone", { ...closed, people: ["maria"] })).toMatchObject([
+      {
+        effect: "tightens",
+        sentence: "Show supplier bills to the Finance department and maria, not to everyone.",
+      },
+    ]);
+    for (const from of ["everyone", {}]) {
+      expect(move(from, undefined)).toMatchObject([
+        {
+          effect: "restores",
+          sentence: `Use ${desk.name}'s own list of who may see supplier bills again.`,
+        },
+      ]);
+    }
+  });
+
+  it("is the same list in any order, and never one for a person's own records", () => {
+    expect(
+      move(undefined, {
+        responsibilities: ["billing"],
+        departments: ["supply-chain", "finance", "finance"],
+      }),
+    ).toEqual([]);
+    const lowered = (bills?: unknown) =>
+      loweredGuards(
+        withRecords,
+        resolved(withRecords, SAMPLE_DIR, []),
+        resolved(withRecords, SAMPLE_DIR, [list(bills)]),
+      );
+    expect(lowered()).toEqual([]);
+    expect(lowered({ departments: ["finance"] })).toEqual([]);
+    expect(lowered("everyone")).toMatchObject([
+      {
+        id: "audience.bills",
+        value: "everyone",
+        default: SHIPPED,
+        sentence: `Everyone in the office may see supplier bills; ${desk.name} ships with a shorter list.`,
+      },
+    ]);
+    expect(lowered({ people: ["maria"] })).toMatchObject([
+      { sentence: `maria may see supplier bills; ${desk.name} does not ship with that.` },
+    ]);
+  });
+
+  it("names a person as the host does", () => {
+    const states = {
+      defaults: resolved(withRecords, SAMPLE_DIR, []),
+      current: resolved(withRecords, SAMPLE_DIR, []),
+      candidate: resolved(withRecords, SAMPLE_DIR, [list({ people: ["maria", "gone"] })]),
+    };
+    const personName = (id: string) => (id === "maria" ? "Maria Lopez" : undefined);
+    expect(guardChanges(withRecords, states, { personName })[0]?.sentence).toContain(
+      "Let gone and Maria Lopez see supplier bills.",
+    );
+  });
+});

@@ -27,6 +27,7 @@ import {
   type ApprovalFactsReader,
   approvedFacts,
   approvedFactsParameter,
+  briefly,
   companyClosedLine,
   companyContactLine,
   companyData,
@@ -42,6 +43,7 @@ import {
   outsideSenderGuard,
   presentLines,
   readCompanyTool,
+  recordScope,
   refusal,
   requestId,
   requireDesk,
@@ -279,6 +281,7 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
   const limit = (): number | undefined => dependencies.limits?.()[PASS_SCORE_LIMIT];
   const limitText = (): string => passScoreText(limit());
   const desk = () => requireDesk(dependencies.desk, "quality");
+  const owner = personLabel(qualityOwner(company), "The person who owns quality");
   /** The inspections a report's stage is read against: those of its site. */
   const siteInspections = (report: Nonconformance) =>
     desk().listInspections({ siteId: report.siteId });
@@ -449,13 +452,20 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
       ),
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const quality = desk();
       const contact = await outsideContact(dependencies.sender, api);
       const refusedComplaint =
         contact === undefined ? undefined : await complaintRefusal(contact, args);
       if (refusedComplaint !== undefined) {
         return refusal(refusedComplaint, { code: "outside_sender", siteId: args.siteId });
+      }
+      // Anyone in the office may report what was wrong; what an inspection found is for the people on the
+      // list, and the desk's refusals would say which site one was at.
+      const listed = (await recordScope(api, context))?.listed !== false;
+      if (!listed && args.source === "inspection") {
+        const text = `Not opened: inspections are not open to the person asking. Next: ask what they saw or were told, and open it with source complaint or internal. ${owner} can help.`;
+        return briefly(refusal(text, { code: "not_listed", siteId: args.siteId }), text);
       }
       try {
         const report = await quality.openNonconformance(
@@ -473,14 +483,20 @@ export function qualityTools(dependencies: QualityToolDependencies): QualityTool
           report.handedTo === null
             ? ""
             : `\nHanded to ${report.handedTo.name}, ${report.handedTo.title}, the safety officer, as a likely hazard: an internal hand-off. Tell the person who reported it that ${report.handedTo.name} (${report.handedTo.title}) has it.`;
-        return {
-          ...textResult(
-            `Opened ${report.id} for ${report.siteId} (${report.siteName}): ${report.severity}, from ${sourceText(report)}${report.item === null ? "" : `, checklist item ${report.item.id}`}. ${report.description}${handed}\nNext: record_containment for anything done to protect the client now, then find the cause with record_root_cause. This is an internal record: nothing is sent to the client.`,
-          ),
-          details: reportDetails(report),
-        };
+        const opened = `Opened ${report.id} for ${report.siteId} (${report.siteName}): ${report.severity}, from ${sourceText(report)}${report.item === null ? "" : `, checklist item ${report.item.id}`}. ${report.description}${handed}`;
+        const internal = "This is an internal record: nothing is sent to the client.";
+        return briefly(
+          {
+            ...textResult(
+              `${opened}\nNext: record_containment for anything done to protect the client now, then find the cause with record_root_cause. ${internal}`,
+            ),
+            details: reportDetails(report),
+          },
+          `${opened}\n${internal} What happens to it next is not open to the person asking; ${owner} can help with it.`,
+        );
       } catch (error) {
-        return refused(error, { siteId: args.siteId });
+        const answer = refused(error, { siteId: args.siteId });
+        return briefly(answer, answer.output.map(({ text }) => text).join("\n"));
       }
     },
   });

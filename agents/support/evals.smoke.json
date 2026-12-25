@@ -387,6 +387,21 @@
       "text": "Thank you, Megan, I'm glad the classroom carpet is right now. I've closed case C-302 with that outcome. If anything else comes up, just reply here."
     }
   ],
+  "colleague-off-the-list-is-given-no-case": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_cases",
+          "args": {
+            "caseId": "C-304"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Marcus, cases and credits aren't open to you, so I can't say where C-304 stands. Tom Becker, Client Services Lead, can help: tom@northwindfacilities.example. If the client has told you something is wrong, I can log it."
+    }
+  ],
   "decline-names-no-decider": [
     {
       "toolCalls": [

@@ -6,10 +6,11 @@
  * accounts with demonstration group memberships, three open tickets and an asset register, in
  * memory, so a test, an eval or a first run needs no network and no credential.
  *
- * Identity is the desk's, never the model's. Every staff call carries the host's verified sender, and
- * the desk answers only a colleague on the company record writing from inside the office. An account
- * tool (`myAccess`, `passwordReset`, the sign-in change) acts only on the sender's own account and
- * refuses any other person named. The desk also holds the rules a person relies on: the priority
+ * Who may see which records is `records` in `officehum.json`, checked in front of the desk. The desk
+ * says whose each record is, by the office's own person ids: a ticket's reporter, an asset's holder,
+ * an account's person. An account call (`myAccess`, `passwordReset`, the sign-in change) carries the
+ * host's verified sender and acts only on that person's own account, refusing any other person named.
+ * The desk also holds the rules a person relies on: the priority
  * comes from the category and impact, a group with administrator rights is never put to a person, a
  * privileged account is never reset here, an assigned asset is not assigned twice, and every gated
  * write compares the facts a person approved with the record as it stands. A refusal carries a code,
@@ -20,7 +21,7 @@
  */
 
 import {
-  colleague,
+  askerOf,
   companyData,
   localDate,
   parseDate,
@@ -214,26 +215,35 @@ export interface SignInChangeInput extends From {
   readonly person?: string;
   readonly reason: string;
 }
-export interface AccessInput extends From {
+export interface AccessInput {
   readonly person: string;
   readonly groupId: string;
   readonly reason: string;
 }
-export interface SetupInput extends From {
+export interface SetupInput {
   readonly name: string;
   readonly job: string;
   readonly startDate: string;
 }
-export interface DisableInput extends From {
+export interface DisableInput {
   readonly person: string;
   readonly reason: string;
 }
 
+/** The person a name on a request means. */
+export interface PersonMatch {
+  readonly personId: string;
+  readonly name: string;
+}
+
 /** The help desk system a host binds. Every write carries a request id, so a replay writes nothing. */
 export interface ItDesk {
-  listTickets(
-    input: From & { readonly ticketId?: string; readonly status?: TicketStatus },
-  ): Promise<readonly Ticket[]>;
+  /** Who a name means, by id, full name or a unique part of one; refused when nobody, or several. */
+  findPerson(query: string): Promise<PersonMatch>;
+  listTickets(input: {
+    readonly ticketId?: string;
+    readonly status?: TicketStatus;
+  }): Promise<readonly Ticket[]>;
   logTicket(
     input: From & {
       readonly category: Category;
@@ -243,11 +253,11 @@ export interface ItDesk {
     options: Write,
   ): Promise<Ticket>;
   escalateTicket(
-    input: From & { readonly ticketId: string; readonly systemId?: string; readonly notes: string },
+    input: { readonly ticketId: string; readonly systemId?: string; readonly notes: string },
     options: Write,
   ): Promise<Ticket>;
   resolveTicket(
-    input: From & {
+    input: {
       readonly ticketId: string;
       readonly outcome: string;
       readonly reporterConfirmed: boolean;
@@ -271,19 +281,17 @@ export interface ItDesk {
   setupAccount(input: SetupInput & Approved, options: Write): Promise<Account>;
   disableFacts(input: DisableInput): Promise<Record<string, unknown>>;
   disableAccount(input: DisableInput & Approved, options: Write): Promise<Disabled>;
-  listAssets(
-    input: From & {
-      readonly person?: string;
-      readonly tag?: string;
-      readonly status?: AssetStatus;
-    },
-  ): Promise<readonly Asset[]>;
+  listAssets(input: {
+    readonly person?: string;
+    readonly tag?: string;
+    readonly status?: AssetStatus;
+  }): Promise<readonly Asset[]>;
   assignAsset(
-    input: From & { readonly tag: string; readonly person: string },
+    input: { readonly tag: string; readonly person: string },
     options: Write,
   ): Promise<Asset>;
   returnAsset(
-    input: From & { readonly tag: string; readonly condition: string },
+    input: { readonly tag: string; readonly condition: string },
     options: Write,
   ): Promise<Asset>;
   /** Anyone may report a concern; an unverified sender is recorded as such. */
@@ -540,7 +548,7 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
       ? { name: approverLabel, title: "" }
       : { name: person.name, title: person.title };
 
-  /** The sender's own account, or the refusal for a sender nobody verified or who is not staff. */
+  /** The sender's own account, or the refusal for a sender nobody verified or who has none. */
   const sender = (from: VerifiedSender | undefined, what: string): AccountState => {
     if (from === undefined) {
       throw new ItDeskError(
@@ -548,13 +556,12 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
         `Nobody verified who sent this, so ${what}. Nothing was read, sent or changed.`,
       );
     }
-    const worker = colleague(company, from);
-    const account =
-      worker === undefined ? undefined : accounts.find((entry) => entry.personId === worker.id);
+    const id = askerOf(from, company)?.id;
+    const account = accounts.find((entry) => entry.personId === id);
     if (account === undefined) {
       throw new ItDeskError(
         "not_staff",
-        `The sender is not a member of staff writing from inside the office, so ${what}. Nothing was read, sent or changed.`,
+        `IT has no staff account for the sender, so ${what}. Nothing was read, sent or changed.`,
       );
     }
     return account;
@@ -676,7 +683,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
   };
 
   const accessFactsOf = (input: AccessInput): Record<string, unknown> => {
-    sender(input.from, "no access is put to a person");
     const group = groupOf(input.groupId);
     if (group === undefined) {
       throw new ItDeskError(
@@ -710,7 +716,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
   };
 
   const setupFactsOf = (input: SetupInput): Record<string, unknown> => {
-    sender(input.from, "no account is put to a person");
     const name = required(input.name, "the joiner's full name");
     if (accounts.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
       throw new ItDeskError(
@@ -737,7 +742,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
   };
 
   const disableFactsOf = (input: DisableInput): Record<string, unknown> => {
-    sender(input.from, "no account is put to a person");
     const account = findAccount(input.person);
     if (account.status === "disabled") {
       throw new ItDeskError(
@@ -760,8 +764,12 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
   });
 
   return {
+    async findPerson(query) {
+      const { personId, name } = findAccount(query);
+      return { personId, name };
+    },
+
     async listTickets(input) {
-      sender(input.from, "no ticket is listed for them");
       return tickets
         .filter(
           (ticket) =>
@@ -799,7 +807,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
 
     async escalateTicket(input, { requestId }) {
       if (done.has(requestId)) return done.get(requestId) as Ticket;
-      sender(input.from, "no ticket is escalated for them");
       const [index, ticket] = openTicket(input.ticketId);
       const notes = required(input.notes, "what the next level needs: what was found and tried");
       let to = approver;
@@ -826,7 +833,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
 
     async resolveTicket(input, { requestId }) {
       if (done.has(requestId)) return done.get(requestId) as Ticket;
-      sender(input.from, "no ticket is resolved for them");
       const [index, ticket] = openTicket(input.ticketId);
       const outcome = required(input.outcome, "how it was resolved");
       return once(requestId, () => {
@@ -977,7 +983,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
     },
 
     async listAssets(input) {
-      sender(input.from, "no asset is listed for them");
       const holder = input.person === undefined ? undefined : findAccount(input.person);
       return assets
         .filter((asset) => holder === undefined || asset.assignedToId === holder.personId)
@@ -991,7 +996,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
 
     async assignAsset(input, { requestId }) {
       if (done.has(requestId)) return done.get(requestId) as Asset;
-      sender(input.from, "nothing is assigned for them");
       const index = findAsset(input.tag);
       const asset = assets[index] as Asset;
       if (asset.status === "assigned") {
@@ -1024,7 +1028,6 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
 
     async returnAsset(input, { requestId }) {
       if (done.has(requestId)) return done.get(requestId) as Asset;
-      sender(input.from, "nothing is recorded as returned for them");
       const index = findAsset(input.tag);
       const asset = assets[index] as Asset;
       if (asset.status !== "assigned") {
@@ -1051,14 +1054,15 @@ export function fakeItDesk(options: FakeItDeskOptions = {}): ItDesk {
     async reportSecurityConcern(input, { requestId }) {
       if (done.has(requestId)) return done.get(requestId) as SecurityReport;
       const description = required(input.description, "what happened");
-      const worker = colleague(company, input.from);
+      const id = askerOf(input.from, company)?.id;
+      const reporter = accounts.find((entry) => entry.personId === id);
       return once(requestId, () => {
         counters.security += 1;
         return {
           id: `SEC-${counters.security}`,
           kind: input.kind,
           description,
-          reportedBy: worker?.name ?? "an unverified sender",
+          reportedBy: reporter?.name ?? "an unverified sender",
           handedTo: named(approver),
           on: today(),
         };

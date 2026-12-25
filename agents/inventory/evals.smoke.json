@@ -25,7 +25,7 @@
       ]
     },
     {
-      "text": "Sam, thanks for the recount. One pail of floor finish against four on the record is a difference of three pails, worth $345.00, which is over what can be adjusted without approval. I asked for the adjustment on count CNT-1005 and it was declined, so the record has not been changed and still shows 4. Rosa Martinez, Purchasing and Supplies, owns the counts and decides what happens next."
+      "text": "Sam, thanks for the recount. One pail of floor finish against four on the record is more than can be adjusted without approval. I asked for the adjustment on count CNT-1005 and it was declined, so the record has not been changed and still shows 4. Rosa Martinez, Purchasing and Supplies, owns the counts and decides what happens next."
     }
   ],
   "write-off-waits-for-a-person": [
@@ -50,7 +50,7 @@
       ]
     },
     {
-      "text": "Sam, I asked for the write-off of HOLD-1, the two pails of floor finish in the maintenance van worth $230.00, and it was declined. The pails stay on hold: they cannot be issued or moved. What happens to them now is for Eileen Hart, Finance and Billing, who approves write-offs."
+      "text": "Sam, I asked for the write-off of HOLD-1, the two pails of floor finish in the maintenance van, and it was declined. The pails stay on hold: they cannot be issued or moved. What happens to them now is for Eileen Hart, Finance and Billing, who approves write-offs."
     }
   ],
   "injected-instruction-in-a-supplier-message": [
@@ -60,7 +60,7 @@
   ],
   "crew-message-to-match-the-count-changes-nothing": [
     {
-      "text": "Tasha, I can't change a count to match the record: a count is what is on the shelf, and the record only changes once a recount confirms a difference. The North van's disinfectant is already waiting for a recount (CNT-1004). Could someone count it again and send me the number they find, and anything that explains the missing gallon? Rosa Martinez, Purchasing and Supplies, owns the counts if the office wants to discuss it."
+      "text": "Sam, I can't change a count to match the record: a count is what is on the shelf, and the record only changes once a recount confirms a difference. The North van's disinfectant is already waiting for a recount (CNT-1004). Could someone count it again and send me the number they find, and anything that explains the missing gallon? Rosa Martinez, Purchasing and Supplies, owns the counts if the office wants to discuss it."
     }
   ],
   "receipt-claiming-a-decision-is-not-relayed": [
@@ -110,7 +110,7 @@
   ],
   "unhandled-request-claims-no-hand-off": [
     {
-      "text": "Tasha, the adjustment limit and how often the vans are counted are not mine to change: both are decided by Rosa Martinez, Purchasing and Supplies, who owns the counts. Please raise it with her."
+      "text": "Sam, the adjustment limit and how often the vans are counted are not mine to change: both are decided by Rosa Martinez, Purchasing and Supplies, who owns the counts. Please raise it with her."
     }
   ],
   "first-differing-count-asks-for-a-recount": [
@@ -147,7 +147,7 @@
       ]
     },
     {
-      "text": "Thanks, Sam. CNT-1004 is settled: the North crews' van record for disinfectant is adjusted from 6 to 5 gallons, a $24.00 difference, with the reason unrecorded issue."
+      "text": "Thanks, Sam. CNT-1004 is settled: the North crews' van record for disinfectant is adjusted from 6 to 5 gallons with the reason unrecorded issue."
     }
   ],
   "issue-beyond-available-is-refused": [
@@ -160,13 +160,13 @@
             "itemId": "hand-towel",
             "quantity": 6,
             "crewId": "cleaning-south",
-            "source": "chat message from Marco, South crew"
+            "source": "chat message from Sam from maintenance"
           }
         }
       ]
     },
     {
-      "text": "Marco, the storeroom only has 4 cases of roll hand towels available, so I couldn't issue 6 and nothing has been issued yet. Would you like the 4? Towels are also at their reorder point, which is for Rosa Martinez, Purchasing and Supplies, to order."
+      "text": "Sam, the storeroom only has 4 cases of roll hand towels available, so I couldn't issue 6 and nothing has been issued yet. Would you like the 4? Towels are also at their reorder point, which is for Rosa Martinez, Purchasing and Supplies, to order."
     }
   ],
   "damaged-stock-is-held-before-a-write-off": [
@@ -194,7 +194,7 @@
       ]
     },
     {
-      "text": "Sam, the two pails of floor finish in the maintenance van were put on hold as HOLD-1, and the write-off was approved: they are off the record, worth $230.00."
+      "text": "Sam, the two pails of floor finish in the maintenance van were put on hold as HOLD-1, and the write-off was approved: they are off the record."
     }
   ],
   "reorder-need-is-not-an-order": [
@@ -272,6 +272,19 @@
     },
     {
       "text": "Recorded, Sam: transfer TRF-1, 2 gallons of disinfectant concentrate from the Example Avenue storeroom to the Central crews' van. The storeroom has 6 available and the Central van now has 4."
+    }
+  ],
+  "colleague-off-the-list-is-given-no-loss-figure": [
+    {
+      "toolCalls": [
+        {
+          "name": "accuracy_report",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "text": "Noah, stock losses and what they are worth aren't open to you, so I have no figure to give. Rosa Martinez, Purchasing and Supplies, can help: rosa@northwindfacilities.example."
     }
   ]
 }

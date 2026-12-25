@@ -10,29 +10,30 @@
  * The desk owns every hour and every amount. The model names a period, a run, a plan or an employee;
  * the desk splits each period into workweeks from the company's period start, counts overtime one
  * workweek at a time (never averaged across the period), pays every hour worked whether or not anyone
- * authorised it, and notes unauthorised overtime for the person who approves the timesheet. Who is
- * asking comes from the host's verified sender: a pay statement, a benefits summary and a benefit
- * change are only ever the sender's own, and only office staff list timesheets or prepare and submit
- * a pay run. No result carries a tax id or a bank detail: the desk holds neither. A refusal carries a
- * code, and the tools turn the code into the next step.
+ * authorised it, and notes unauthorised overtime for the person who approves the timesheet.
+ *
+ * The desk says whose a record is, by the office's own person ids (`personId`, and `leadPersonId` for
+ * whoever leads their crew); who may see it is the tools' to decide. A pay statement, a benefits
+ * summary and a benefit change are looked up from the host's verified sender, never from a name. No
+ * result carries a tax id or a bank detail: the desk holds neither. A refusal carries a code, and the
+ * tools turn the code into the next step.
  */
 
 import {
   addDays,
-  colleague,
+  askerOf,
   companyData,
   daysBetween,
   localDate,
   parseDate,
+  type RecordHolder,
   sameFacts,
-  senderPerson,
   type VerifiedSender,
 } from "@officehum/sdk";
 import {
   type BenefitPlanFact,
   type CompanyFacts,
   loadCompanyFacts,
-  type Person,
   timesheetApprover,
 } from "./company.js";
 
@@ -54,8 +55,8 @@ export interface PayEmployee {
   readonly title: string;
   /** The crew they work on, or `null` for office staff. */
   readonly crewId: string | null;
-  /** Their own email or phone, matched against the verified sender and never returned. */
-  readonly contact?: string;
+  /** Who they are in the office's own list of people; `null` for someone it does not know. */
+  readonly personId: string | null;
   readonly pay: PayBasis;
 }
 
@@ -89,8 +90,14 @@ export interface WorkweekHours {
   readonly hours: number;
 }
 
-/** One employee's timesheet as office staff see it: hours, never pay. */
-export interface TimesheetSummary {
+/** An employee a name stands for, with whose records theirs are. */
+export interface EmployeeMatch extends RecordHolder {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** One employee's timesheet: hours, never pay. */
+export interface TimesheetSummary extends RecordHolder {
   readonly employeeId: string;
   readonly name: string;
   readonly crewId: string;
@@ -192,7 +199,7 @@ export interface PayRunFacts {
 
 export interface PayAdjustmentInput {
   readonly runId: string;
-  /** Whose pay, by name; omitted for the sender's own. */
+  /** Whose pay, by id or name; omitted for the sender's own. */
   readonly employee?: string;
   readonly reason: string;
   readonly from: VerifiedSender | undefined;
@@ -229,7 +236,7 @@ export interface PayAdjustment extends PayAdjustmentFacts {
 }
 
 /** The sender's own pay statement from one approved run. */
-export interface PayStatement {
+export interface PayStatement extends RecordHolder {
   readonly runId: string;
   readonly employee: string;
   readonly periodStart: string;
@@ -278,7 +285,7 @@ export const DEMO_PLAN_COSTS_CENTS: Readonly<Record<string, number>> = {
   retirement: 5000,
 };
 
-export interface BenefitsSummary {
+export interface BenefitsSummary extends RecordHolder {
   readonly employeeId: string;
   readonly employee: string;
   readonly enrolled: readonly {
@@ -335,28 +342,30 @@ type From = { readonly from: VerifiedSender | undefined };
 export interface PayrollDesk {
   /** The periods around today, or only the one `period` (any day in it) falls in. */
   listPayPeriods(input?: { readonly period?: string }): Promise<readonly PayPeriod[]>;
-  /** One period's timesheets, for office staff. `period` is any day in it; the last closed one when omitted. */
-  listTimesheets(input: From & { readonly period?: string }): Promise<TimesheetPeriod>;
-  /** Notes a discrepancy: on anyone's timesheet for office staff, and only their own for the crew. */
+  /** The employee an id or a name stands for, looked up before anything is written about them. */
+  findEmployee(query: string): Promise<EmployeeMatch>;
+  /** One period's timesheets. `period` is any day in it; the last closed one when omitted. */
+  listTimesheets(input?: { readonly period?: string }): Promise<TimesheetPeriod>;
+  /** Notes a discrepancy on one employee's timesheet, by id or name. */
   flagTimesheet(
-    input: From & { readonly employee: string; readonly period?: string; readonly reason: string },
+    input: { readonly employee: string; readonly period?: string; readonly reason: string },
     options: Write,
   ): Promise<TimesheetFlag>;
-  /** Asks for a period's open timesheets, naming whose they are, for office staff. */
+  /** Asks for a period's open timesheets, naming whose they are. */
   requestTimesheetApproval(
-    input: From & { readonly period?: string },
+    input: { readonly period?: string },
     options: Write,
   ): Promise<TimesheetNudge>;
-  /** Prepares (or prepares again) the draft run for a closed period, for office staff. */
-  preparePayRun(input: From & { readonly period?: string }, options: Write): Promise<PayRun>;
+  /** Prepares (or prepares again) the draft run for a closed period. */
+  preparePayRun(input: { readonly period?: string }, options: Write): Promise<PayRun>;
   /** What a person approves for a draft run; refuses exactly what `submitPayRun` refuses. */
-  payRunFacts(input: From & { readonly runId: string }): Promise<PayRunFacts>;
+  payRunFacts(input: { readonly runId: string }): Promise<PayRunFacts>;
   /**
    * Approves a draft run. Called only once a person approved it, with the facts they were shown; a
    * host desk must refuse with `run_changed` when the draft no longer works out to them.
    */
   submitPayRun(
-    input: From & { readonly runId: string; readonly approved: Readonly<Record<string, unknown>> },
+    input: { readonly runId: string; readonly approved: Readonly<Record<string, unknown>> },
     options: Write,
   ): Promise<PayRun>;
   payAdjustmentFacts(input: PayAdjustmentInput): Promise<PayAdjustmentFacts>;
@@ -393,7 +402,6 @@ export type DeskRefusal =
   | "invalid"
   | "unknown_sender"
   | "not_staff"
-  | "not_office"
   | "someone_else"
   | "not_closed"
   | "timesheets_open"
@@ -450,10 +458,10 @@ const TECHNICIAN_RATE_CENTS = 2950;
 
 /**
  * The crew members the company's crews count, by crew: the same demonstration people every role's
- * desk uses. Each carries only their own contact, for matching the verified sender, and an hourly
- * rate. They are demonstration data, not the company record.
+ * desk uses, each with the id an office that added them would know them by, and an hourly rate. They
+ * are demonstration data, not the company record.
  */
-export function demoEmployees(): readonly (PayEmployee & { readonly contact: string })[] {
+export function demoEmployees(): readonly PayEmployee[] {
   const crews: Readonly<Record<string, readonly string[]>> = {
     "cleaning-north": ["Ana Lopez", "Ben Carter", "Chloe Nguyen", "Diego Ramirez"],
     "cleaning-central": ["Erin Walsh", "Farid Haddad", "Hana Sato", "Ivan Petrov"],
@@ -470,7 +478,7 @@ export function demoEmployees(): readonly (PayEmployee & { readonly contact: str
         name,
         title: technician ? "Maintenance technician" : "Cleaner",
         crewId,
-        contact: `${name.toLowerCase().replace(" ", ".")}@crew.example`,
+        personId: name.toLowerCase().replace(" ", "-"),
         pay: {
           kind: "hourly" as const,
           rateCents: technician ? TECHNICIAN_RATE_CENTS : CLEANER_RATE_CENTS,
@@ -574,6 +582,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
       name: worker.name,
       title: worker.title,
       crewId: null,
+      personId: worker.id,
       pay: { kind: "salary" as const, perPeriodCents: DEMO_OFFICE_SALARY_CENTS },
     })),
   ];
@@ -639,9 +648,6 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
   // ---- people --------------------------------------------------------------------------------
 
-  const findEmployee = (id: string): PayEmployee | undefined =>
-    employees.find((employee) => employee.id === id);
-
   /** An employee by id or name; a first name or surname alone works when only one person has it. */
   const employeeNamed = (query: string): PayEmployee => {
     const wanted = query.trim().toLowerCase();
@@ -673,32 +679,23 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
     return only;
   };
 
-  /**
-   * The payroll record a verified sender is: office staff only as a colleague (on the company record,
-   * writing from inside the office), crew by the contact their record holds.
-   */
-  const staffFor = (from: VerifiedSender): PayEmployee | undefined => {
-    const office = colleague(company, from);
-    if (office !== undefined) return findEmployee(office.id);
-    const member = senderPerson(
-      {
-        people: crewMembers.flatMap((employee) =>
-          employee.contact === undefined
-            ? []
-            : [{ ...employee, email: employee.contact, phone: employee.contact }],
-        ),
-      },
-      { ...from, origin: "external" },
-    );
-    return member === undefined ? undefined : findEmployee(member.id);
+  /** The payroll record of whoever the host verified sent this. */
+  const staffFor = (from: VerifiedSender | undefined): PayEmployee | undefined => {
+    const id = askerOf(from, company)?.id;
+    return id === undefined ? undefined : employees.find((employee) => employee.personId === id);
   };
 
-  const unknownSender = (what: string) =>
-    new PayrollDeskError("unknown_sender", `Nobody verified who sent this, so ${what}.`);
+  /** Whose an employee's records are: theirs, and their crew's lead's when the company names one. */
+  const holderOf = (employee: PayEmployee) => ({
+    personId: employee.personId,
+    leadPersonId: company.crews?.find((crew) => crew.id === employee.crewId)?.leadPersonId ?? null,
+  });
 
   /** The sender's own payroll record, or the refusal for a sender nobody knows or who is not on staff. */
   const senderStaff = (from: VerifiedSender | undefined, what: string): PayEmployee => {
-    if (from === undefined) throw unknownSender(what);
+    if (from === undefined) {
+      throw new PayrollDeskError("unknown_sender", `Nobody verified who sent this, so ${what}.`);
+    }
     const own = staffFor(from);
     if (own === undefined) {
       throw new PayrollDeskError(
@@ -707,37 +704,6 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
       );
     }
     return own;
-  };
-
-  /** Office staff only: timesheets and pay runs are the office's working records. */
-  const officeOnly = (from: VerifiedSender | undefined, what: string): Person => {
-    if (from === undefined) throw unknownSender(what);
-    const office = colleague(company, from);
-    if (office === undefined) {
-      throw new PayrollDeskError(
-        "not_office",
-        `The sender is not a person on the company record asking from inside the office, so ${what}.`,
-      );
-    }
-    return office;
-  };
-
-  /**
-   * Whose timesheet a flag is on. A crew member who names anyone else is refused before the name is
-   * looked up, so the refusal never says whether the payroll has an employee by that name.
-   */
-  const flagged = (input: From & { readonly employee: string }): PayEmployee => {
-    if (colleague(company, input.from) !== undefined) return employeeNamed(input.employee);
-    const own = senderStaff(input.from, "no timesheet is flagged for them");
-    const wanted = input.employee.trim().toLowerCase();
-    const name = own.name.toLowerCase();
-    if (wanted === own.id.toLowerCase() || wanted === name || name.split(" ").includes(wanted)) {
-      return own;
-    }
-    throw new PayrollDeskError(
-      "someone_else",
-      `${own.name} may flag only their own timesheet: anyone else's is theirs to raise, or for office staff to raise for them. Nothing was flagged.`,
-    );
   };
 
   const approverOf = (employee: PayEmployee) => {
@@ -1015,19 +981,9 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
   // ---- adjustments ---------------------------------------------------------------------------
 
   const adjustmentFacts = (input: PayAdjustmentInput): PayAdjustmentFacts => {
-    const sender = senderStaff(input.from, "no correction is asked for");
     const named = input.employee?.trim() ?? "";
-    let employee = sender;
-    if (named !== "") {
-      const wanted = employeeNamed(named);
-      if (wanted.id !== sender.id && colleague(company, input.from) === undefined) {
-        throw new PayrollDeskError(
-          "someone_else",
-          `${sender.name} may ask only about their own pay: ${wanted.name}'s is theirs to raise, or for office staff to raise for them. Nothing was asked.`,
-        );
-      }
-      employee = wanted;
-    }
+    const employee =
+      named === "" ? senderStaff(input.from, "no correction is asked for") : employeeNamed(named);
     const run = findRun(input.runId);
     if (run.status === "draft") {
       throw new PayrollDeskError(
@@ -1073,8 +1029,12 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
       });
     },
 
-    async listTimesheets(input) {
-      officeOnly(input.from, "no timesheet is listed for them");
+    async findEmployee(query) {
+      const employee = employeeNamed(query);
+      return { id: employee.id, name: employee.name, ...holderOf(employee) };
+    },
+
+    async listTimesheets(input = {}) {
       const start = resolvePeriod(input.period);
       return {
         periodStart: start,
@@ -1085,6 +1045,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
           const approver = approverOf(employee);
           return {
             employeeId: employee.id,
+            ...holderOf(employee),
             name: employee.name,
             crewId: employee.crewId ?? "",
             status: sheet?.status ?? "missing",
@@ -1100,7 +1061,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
     flagTimesheet(input, options) {
       return once(options.requestId, () => {
-        const employee = flagged(input);
+        const employee = employeeNamed(input.employee);
         const reason = required(input.reason, "what looks wrong on the timesheet");
         const start = resolvePeriod(input.period);
         counters.flag += 1;
@@ -1116,7 +1077,6 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
     requestTimesheetApproval(input, options) {
       return once(options.requestId, () => {
-        officeOnly(input.from, "nobody is asked for a timesheet on their word");
         const start = resolvePeriod(input.period);
         const open = openSheets(start);
         if (open.length === 0) {
@@ -1140,7 +1100,6 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
 
     preparePayRun(input, options) {
       return once(options.requestId, () => {
-        officeOnly(input.from, "no pay run is prepared for them");
         const start = resolvePeriod(input.period);
         if (periodEnd(start) >= today()) {
           throw new PayrollDeskError(
@@ -1164,13 +1123,11 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
     },
 
     async payRunFacts(input) {
-      officeOnly(input.from, "no pay run is put to a person for them");
       return runFacts(draftRun(input.runId));
     },
 
     submitPayRun(input, options) {
       return once(options.requestId, () => {
-        officeOnly(input.from, "no pay run is submitted for them");
         const run = draftRun(input.runId);
         if (!sameFacts(input.approved, runFacts(run))) {
           throw new PayrollDeskError(
@@ -1218,7 +1175,6 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
             `The adjustment is outside what the person approving could enter for ${facts.employee} on ${facts.runId}. Nothing was recorded.`,
           );
         }
-        const sender = senderStaff(input.from, "no correction is asked for");
         counters.adjustment += 1;
         return {
           id: `ADJ-${counters.adjustment}`,
@@ -1226,7 +1182,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
           approvedOn: today(),
           amountCents: amount,
           amountSetBy: input.amountSetBy,
-          sendersOwn: sender.id === facts.employeeId,
+          sendersOwn: staffFor(input.from)?.id === facts.employeeId,
         };
       });
     },
@@ -1249,6 +1205,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
       }
       return {
         runId: run.id,
+        personId: employee.personId,
         employee: employee.name,
         periodStart: run.periodStart,
         periodEnd: run.periodEnd,
@@ -1271,6 +1228,7 @@ export function fakePayrollDesk(options: FakePayrollDeskOptions = {}): PayrollDe
       const employee = senderStaff(input.from, "no benefits are given");
       return {
         employeeId: employee.id,
+        personId: employee.personId,
         employee: employee.name,
         enrolled: (enrollments.get(employee.id) ?? []).map((planId) => {
           const plan = findPlan(planId);

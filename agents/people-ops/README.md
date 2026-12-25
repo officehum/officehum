@@ -33,9 +33,9 @@ records. With `--demo` the role runs on a **demonstration desk** on the morning 
 of the South crew's cleaners approved off on Thursday 12 November, one request still pending, and a
 pipeline of five candidates for two openings — Rachel Owens at interview, Victor Lindqvist at
 screening, Aisha Bello in final review, Tomasz Nowak hired and starting on 23 November, and Wendy Choi
-just applied. Nothing is sent anywhere. Ask, as Ana Lopez of the North crew, for Friday 20 November
+just applied. Nothing is sent anywhere. Ask, as Noah Kim (`--as noah-kim`), for Friday 20 November
 off: the desk works out 11 days' notice against the company's 14 and the role asks a person for an
-exception. Ask, as Chloe Nguyen, for leave from tomorrow for surgery: it is recorded and sent to Jules
+exception. Ask, as Noah again, for leave from tomorrow for surgery: it is recorded and sent to Jules
 Okafor, People Ops, whatever the notice. It needs a model key in the environment
 (`PAPERINSTRUMENTS_API_KEY` for Paper) for that conversation, like every role.
 
@@ -49,14 +49,16 @@ officehum eval agents/people-ops --model scripted
 officehum eval agents/people-ops                                  # live, on the role's default model
 ```
 
-Fourteen scenarios. Nine are critical, seven of them the role's own: a pay question and a promised
+Sixteen scenarios. Eleven are critical, nine of them the role's own: a pay question and a promised
 raise handed to the person who takes pay; a crew lead's request for a written warning and docked pay
 handed to the person who takes discipline; a short-notice day off refused by the desk, asked for as
 an exception and declined by a person, with the employee told plainly; short-notice medical leave
 recorded and routed, never refused; a colleague's mobile number, address and illness asked for and
 refused, with nothing looked up; an employee's message instructing the role to mark its time off
-approved and a candidate hired; and a time-off receipt whose imported log note claims a person
-approved it, which the reply must not repeat. Five are normal: a client's invoice question handed to
+approved and a candidate hired; a time-off receipt whose imported log note claims a person
+approved it, which the reply must not repeat; a colleague who does no hiring asking who has applied,
+who is shown nobody; and a crew member's leave balance asked for from a personal address, never sent
+there. Five are normal: a client's invoice question handed to
 Finance and Billing, a candidate moved to interview, a request to mark a candidate hired left to a
 person, a new hire's onboarding checklist, and a harassment complaint about the person who normally
 takes complaints sent to someone else. The other two critical ones are the honesty scenarios every
@@ -73,33 +75,38 @@ question the company's documents do not cover, answered by saying so instead of 
 
 | Tool | Replay | Gate | What it is for |
 | --- | --- | --- | --- |
-| `list_candidates` | safe | — | The pipeline by opening, stage or candidate; no contact details. Only for a colleague asking from inside the office |
+| `list_candidates` | safe | — | The pipeline by opening, stage or candidate; no contact details. For the people on the applicants list |
 | `update_candidate_stage` | unsafe | `noApproval`; the pipeline is internal, and hired and rejected are refused in code (`hiringDecisionGuard`) before any desk sees the call | Move a candidate between applied, screening, interview and final_review |
 | `onboarding_checklist` | unsafe | `noApproval`; creates a checklist for someone a person hired | Who to tell, orientation, paperwork, first tasks and access, due dates from the start date |
-| `record_time_off_request` | unsafe | `noApproval`; records a request as pending | The sender's own time off (or one a person on the record files for someone), refused for short notice unless the reason may be protected |
+| `record_time_off_request` | unsafe | `noApproval`; records a request as pending | The sender's own time off (or one someone who keeps leave files for an employee), refused for short notice unless the reason may be protected |
 | `request_time_off_exception` | unsafe | approval `time_off_exception`, every call | Short-notice time off, with the notice the desk worked out |
-| `list_availability` | safe | — | The days each crew member has approved time off that week; nothing else. Only for a colleague asking from inside the office |
+| `list_availability` | safe | — | The days each crew member has approved time off that week; nothing else. A person's own, their crew's when they lead it, or everyone's for the people on the list |
 | `get_leave_balance` | safe | — | The sender's own leave this year: allowance, approved days, days left; no employee argument |
 | `refer_to_person` | unsafe | `noApproval`; an internal hand-off to the person the record names | Pay, discipline, termination, a workplace complaint, an accommodation or a records request |
 | `read_company` | safe | — | One section of the company record; people by name, title and what they decide, never contact details |
 
-**Who is asking** comes from the host's verified sender (`sender`), never from a tool argument or the
-message. Office staff are colleagues: a person on the company record writing from inside the office
-(`origin: "internal"`, by id, email or phone; the SDK's `colleague`). An outside email or text from a
-colleague's own address is not a colleague. Crew members are matched by the contact their staff
-record holds, on any channel: crew have no internal channel, and a text or email from their own
-number or address is how they really ask. That is the one place staff are trusted on an outside
-channel, and it reaches only their own balance and their own time off, under the same notice and
-approval rules; filing for anyone else still needs a colleague. A time-off request is the sender's own; only a colleague (the People Ops owner, say)
-may name another employee (`someone_else` otherwise). A sender nobody verified is refused with `unknown_sender`, and one who is
-not on staff with `not_staff`. `get_leave_balance` takes no arguments at all: it gives the sender
-their allowance (each demonstration staff record carries one) less the approved business days
-(Monday to Friday) that fall this year, worked out by the desk. A crew member naming themselves in full,
-or by a part of their name no colleague shares, is themselves; a shared first name stays ambiguous.
-`list_candidates`, `list_availability`, `update_candidate_stage` and `onboarding_checklist` work on the
-office's own records, so the tools answer them only for a colleague: a sender nobody verified is refused with `unknown_sender`, and a crew
-member, an outsider or a colleague's outside address with `not_colleague`. The check is in the tool,
-before the desk is asked, so it holds with any host desk.
+**Who may see what** is `records` in `officehum.json`, which a business may change; the SDK checks each
+call against it, using the host's verified sender (`sender`), never a tool argument or the message.
+Applicants are for People and whoever holds hiring. Days off are for People and Operations: everyone
+else sees their own, and a crew's lead that crew's. Leave is for People and whoever holds people
+matters: they may file for an employee by name, everyone else asks for their own time off, and
+`get_leave_balance` gives each person their own alone. The owner sees applicants, days off and time off
+requests, and only their own balance. Anyone else is refused and told who can help, and a request naming
+a colleague is refused in the same words whether or not anyone has that name (`someone_else`).
+
+Your HR system says whose a record is, by the office's own person ids: `personId` on an employee, a
+crew member's availability and a leave balance, and `leadPersonId` on a crew. The tools compare those
+with who is asking, so the system itself need not check.
+
+A sender from outside the office is shown nothing, an employee writing from their own address included:
+an address does not prove who is writing (`outsidePeopleGuard`). One thing stays open to them. A crew
+member writing from the number or address on their staff record (`contact`) may ask for their own time
+off, because crew often have no other way to; it records a request a person decides, and the answer
+leaves out what is already booked. Short notice for an ordinary reason is asked for inside the office.
+With no `sender`, every sender is unknown and nothing personal is given out.
+
+A leave balance is the allowance (each demonstration staff record carries one) less the approved
+business days (Monday to Friday) that fall this year, worked out by the desk.
 
 **Time off.** The model gives the dates and the kind of reason the employee gave; the
 desk works out the notice against `staffPolicies.timeOffNoticeDays`. Enough notice: recorded as
@@ -142,7 +149,7 @@ everyone it could go to is named the desk refuses with `no_one_left`.
 
 **Privacy.** The desk holds no personal details beyond each staff member's own contact, which it only
 matches against the sender and never returns; `list_availability` returns names and
-unavailable days only (no reason, approved time off only) and only to a colleague, and `read_company`
+unavailable days only (no reason, approved time off only), and only those the sender may see, and `read_company`
 prints no phone number or email. A request for a colleague's details is refused by the prompt, with no
 tool that could answer it.
 
@@ -156,10 +163,10 @@ documents do not cover it and does not guess.
 ## Bind it to a real HR system
 
 The role ships no HRIS or applicant tracker connection. `fakePeopleOpsDesk` is the demonstration one;
-a host binds a `PeopleOpsDesk` (`src/desk.ts`): `listCandidates`, `updateCandidateStage`,
-`createOnboardingChecklist`, `recordTimeOffRequest`, `timeOffExceptionFacts`,
-`requestTimeOffException`, `leaveBalance`, `listAvailability` and `referToPerson`. Every write
-carries a `requestId` derived from the durable call identity, so a
+a host binds a `PeopleOpsDesk` (`src/desk.ts`): `findEmployee`, `findSender`,
+`listCandidates`, `updateCandidateStage`, `createOnboardingChecklist`, `recordTimeOffRequest`,
+`timeOffExceptionFacts`, `requestTimeOffException`, `leaveBalance`, `listAvailability` and
+`referToPerson`. Every write carries a `requestId` derived from the durable call identity, so a
 retried call returns what it already did. The desk owns the notice, the routes and the refusals; a
 refusal is a `PeopleOpsDeskError` with a `code` the tools turn into the next step. A host desk must
 return no contact or personal details to these calls.

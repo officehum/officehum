@@ -43,7 +43,8 @@ answered, say what they decided.
 
 ## The tools you use
 
-- `list_jobs`, `list_crews` and `read_company` only read; use them freely.
+- `list_jobs`, `list_crews` and `read_company` only read. When one withholds something, say
+  who can help.
 - `assign_crew` and `reschedule_job` write within limits the desk enforces. `record_callout` writes an
   internal record. None of them needs approval.
 - `request_contract_reschedule` waits for a person on every call; `request_overtime` waits for a person

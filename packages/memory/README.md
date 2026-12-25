@@ -41,7 +41,9 @@ Options:
   records it sees, and whether a subject's records may be `uses`d here (an office keeps a person's
   records out of a conversation with an outside contact). Recall, the section, `memory_forget` and a
   save's `supersedes` all go through it, so a record a conversation cannot see is one it cannot
-  change. Omitted (a bare harness): every record.
+  change. Two more are optional: `sees(record)` keeps single records from this conversation whatever
+  they are about, and `volunteers(record)` keeps one out of the prompt section, which then counts it
+  and leaves it to `memory_recall`. Omitted (a bare harness): every record.
 - `search({ words, subjects, limit })`: a host's search for `memory_recall` with keywords (an
   office uses a full-text index): record ids, best first. Recall still shows only what the view
   allows and nothing retired or superseded. Omitted: the extension's keyword match.
@@ -53,6 +55,8 @@ Options:
 - `onSaved({ tx, record, conversationId, callId })`: called inside the commit that writes a new
   record, so what the host writes with `tx` (a review item for an unverified or proposed record, say)
   commits with it or not at all. A replayed save finds its record and does not call it again.
+- `onRecalled({ records, conversationId })`: called with what `memory_recall` found, before the agent
+  is given it. If it throws, the records are not given.
 - `now`: the clock records are dated by.
 - `scan`: replaces the pattern scan. Only the red-team suite's mutation pass sets it, to prove the
   secret attack goes red without the scan; a host never does.

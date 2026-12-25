@@ -57,7 +57,9 @@ export type Person = CompanyRecordPerson;
 export type Supplier = CompanySupplier;
 /** One stocked item, bought from its usual supplier at the unit cost the company records. */
 export type SupplyItem = CompanySupplyItem;
-export type Policies = Pick<CompanyPolicies, "safety" | "commitments">;
+/** What this role reads of the policies, and who decides discounts and refunds, which it only passes on. */
+export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> &
+  Partial<Pick<CompanyPolicies, "discounts" | "refunds">>;
 export type Tone = CompanyTone;
 export type EscalationRule = CompanyEscalationRule;
 export type GlossaryEntry = CompanyGlossaryEntry;

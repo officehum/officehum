@@ -431,9 +431,132 @@
               }
             },
             "additionalProperties": false
+          },
+          "shows": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                "maxLength": 64,
+                "x-hint": "snake_case, like \"create_invoice\""
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                  "maxLength": 64,
+                  "x-hint": "snake_case, like \"create_invoice\""
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "sections": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+                "maxLength": 64,
+                "x-hint": "snake_case, like \"create_invoice\""
+              }
+            }
+          },
+          "own": {
+            "type": "boolean",
+            "const": true
+          },
+          "anyoneMayAsk": {
+            "type": "boolean",
+            "const": true
           }
         },
         "additionalProperties": false
+      }
+    },
+    "records": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {
+          "type": "object",
+          "required": [
+            "label",
+            "audience"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "audience": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "everyone"
+                },
+                {
+                  "type": "string",
+                  "const": "own"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "departments": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "front-office",
+                          "finance",
+                          "operations",
+                          "sales",
+                          "marketing",
+                          "people",
+                          "it",
+                          "supply-chain",
+                          "quality-safety"
+                        ]
+                      },
+                      "minItems": 1
+                    },
+                    "responsibilities": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "head",
+                          "contract-terms",
+                          "money-back",
+                          "discounts",
+                          "complaints",
+                          "billing",
+                          "pay-runs",
+                          "pay-questions",
+                          "scheduling",
+                          "safety",
+                          "quality",
+                          "purchasing",
+                          "stock-write-offs",
+                          "hiring",
+                          "people-matters",
+                          "discipline",
+                          "it-access",
+                          "data-and-security",
+                          "marketing",
+                          "budget"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
       }
     },
     "commands": {

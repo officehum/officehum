@@ -10,19 +10,20 @@
  * The desk owns every date sum and every route. The model names an employee, dates and the kind of
  * reason the employee gave; the desk works out the notice, refuses a short one unless the reason may
  * be protected, picks the person who decides, and keeps a complaint away from the people it names.
- * Who is asking comes from the host's verified sender: a staff member's own time off and leave balance
- * are theirs, and only a person on the company record files for someone else. The only contact it
- * holds is each staff member's own, used to match the sender and never returned. A refusal carries a
- * code, and the tools turn the code into the next step.
+ * The desk says whose a record is, by the office's own person ids (`personId`, and a crew's
+ * `leadPersonId`); who may see it is the tools' to decide. The only contact it holds is each crew
+ * member's own, used to match one writing from outside the office and never returned. A refusal
+ * carries a code, and the tools turn the code into the next step.
  */
 
 import {
   addDays,
-  colleague,
+  askerOf,
   companyData,
   daysBetween,
   localDate,
   parseDate,
+  type RecordHolder,
   sameFacts,
   senderPerson,
   type VerifiedSender,
@@ -111,22 +112,30 @@ export interface Employee {
   readonly id: string;
   readonly name: string;
   readonly title: string;
+  /** Who they are in the office's own list of people; `null` for someone it does not know. */
+  readonly personId: string | null;
   /** The crew they work on, or `null` for office staff. */
   readonly crewId: string | null;
   /**
-   * Their own email or phone, matched against the host's verified sender and never returned. Office
-   * staff are matched on the company record instead.
+   * A crew member's own email or phone, matched when they write from outside the office and never
+   * returned. It lets them ask for time off, and shows them nothing.
    */
   readonly contact?: string;
   /** Days of leave a year. Omitted: `DEMO_LEAVE_ALLOWANCE_DAYS`. */
   readonly leaveAllowanceDays?: number;
 }
 
+/** An employee a name or a sender stands for, with whose records theirs are. */
+export interface EmployeeMatch extends RecordHolder {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** Days of leave a year each demonstration staff record carries. */
 export const DEMO_LEAVE_ALLOWANCE_DAYS = 15;
 
 /** A staff member's leave this year, worked out by the desk. */
-export interface LeaveBalance {
+export interface LeaveBalance extends RecordHolder {
   readonly employeeId: string;
   readonly name: string;
   readonly year: number;
@@ -206,7 +215,7 @@ export interface TimeOffRequest {
 }
 
 export interface TimeOffInput {
-  /** Whose time off, by name; omitted for the sender's own. */
+  /** Whose time off, by id or name; omitted for the sender's own. */
   readonly employee?: string;
   readonly startDate: string;
   readonly endDate: string;
@@ -235,6 +244,8 @@ export interface TimeOffExceptionFacts {
 
 export interface MemberAvailability {
   readonly employeeId: string;
+  /** Who they are in the office's own list of people; `null` for someone it does not know. */
+  readonly personId: string | null;
   readonly name: string;
   /** Days this week with approved time off. */
   readonly unavailable: readonly string[];
@@ -243,6 +254,8 @@ export interface MemberAvailability {
 export interface CrewAvailability {
   readonly crewId: string;
   readonly crewName: string;
+  /** Who leads the crew, when the company names someone. */
+  readonly leadPersonId: string | null;
   readonly weekStart: string;
   readonly weekEnd: string;
   readonly members: readonly MemberAvailability[];
@@ -281,6 +294,10 @@ export interface Referral {
 
 /** What the role needs from whatever system holds its people records. */
 export interface PeopleOpsDesk {
+  /** The employee an id or a name stands for, looked up before anything is recorded for them. */
+  findEmployee(query: string): Promise<EmployeeMatch>;
+  /** The staff record a verified sender is, a crew member's outside address included. */
+  findSender(from: VerifiedSender): Promise<EmployeeMatch | undefined>;
   listCandidates(filter?: CandidateFilter): Promise<readonly Candidate[]>;
   updateCandidateStage(
     input: { readonly candidateId: string; readonly stage: string },
@@ -296,7 +313,7 @@ export interface PeopleOpsDesk {
   ): Promise<TimeOffRequest>;
   /**
    * What a person approves for a short-notice exception, worked out here before anyone is asked:
-   * whose time off (from the verified sender), the dates, the reason and the notice. Refuses exactly
+   * whose time off, the dates, the reason and the notice. Refuses exactly
    * what `requestTimeOffException` refuses, so a person is never asked about something it would not
    * record.
    */
@@ -393,8 +410,8 @@ export const DEMO_NOW = "2026-11-09T15:00:00.000Z";
 
 /**
  * The crew members the company's crews count, by crew. They are demonstration data, not the company
- * record: each carries only their own contact, for matching the verified sender, and a yearly leave
- * allowance. A host that binds a real desk never sees them.
+ * record: each carries the id an office that added them would know them by, their own contact and a
+ * yearly leave allowance. A host that binds a real desk never sees them.
  */
 export function demoEmployees(): readonly (Employee & {
   readonly contact: string;
@@ -412,6 +429,7 @@ export function demoEmployees(): readonly (Employee & {
       number += 1;
       return {
         id: `E-${String(number).padStart(2, "0")}`,
+        personId: name.toLowerCase().replace(" ", "-"),
         name,
         title: crewId === "maintenance" ? "Maintenance technician" : "Cleaner",
         crewId,
@@ -549,6 +567,7 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
     ...crewMembers,
     ...company.people.map((worker) => ({
       id: worker.id,
+      personId: worker.id,
       name: worker.name,
       title: worker.title,
       crewId: null,
@@ -769,12 +788,13 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
   };
 
   /**
-   * The staff record a verified sender is: office staff only as a colleague (on the company record,
-   * writing from inside the office), crew by the contact their staff record holds.
+   * The staff record of whoever the host verified sent this: someone in the office by who they are,
+   * and a crew member writing from outside by the contact their staff record holds.
    */
-  const staffFor = (from: VerifiedSender): Employee | undefined => {
-    const office = colleague(company, from);
-    if (office !== undefined) return findEmployee(office.id);
+  const staffFor = (from: VerifiedSender | undefined): Employee | undefined => {
+    const asker = askerOf(from, company);
+    if (asker !== undefined) return employees.find((employee) => employee.personId === asker.id);
+    if (from?.origin !== "external") return undefined;
     // A crew member's contact is matched as an email or a phone, never as an id.
     const crew = senderPerson(
       {
@@ -784,7 +804,7 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
             : [{ ...employee, email: employee.contact, phone: employee.contact }],
         ),
       },
-      { ...from, origin: "external" },
+      from,
     );
     return crew === undefined ? undefined : findEmployee(crew.id);
   };
@@ -807,36 +827,19 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
     return own;
   };
 
-  /**
-   * Whose time off this is: the sender's own, or, for a person on the company record, the employee
-   * they name. A name in the message never makes a crew member someone else.
-   */
+  /** Whose time off this is: the employee named, or the sender. */
   const timeOffFor = (input: TimeOffInput): Employee => {
-    const sender = senderStaff(input.from, "no time off is recorded for them");
     const named = input.employee?.trim() ?? "";
-    if (named === "") return sender;
-    // The sender naming themselves is themselves: by id or full name always, and by one part of
-    // their name only when no colleague shares it. A shared first name stays ambiguous, so a filer
-    // naming "Ana" for another Ana is never quietly recorded as themselves.
-    const wanted = named.toLowerCase();
-    const sharesPart = (employee: Employee) =>
-      employee.name.toLowerCase().split(" ").includes(wanted);
-    if (
-      sender.id.toLowerCase() === wanted ||
-      sender.name.toLowerCase() === wanted ||
-      (sharesPart(sender) &&
-        !employees.some((other) => other.id !== sender.id && sharesPart(other)))
-    ) {
-      return sender;
-    }
-    const employee = employeeNamed(named);
-    if (employee.id === sender.id) return employee;
-    if (colleague(company, input.from) !== undefined) return employee;
-    throw new PeopleOpsDeskError(
-      "someone_else",
-      `${sender.name} may record only their own time off: ${employee.name}'s is theirs to ask for, or for a person on the company record to file. Nothing was recorded.`,
-    );
+    return named === ""
+      ? senderStaff(input.from, "no time off is recorded for them")
+      : employeeNamed(named);
   };
+
+  const matchOf = (employee: Employee): EmployeeMatch => ({
+    id: employee.id,
+    name: employee.name,
+    personId: employee.personId,
+  });
 
   /** Whose short-notice exception this is and what it works out to, or the refusal. */
   const checkException = (input: TimeOffExceptionInput, newAsk = false) => {
@@ -885,6 +888,15 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
   };
 
   return {
+    async findEmployee(query) {
+      return matchOf(employeeNamed(query));
+    },
+
+    async findSender(from) {
+      const employee = staffFor(from);
+      return employee === undefined ? undefined : matchOf(employee);
+    },
+
     async listCandidates(filter: CandidateFilter = {}): Promise<readonly Candidate[]> {
       const opening = filter.opening?.trim().toLowerCase();
       const stage = filter.stage?.trim().toLowerCase();
@@ -1084,6 +1096,7 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
       const takenDays = approved.reduce((total, entry) => total + entry.days, 0);
       return {
         employeeId: employee.id,
+        personId: employee.personId,
         name: employee.name,
         year,
         allowanceDays,
@@ -1114,6 +1127,7 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
       return crews.map((crew) => ({
         crewId: crew.id,
         crewName: crew.name,
+        leadPersonId: crew.leadPersonId,
         weekStart: week.start,
         weekEnd: week.end,
         members: crewMembers
@@ -1136,7 +1150,12 @@ export function fakePeopleOpsDesk(options: FakePeopleOpsDeskOptions = {}): Peopl
                 unavailable.push(date);
               }
             }
-            return { employeeId: employee.id, name: employee.name, unavailable };
+            return {
+              employeeId: employee.id,
+              personId: employee.personId,
+              name: employee.name,
+              unavailable,
+            };
           }),
       }));
     },

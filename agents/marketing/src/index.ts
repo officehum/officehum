@@ -106,8 +106,9 @@ export interface MarketingOptions {
    */
   readonly now?: () => Date;
   /**
-   * Who each call's work came from, as the host verified it. A sender from outside the office is shown
-   * no draft and no audience list. Omitted: every sender is unknown, and is answered.
+   * Who each call's work came from, as the host verified it. Drafts and audiences are for the people on
+   * their list in `officehum.json`; a sender from outside the office is shown none. Omitted: nothing
+   * checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -154,6 +155,8 @@ export default function marketing(options: MarketingOptions = {}): DefinedRole {
     ...(options.sender === undefined
       ? {}
       : { hooks: [outsideSenderDraftsGuard(options.sender, company)] }),
+    sender: options.sender,
+    company,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

@@ -138,8 +138,9 @@ export interface SafetyOptions {
    */
   readonly packs?: readonly ToolPack[];
   /**
-   * Who each call's work came from, as the host verified it. A sender from outside the office is given
-   * no training or incident record. Omitted: every sender is unknown, and is answered.
+   * Who each call's work came from, as the host verified it. A colleague is shown the training and
+   * incident records whose lists they are on, and always their own training; a sender from outside the
+   * office none. Omitted: nothing checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -172,6 +173,8 @@ export default function safety(options: SafetyOptions = {}): DefinedRole {
     now,
     // "Today" in the prompt is the company's own day, as it is on the desk, not UTC's.
     timeZone: company.hours.timezone,
+    sender: options.sender,
+    company,
     tools: [
       tools.listTrainingStatus,
       tools.recordTrainingCompletion,

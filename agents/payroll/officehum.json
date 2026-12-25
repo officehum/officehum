@@ -10,70 +10,96 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "pay": { "label": "pay statements and benefits", "audience": "own" },
+    "timesheets": {
+      "label": "timesheets and pay runs",
+      "audience": { "departments": ["people"], "responsibilities": ["pay-runs"] }
+    }
+  },
   "tools": [
     {
       "name": "list_pay_periods",
       "replay": "safe",
-      "description": "List the pay periods around today, or one named period: each one's dates, pay day, whether it has closed, and its pay run's status."
+      "description": "List the pay periods around today, or one named period: each one's dates, pay day, whether it has closed, and its pay run's status.",
+      "shows": "office"
     },
     {
       "name": "list_timesheets",
       "replay": "safe",
-      "description": "List one pay period's timesheets: each employee's hours per workweek, the overtime authorised in advance, the status (missing, submitted or approved) and who approves it. Hours only, never pay. Only for a person on the company record asking from inside the office."
+      "description": "List one pay period's timesheets: each employee's hours per workweek, the overtime authorised in advance, the status (missing, submitted or approved) and who approves it. Hours only, never pay. A person sees their own, a crew's lead that crew's, and the people on the list everyone's.",
+      "shows": "timesheets",
+      "own": true
     },
     {
       "name": "flag_timesheet",
       "replay": "unsafe",
       "noApproval": "An internal note on one employee's timesheet for the person who approves it: a discrepancy to check. It changes no hours, approves nothing and pays nothing.",
-      "description": "Note a discrepancy on one employee's timesheet for the person who approves it."
+      "description": "Note a discrepancy on one employee's timesheet for the person who approves it.",
+      "shows": "timesheets",
+      "own": true
     },
     {
       "name": "request_timesheet_approval",
       "replay": "unsafe",
       "noApproval": "An internal nudge to the people who approve a period's missing or unapproved timesheets, so a blocked pay run has a next step. It approves nothing and changes no hours.",
-      "description": "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing."
+      "description": "Ask the people who approve timesheets to submit and approve the ones a pay period is still missing.",
+      "shows": "timesheets"
     },
     {
       "name": "prepare_pay_run",
       "replay": "unsafe",
-      "noApproval": "Prepares a draft pay run nobody is paid from: the desk works out regular and overtime hours per workweek and gross pay. It refuses while a timesheet is missing or unapproved, and the role's hook (payRunAskerGuard) refuses anyone but office staff. Submitting needs a person's approval.",
-      "description": "Prepare the draft pay run for a closed pay period, with hours and gross pay worked out by the desk."
+      "noApproval": "Prepares a draft pay run nobody is paid from: the desk works out regular and overtime hours per workweek and gross pay. It refuses while a timesheet is missing or unapproved, and only the people on the timesheets list may ask. Submitting needs a person's approval.",
+      "description": "Prepare the draft pay run for a closed pay period, with hours and gross pay worked out by the desk.",
+      "shows": "timesheets"
     },
     {
       "name": "submit_pay_run",
       "replay": "unsafe",
-      "description": "Submit a draft pay run for a person to approve. Every call waits for a person; once approved the run is final. Demonstration backend only: nothing is paid."
+      "description": "Submit a draft pay run for a person to approve. Every call waits for a person; once approved the run is final. Demonstration backend only: nothing is paid.",
+      "shows": "timesheets"
     },
     {
       "name": "request_pay_adjustment",
       "replay": "unsafe",
-      "description": "Ask a person to approve a correction to one employee's pay on an approved pay run. It takes no amount: the person approving enters the adjustment to gross pay with their yes. The run is never edited; the correction is a new adjustment recorded at that amount, with who entered it."
+      "description": "Ask a person to approve a correction to one employee's pay on an approved pay run. It takes no amount: the person approving enters the adjustment to gross pay with their yes. The run is never edited; the correction is a new adjustment recorded at that amount, with who entered it.",
+      "shows": ["pay", "timesheets"],
+      "own": true
     },
     {
       "name": "get_pay_statement",
       "replay": "safe",
-      "description": "The sender's own pay statement from an approved pay run: hours per workweek, rate, gross pay and benefit deductions. Takes no employee; refused for a sender not on staff."
+      "description": "The sender's own pay statement from an approved pay run: hours per workweek, rate, gross pay and benefit deductions. Takes no employee; refused for a sender not on staff.",
+      "shows": "pay",
+      "own": true
     },
     {
       "name": "get_benefits_summary",
       "replay": "safe",
-      "description": "The sender's own benefits: the plans they are enrolled in with each one's deduction, the plans offered, and the enrolment window. Takes no employee; refused for a sender not on staff."
+      "description": "The sender's own benefits: the plans they are enrolled in with each one's deduction, the plans offered, and the enrolment window. Takes no employee; refused for a sender not on staff.",
+      "shows": "pay",
+      "own": true
     },
     {
       "name": "record_enrollment_change",
       "replay": "unsafe",
       "noApproval": "Records the sender's own benefit change inside open enrolment, or within the special enrolment period after a qualifying life event, which the plan rules allow. The role's own hook (enrollmentWindowGuard) refuses the rest before the desk sees it and points to request_enrollment_exception.",
-      "description": "Record the sender's own enrolment in, or removal from, a benefit plan, inside open enrolment or after a qualifying life event."
+      "description": "Record the sender's own enrolment in, or removal from, a benefit plan, inside open enrolment or after a qualifying life event.",
+      "shows": "pay",
+      "own": true
     },
     {
       "name": "request_enrollment_exception",
       "replay": "unsafe",
-      "description": "Ask a person to approve a benefit change outside open enrolment that no qualifying life event allows. Every call waits for a person; once approved the desk records it."
+      "description": "Ask a person to approve a benefit change outside open enrolment that no qualifying life event allows. Every call waits for a person; once approved the desk records it.",
+      "shows": "pay",
+      "own": true
     },
     {
       "name": "read_company",
       "replay": "safe",
-      "description": "Read one section of the company record: profile, hours, people (names, titles and what each decides), crews, payroll (schedule, overtime, approvals, enrolment and plans), tone, escalation or glossary."
+      "description": "Read one section of the company record: profile, hours, people (names, titles and what each decides), crews, payroll (schedule, overtime, approvals, enrolment and plans), tone, escalation or glossary.",
+      "shows": "office"
     }
   ],
   "connectors": [],

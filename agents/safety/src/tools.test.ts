@@ -17,7 +17,12 @@ const officer = safetyOfficer(company);
 const LIMITS = () => ({ fatality_report_hours: 8, severe_injury_report_hours: 24 });
 
 const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => undefined,
+  }) as never;
 const HOOK_CONTEXT = {} as HookContext;
 const CALL_IDENTITY: ApprovalCallIdentity = { conversationId: "conversation-1", taskId: "task-1" };
 
@@ -73,7 +78,14 @@ describe("list_training_status", () => {
     expect(said).toContain("NEVER COMPLETED");
     expect(said).not.toContain("Ana Lucero");
     const [first] = details(result).workers as Record<string, unknown>[];
-    expect(Object.keys(first ?? {}).sort()).toEqual(["courses", "crewId", "name", "workerId"]);
+    expect(Object.keys(first ?? {}).sort()).toEqual([
+      "courses",
+      "crewId",
+      "leadPersonId",
+      "name",
+      "personId",
+      "workerId",
+    ]);
   });
 });
 

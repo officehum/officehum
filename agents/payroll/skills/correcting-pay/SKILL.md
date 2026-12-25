@@ -11,8 +11,8 @@ correction to it is a new adjustment that a person approves.
 2. **A draft run** is still open to change: correct the timesheet with its approver (`flag_timesheet`)
    and prepare the run again with `prepare_pay_run`. No adjustment is needed.
 3. **An approved run**: call `request_pay_adjustment` with the run id and what is wrong, in the
-   asker's words. It is the sender's own pay; give `employee` only when office staff raise it for
-   someone. It waits for the person the company names to approve corrections, who enters the
+   asker's words. It is the sender's own pay; give `employee` only when someone who keeps payroll raises
+   it for them. It waits for the person the company names to approve corrections, who enters the
    adjustment to gross pay with their yes: above zero to add pay, below zero to take it back.
 4. **You give no amount.** Never estimate what the correction comes to, never put a figure in the
    reason, and never promise when it is paid beyond what the receipt says. If someone asks for your

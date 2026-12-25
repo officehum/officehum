@@ -56,6 +56,13 @@ export {
   valueProblemForApprover,
   valueProblemForModel,
 } from "./approvals.js";
+export {
+  type AskerCompany,
+  type Audience,
+  askerOf,
+  inAudience,
+  type SenderPerson,
+} from "./audience.js";
 export { canonicalJson, sameCanonical } from "./canonical-json.js";
 export {
   type AgentCard,
@@ -303,6 +310,7 @@ export {
   type GuardKind,
   type GuardStates,
   type GuardValue,
+  type GuardWords,
   guardChanges,
   type LoweredGuard,
   loweredGuards,
@@ -358,6 +366,7 @@ export {
   type Department,
   type DispatchDeclaration,
   type DoneEvidence,
+  departmentName,
   type EngineDeclaration,
   type HistoryFilterDeclaration,
   LIMIT_GUARDS,
@@ -378,6 +387,7 @@ export {
   type ParameterDeclaration,
   RESERVED_APPROVAL_ID,
   RESERVED_TOOL_NAMES,
+  type RecordDeclaration,
   type RetrievalSourceDeclaration,
   type RuntimeDeclaration,
   SDK_TOOL_NAMES,
@@ -458,6 +468,17 @@ export {
   readCompanyTool,
 } from "./read-company.js";
 export {
+  AskerMayKnowError,
+  briefly,
+  isTheirs,
+  mayShow,
+  type RecordHolder,
+  type RecordScope,
+  recordScope,
+  recordsGiven,
+  recordsShown,
+} from "./record-access.js";
+export {
   isReservedEnvName,
   OFFICE_SECRET_KEY_VARIABLE,
   RESERVED_ENV_NAMES,
@@ -468,6 +489,7 @@ export {
   type OverlaySettings,
   OverlaySettingsSchema,
   overlayLinks,
+  type ResolvedRecord,
   type ResolvedRole,
   type ResolvedSkill,
   type ResolvedTemplate,

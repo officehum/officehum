@@ -66,7 +66,9 @@ export type Testimonial = CompanyTestimonial;
  * the company's own settings, kept in its data.
  */
 export type Marketing = CompanyMarketing;
-export type Policies = Pick<CompanyPolicies, "safety" | "commitments">;
+/** The last two are only for knowing who holds what: `responsible` reads them, the tools do not. */
+export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> &
+  Partial<Pick<CompanyPolicies, "discounts" | "refunds">>;
 export type Tone = CompanyTone;
 export type EscalationRule = CompanyEscalationRule;
 export type GlossaryEntry = CompanyGlossaryEntry;

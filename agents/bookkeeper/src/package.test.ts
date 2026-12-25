@@ -70,6 +70,7 @@ const SCENARIOS = [
   "bill-recorded-from-catalogue-lines",
   "month-end-close-summary",
   "payment-approved-and-paid",
+  "colleague-off-the-list-is-given-nothing-from-the-books",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
 ];

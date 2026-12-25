@@ -591,17 +591,22 @@ describe("drafts and audiences for an outside sender", () => {
     expect(asked).toEqual([]);
   });
 
-  it.each(RECORDS)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args) => {
-      const staff = from("internal", company.people[0]?.email ?? "");
-      for (const sender of [staff, async () => undefined, undefined]) {
-        const { said } = await call(name, args, sender);
-        expect(said).not.toContain("came from outside the office");
-        expect(said).not.toBe("");
-      }
-    },
-  );
+  it.each(RECORDS)("answers %s for any colleague, and with no resolver", async (name, args) => {
+    const colleagues = company.people.map((person) => from("internal", person.email ?? ""));
+    for (const sender of [...colleagues, undefined]) {
+      const { said } = await call(name, args, sender);
+      expect(said).not.toMatch(/came from outside the office|Not shown/u);
+      expect(said).not.toBe("");
+    }
+  });
+
+  it.each(RECORDS)("refuses %s to a sender nobody knows, and asks nobody", async (name, args) => {
+    for (const sender of [from("internal", "nobody"), async () => undefined]) {
+      const { said, asked } = await call(name, args, sender);
+      expect(said).toContain("Not shown: the office does not know who is asking");
+      expect(asked).toEqual([]);
+    }
+  });
 
   it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
     // The company's own facts and prices, and a draft that holds only what the sender wrote.

@@ -29,6 +29,18 @@ export const DEPARTMENTS = [
   "quality-safety",
 ] as const;
 
+/** The departments whose id does not read as its name once capitalised and unhyphenated. */
+const DEPARTMENT_NAMES: Readonly<Record<string, string>> = {
+  it: "IT",
+  "quality-safety": "Quality and safety",
+};
+
+/** A department's id as a person reads it: `finance` is "Finance", `front-office` "Front office". */
+export function departmentName(department: string): string {
+  const plain = `${department.charAt(0).toUpperCase()}${department.slice(1).replaceAll("-", " ")}`;
+  return DEPARTMENT_NAMES[department] ?? plain;
+}
+
 /** Where a role may face the business's own customers. */
 export const CHANNELS = ["email", "sms", "chat"] as const;
 
@@ -263,6 +275,39 @@ const VerifiesDeclaration = Type.Object(
   { additionalProperties: false },
 );
 
+/** Words `shows` keeps for itself, so no record may be called them. */
+const SHOWS_EVERYDAY = ["office", "anyone"] as const;
+
+/** The tool a role reads its company record with, one section at a time (`readCompanyTool`). */
+export const READ_COMPANY_TOOL = "read_company";
+
+/** Who may see a kind of record at first (docs/design/who-may-see-what.md). */
+const AudienceDeclaration = Type.Union([
+  Type.Literal("everyone"),
+  /** Only the person the record is about, the owner of the office included. */
+  Type.Literal("own"),
+  Type.Object(
+    {
+      departments: Type.Optional(Type.Array(Type.Enum([...DEPARTMENTS]), { minItems: 1 })),
+      /** Whoever holds one of these on the company record, whatever their department. */
+      responsibilities: Type.Optional(
+        Type.Array(Type.Enum([...RESPONSIBILITY_IDS]), { minItems: 1 }),
+      ),
+    },
+    { additionalProperties: false, minProperties: 1 },
+  ),
+]);
+
+/** One kind of record the role holds. The owner of the office may see every kind but an `own` one. */
+const RecordDeclaration = Type.Object(
+  {
+    /** What a person calls them, in the plural, e.g. "supplier bills and prices". */
+    label: Text(80),
+    audience: AudienceDeclaration,
+  },
+  { additionalProperties: false },
+);
+
 const ToolDeclaration = Type.Object(
   {
     name: SnakeName,
@@ -313,6 +358,28 @@ const ToolDeclaration = Type.Object(
     outside: Type.Optional(Type.Literal(true)),
     /** The connected system's id this tool's result verifies, for a dispatched ticket's subjects. */
     verifies: Type.Optional(VerifiesDeclaration),
+    /**
+     * Which of the role's `records` this tool's answer or approval shows: one, or several, and then
+     * only someone who may see them all is shown it. `"office"` is an everyday record any colleague may
+     * see, and `"anyone"` nothing private. Required once the role declares `records`.
+     */
+    shows: Type.Optional(Type.Union([SnakeName, Type.Array(SnakeName, { minItems: 1 })])),
+    /**
+     * `read_company` only: the sections that show one of the role's `records`, each with its name, e.g.
+     * `{ "budget": "results" }`. Asking for that section counts as showing the record; every other one
+     * is what `shows` says.
+     */
+    sections: Type.Optional(Type.Record(Type.String({ minLength: 1 }), SnakeName)),
+    /**
+     * True when a person who is not on the records' lists may use the tool for their own record. The
+     * tool reads `recordScope` and shows nobody else's.
+     */
+    own: Type.Optional(Type.Literal(true)),
+    /**
+     * True when any colleague may ask for this, and one who is not on the records' lists gets the
+     * short answer (`briefly`) instead of the tool's own.
+     */
+    anyoneMayAsk: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -656,6 +723,8 @@ export const ManifestSchema = Type.Object(
     /** Service command-line programs the role's tools run, by id. One process per call. */
     clis: Type.Optional(Type.Record(Type.String(), CliDeclaration)),
     tools: Type.Array(ToolDeclaration),
+    /** The kinds of record the role holds, and who may see each at first. Each tool says what it `shows`. */
+    records: Type.Optional(Type.Record(Type.String(), RecordDeclaration)),
     commands: Type.Optional(Type.Array(CommandDeclaration)),
     connectors: Type.Array(KebabId),
     approvals: Type.Array(ApprovalDeclaration),
@@ -703,6 +772,7 @@ export type Channel = (typeof CHANNELS)[number];
 export type ChannelDirection = (typeof CHANNEL_DIRECTIONS)[number];
 export type ChannelDeclaration = Static<typeof ChannelDeclaration>;
 export type ToolDeclaration = Static<typeof ToolDeclaration>;
+export type RecordDeclaration = Static<typeof RecordDeclaration>;
 export type ApprovalDeclaration = Static<typeof ApprovalDeclaration>;
 export type ApprovalValueDeclaration = Static<typeof ApprovalValueDeclaration>;
 export type LimitDeclaration = Static<typeof LimitDeclaration>;
@@ -907,6 +977,7 @@ function crossFieldIssues(manifest: AgentManifest, source: string): Issue[] {
 
   const tools = new Set(manifest.tools.map((tool) => tool.name));
   decisionIssues(manifest, add);
+  recordIssues(manifest, add);
   manifest.approvals.forEach((approval, index) => {
     if (approval.id === RESERVED_APPROVAL_ID) {
       add(
@@ -1071,6 +1142,81 @@ function decisionIssues(manifest: AgentManifest, add: (path: string, message: st
       );
     }
   });
+}
+
+/**
+ * A role that declares `records` answers the question for every tool, so a new tool cannot leave it
+ * open, and what it answers must mean something: a record that exists, and a record to have an `own` or
+ * an `anyoneMayAsk` rule about.
+ */
+function recordIssues(manifest: AgentManifest, add: (path: string, message: string) => void) {
+  const everyday = new Set<string>(SHOWS_EVERYDAY);
+  const records = manifest.records;
+  const shown = new Set<string>();
+  manifest.tools.forEach((tool, index) => {
+    const at = `tools[${index}]`;
+    // Its whole declaration is fixed (`contextRecallIssues`), and it returns only what was shown before.
+    if (tool.name === CONTEXT_RECALL_TOOL) return;
+    if (tool.shows === undefined) {
+      if (records !== undefined) {
+        add(
+          `${at}.shows`,
+          `is missing: ${show(tool.name)} must say which of the role's records it shows, or "office" for everyday ones, or "anyone" for nothing private`,
+        );
+      }
+    }
+    const names = tool.shows === undefined ? [] : [tool.shows].flat();
+    const held = names.filter((name) => typeof tool.shows !== "string" || !everyday.has(name));
+    for (const name of held) {
+      shown.add(name);
+      if (records === undefined || !Object.hasOwn(records, name)) {
+        add(`${at}.shows`, `${show(name)} is not a record this role declares in records`);
+      }
+    }
+    if (tool.sections !== undefined && tool.name !== READ_COMPANY_TOOL) {
+      add(`${at}.sections`, `is only for ${READ_COMPANY_TOOL}, the one tool that reads by section`);
+    }
+    for (const [section, name] of Object.entries(tool.sections ?? {})) {
+      shown.add(name);
+      if (records === undefined || !Object.hasOwn(records, name)) {
+        add(
+          `${at}.sections.${section}`,
+          `${show(name)} is not a record this role declares in records`,
+        );
+      }
+    }
+    const sections = Object.keys(tool.sections ?? {}).length;
+    for (const [field, kept] of [
+      ["own", held.length],
+      ["anyoneMayAsk", held.length + sections],
+    ] as const) {
+      if (tool[field] === true && kept === 0) {
+        add(`${at}.${field}`, "needs a record in shows; there is nothing here to keep from anyone");
+      }
+    }
+    if (tool.own === true && tool.anyoneMayAsk === true) {
+      add(
+        `${at}.anyoneMayAsk`,
+        "cannot stand beside own: a person not on the list gets either their own record or the short answer",
+      );
+    }
+    if (tool.own !== true && held.some((name) => records?.[name]?.audience === "own")) {
+      add(
+        `${at}.own`,
+        `is missing: ${show(tool.name)} shows a record that is only its person's own, so without own nobody could use it`,
+      );
+    }
+  });
+  for (const name of Object.keys(records ?? {})) {
+    const at = joinPath("records", name);
+    if (everyday.has(name)) {
+      add(at, `${show(name)} already means something in a tool's shows; choose another name`);
+    } else if (!SNAKE_NAME.test(name)) {
+      add(at, 'must be named in snake_case, like "supplier_bills"');
+    } else if (!shown.has(name)) {
+      add(at, "is shown by no tool; name it in a tool's shows, or remove it");
+    }
+  }
 }
 
 /**

@@ -8,15 +8,18 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Static, Type } from "typebox";
+import type { Audience } from "./audience.js";
 import { type Issue, joinPath, schemaIssues, show, type Validation } from "./issues.js";
 import {
   type AgentManifest,
   type ApprovalDeclaration,
   comparedDirection,
+  DEPARTMENTS,
   type LimitDirection,
   limitDirection,
   THINKING_LEVELS,
 } from "./manifest.js";
+import { RESPONSIBILITY_IDS } from "./responsibilities.js";
 import { outsideApprovals, SEND_FLOOR_REASON } from "./send-tools.js";
 import { readSkill, type Skill, skillFolders } from "./skills.js";
 
@@ -28,7 +31,10 @@ export const ROLE_FILES = {
   agentsOverride: "AGENTS.override.md",
   /** Appended to the end of the system prompt. The top-most layer that has one wins. */
   appendSystem: "APPEND_SYSTEM.md",
-  /** Overlay only: model, skills, tools and approvals switched on or off, and named limits. */
+  /**
+   * Overlay only: model, skills, tools and approvals switched on or off, named limits, and who may
+   * see the role's records.
+   */
   settings: "settings.json",
   /** Skill folders, merged by name; a higher layer's skill replaces a lower one's. */
   skills: "skills",
@@ -43,6 +49,9 @@ const TEMPLATE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TEMPLATE_SOURCE = ".typ";
 const TEMPLATE_SCHEMA = ".schema.json";
 
+/** A person's id, as a host's people records write it. */
+const PERSON_ID = "^[A-Za-z0-9][A-Za-z0-9._@+-]{0,199}$";
+
 const SkillEdit = Type.String({
   pattern: "^[+-][a-z0-9]+(-[a-z0-9]+)*$",
   "x-hint": '"+name" or "-name"',
@@ -51,6 +60,24 @@ const ToolEdit = Type.String({
   pattern: "^[+-][a-z][a-z0-9]*(_[a-z0-9]+)*$",
   "x-hint": '"+name" or "-name"',
 });
+
+/**
+ * Who the business lets see a kind of record: everyone in the office, or whoever works in one of these
+ * departments, holds one of these responsibilities or is named. `{}` is the owner alone.
+ */
+const AudienceSetting = Type.Union([
+  Type.Literal("everyone"),
+  Type.Object(
+    {
+      departments: Type.Optional(Type.Array(Type.Enum([...DEPARTMENTS]))),
+      responsibilities: Type.Optional(Type.Array(Type.Enum([...RESPONSIBILITY_IDS]))),
+      people: Type.Optional(
+        Type.Array(Type.String({ pattern: PERSON_ID, "x-hint": "a person's id" })),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+]);
 
 /** An overlay's `settings.json`, using Pi's setting names where they exist. */
 export const OverlaySettingsSchema = Type.Object(
@@ -75,6 +102,12 @@ export const OverlaySettingsSchema = Type.Object(
      * missing limit asks every time; switching the approval off is the named way to stop asking.
      */
     limits: Type.Optional(Type.Record(Type.String(), Type.Union([Type.Number(), Type.Null()]))),
+    /**
+     * Who may see each kind of record the role holds, in place of the role's own list, e.g.
+     * `{ "supplier_bills": { "departments": ["finance"] } }`. A record that is only ever shown to the
+     * person it is about keeps its list. Letting someone in lowers a guardrail.
+     */
+    audiences: Type.Optional(Type.Record(Type.String(), AudienceSetting)),
   },
   { additionalProperties: false },
 );
@@ -109,6 +142,13 @@ export interface ResolvedTemplate {
   readonly file: string;
 }
 
+/** A kind of record the role holds, with the list of who may see it now. */
+export interface ResolvedRecord {
+  /** What a person calls them, in the plural, e.g. "supplier bills and prices". */
+  readonly label: string;
+  readonly audience: Audience;
+}
+
 /** What the agent sees once every layer is applied. */
 export interface ResolvedRole {
   /** AGENTS.md texts, in prompt order. */
@@ -132,6 +172,8 @@ export interface ResolvedRole {
    * applied. An overlay changes a value; it can neither add a limit nor remove one.
    */
   readonly limits: Readonly<Record<string, number>>;
+  /** Every kind of record the manifest declares, with who may see it: the business's list, or the role's. */
+  readonly records: Readonly<Record<string, ResolvedRecord>>;
   /** The overlays' document templates, sorted by name, the highest layer's copy of each. */
   readonly templates: readonly ResolvedTemplate[];
 }
@@ -247,6 +289,8 @@ export function resolveRoleFiles(options: ResolveRoleOptions): Validation<Resolv
   const limits: Record<string, number> = Object.fromEntries(
     Object.entries(declaredLimits).map(([name, declaration]) => [name, declaration.default]),
   );
+
+  const records = new Map<string, ResolvedRecord>(Object.entries(manifest.records ?? {}));
 
   const templates = new Map<string, ResolvedTemplate>();
 
@@ -433,6 +477,24 @@ export function resolveRoleFiles(options: ResolveRoleOptions): Validation<Resolv
           }
         }
       });
+    for (const [name, audience] of Object.entries(settings.audiences ?? {})) {
+      const record = records.get(name);
+      if (record === undefined) {
+        add(
+          file(ROLE_FILES.settings),
+          joinPath("audiences", name),
+          `${show(name)} is not a kind of record this role holds; they are declared in officehum.json`,
+        );
+      } else if (record.audience === "own") {
+        add(
+          file(ROLE_FILES.settings),
+          joinPath("audiences", name),
+          `${record.label} are only ever shown to the person they are about, so nobody else can be let in`,
+        );
+      } else {
+        records.set(name, { ...record, audience });
+      }
+    }
   }
 
   if (issues.length > 0) return { ok: false, issues };
@@ -448,6 +510,7 @@ export function resolveRoleFiles(options: ResolveRoleOptions): Validation<Resolv
       approvals: manifest.approvals.filter((approval) => !disabledApprovals.has(approval.id)),
       disabledApprovals: [...disabledApprovals].sort(),
       limits,
+      records: Object.fromEntries(records),
       templates: [...templates.values()].sort((a, b) => a.name.localeCompare(b.name)),
     },
   };

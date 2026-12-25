@@ -63,7 +63,9 @@ export type PriceBookItem = Omit<CompanyPriceBookItem, "category" | "notes">;
 /** How a service failure is put right, and who decides which remedy. */
 export type RefundPolicy = CompanyRefundPolicy;
 
-export type Policies = Omit<CompanyPolicies, "discounts">;
+/** The discounts are only for knowing who holds what: `responsible` reads them, the tools do not. */
+export type Policies = Omit<CompanyPolicies, "discounts"> &
+  Partial<Pick<CompanyPolicies, "discounts">>;
 
 export type Tone = CompanyTone;
 

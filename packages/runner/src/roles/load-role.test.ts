@@ -142,6 +142,22 @@ describe("loadRole", () => {
     expect(recording.options()?.sender).toBe(sender);
   });
 
+  it("refuses a role that declares who may see its records but does not check who is asking", async () => {
+    // The factory still runs from the original package, whose code passes no sender on.
+    const { dir } = await recordingRole(sampleDesk);
+    temps.push(dir);
+    const file = join(dir, "officehum.json");
+    const json = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    json.records = { visits: { label: "visits", audience: "everyone" } };
+    json.tools = (json.tools as object[]).map((tool) => ({ ...tool, shows: "visits" }));
+    await writeFile(file, JSON.stringify(json));
+    const sender = async () => undefined;
+    await expect(loadRole(dir, { clients: { calendar }, sender })).rejects.toThrow(
+      /must pass the "sender" it receives on to defineRole/,
+    );
+    await expect(loadRole(dir, { clients: { calendar } })).resolves.toBeDefined();
+  });
+
   it("a client named sender is refused", async () => {
     await expect(
       loadRole(sampleDesk, { clients: { calendar, sender: async () => undefined } }),

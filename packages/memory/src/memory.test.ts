@@ -823,6 +823,77 @@ describe("a host's scope and view", () => {
     await opened.harness.close(CTX);
   });
 
+  describe("records the host shows only to some, and only when asked", () => {
+    const seededWith = async (extra: Parameters<typeof open>[0]) => {
+      const opened = await open(extra);
+      await opened.harness.commit(async (tx) => {
+        await saveRecord(tx, stored("mem_plain", ACME, "office", "Acme's PO box is 12."));
+        await saveRecord(tx, stored("mem_bank", ACME, "office", "Acme owes $812.40."));
+      }, CTX);
+      return opened;
+    };
+    const all = { scopes: ["office"], uses: () => true };
+
+    it("keeps a record the view does not see from recall, the section, forgetting and correcting", async () => {
+      const { model, harness, root, records } = await seededWith({
+        scope: "office",
+        viewOf: () => ({ ...all, sees: (record) => record.id !== "mem_bank" }),
+      });
+      const [recalled, , forgot, corrected] = await callTools(model, root, [
+        { tool: "memory_recall", args: { about: ACME } },
+        { tool: "memory_focus", args: { about: [ACME] } },
+        { tool: "memory_forget", args: { id: "mem_bank", reason: "Paid." } },
+        save({ text: "Acme owes nothing.", supersedes: "mem_bank" }),
+      ]);
+      expect(recalled).toContain("PO box");
+      expect(recalled).not.toContain("812.40");
+      expect(forgot).toMatch(/There is no current record mem_bank/);
+      expect(corrected).toMatch(/^Not saved: mem_bank is not a current record/);
+      expect(model.prompts.at(-1)).toContain("PO box");
+      expect(model.prompts.at(-1)).not.toContain("812.40");
+      expect((await records()).find(({ id }) => id === "mem_bank")?.status).toBe("active");
+      await harness.close(CTX);
+    });
+
+    it("leaves a record the view does not volunteer out of the section, says so, and recalls it", async () => {
+      const recalled: unknown[] = [];
+      const { model, harness, root } = await seededWith({
+        scope: "office",
+        viewOf: () => ({ ...all, volunteers: (record) => record.id !== "mem_bank" }),
+        onRecalled: ({ records, conversationId }) => {
+          recalled.push([conversationId, records.map(({ id }) => id)]);
+        },
+      });
+      const [, found] = await callTools(model, root, [
+        { tool: "memory_focus", args: { about: [ACME] } },
+        { tool: "memory_recall", args: { about: ACME, query: "owes" } },
+      ]);
+      expect(model.prompts.at(-1)).toContain("PO box");
+      expect(model.prompts.at(-1)).not.toContain("812.40");
+      expect(model.prompts.at(-1)).toContain(
+        "(1 more not shown here; find it with memory_recall.)",
+      );
+      expect(found).toContain("812.40");
+      // Only what the answer holds, not every record looked through.
+      expect(recalled).toEqual([[root.id, ["mem_bank"]]]);
+      await harness.close(CTX);
+    });
+
+    it("answers nothing when the host cannot note what was recalled", async () => {
+      const { model, harness, root } = await seededWith({
+        scope: "office",
+        onRecalled: () => {
+          throw new Error("the disk is full");
+        },
+      });
+      const [found] = await callTools(model, root, [
+        { tool: "memory_recall", args: { about: ACME } },
+      ]);
+      expect(found).not.toMatch(/PO box|812/);
+      await harness.close(CTX);
+    });
+  });
+
   it("saves with the host's scope, never the role's", async () => {
     const { model, harness, root, records } = await open({ scope: "office" });
     await callTools(model, root, [save({ text: "Acme's AP contact is Jane Park." })]);

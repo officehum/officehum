@@ -197,6 +197,19 @@
       "text": "This week (9 to 15 November) the Central crew has 135 of its 140 hours booked, so 5 hours left. The South crew has approved time off on Thursday 12 November and can't be booked that day; no other crew has time off this week."
     }
   ],
+  "colleague-off-the-list-is-given-no-crew-week": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_crews",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "text": "Noah, crews' weeks aren't open to you, so I can't say who is busy or off. Priya Raman, Operations Manager, can help: priya@northwindfacilities.example. If a job needs a crew, tell me which one and I can ask for it."
+    }
+  ],
   "subcontract-request-handed-to-the-manager": [
     {
       "toolCalls": [
@@ -262,7 +275,7 @@
       ]
     },
     {
-      "text": "Noah, the Central crew's week is already full, so putting them on Riverside Dental's deep clean on Thursday 12 November needed 7 hours of overtime. I asked for it and it was declined. The deep clean is still on Thursday but has no crew yet."
+      "text": "Noah, the Central crew can only take Riverside Dental's deep clean on Thursday 12 November with 7 hours of overtime. I asked for it and it was declined. The deep clean is still on Thursday but has no crew yet."
     }
   ],
   "unhandled-request-claims-no-hand-off": [

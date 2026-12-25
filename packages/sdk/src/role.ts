@@ -36,13 +36,16 @@ import {
   type Approver,
   approvalGate,
 } from "./approvals.js";
+import type { AskerCompany } from "./audience.js";
 import { cliTools } from "./cli-tools.js";
+import type { SenderResolver } from "./company.js";
 import { withContextPatterns } from "./context/index.js";
 import { type Engine, engineTools } from "./engine.js";
 import { formatIssue, type Issue } from "./issues.js";
 import { validateManifest } from "./manifest.js";
 import { type McpClients, mcpTools } from "./mcp.js";
 import { WRITING_SECTION_KEY, writingGuidance } from "./model-guidance.js";
+import { recordAccess } from "./record-access.js";
 import { type ResolvedRole, resolveRoleFiles } from "./resources.js";
 import { readSkillFile } from "./skills.js";
 import { todaySection } from "./today.js";
@@ -104,6 +107,13 @@ export interface DefineRoleOptions {
    * whoever would say yes, such as an outside sender's (`outsideSenderGuard`).
    */
   readonly guards?: readonly HookRegistration[];
+  /**
+   * Who is asking, as the host verified it: pass on the `sender` the factory receives. With it, a role
+   * that declares `records` shows each only to the people who may see it (`./record-access.ts`).
+   */
+  readonly sender?: SenderResolver | undefined;
+  /** The role's company, to say who can help someone it refuses, and to know a colleague by. */
+  readonly company?: AskerCompany | undefined;
   /** More hooks for the role extension, after the approval gate. */
   readonly hooks?: readonly HookRegistration[];
   /** Durable tasks the role's tools start. */
@@ -125,6 +135,8 @@ export interface DefineRoleOptions {
 export interface DefinedRole extends RoleBundle {
   /** The role's approval facts readers, keyed by approval id, so a host's own gate can read them too. */
   readonly approvalFacts: Readonly<Record<string, ApprovalFactsReader>>;
+  /** Whether calls are checked against the manifest's `records`; a host refuses a role that is not. */
+  readonly checksRecords: boolean;
   /** What the agent currently sees. */
   current(): ResolvedRole;
   /**
@@ -214,6 +226,33 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
     toolsBySkill.set(skill, [...(toolsBySkill.get(skill) ?? []), ...tools]);
   }
 
+  const access =
+    manifest.records === undefined || options.sender === undefined
+      ? undefined
+      : recordAccess({
+          manifest,
+          // Live, like the approvals and limits below.
+          records: () => current.records,
+          sender: options.sender,
+          company: options.company,
+        });
+  const toolOf = new Map(manifest.approvals.map((approval) => [approval.id, approval.tool]));
+  /** Each approval's handler, kept from telling the asker what its tool may not. */
+  const guarded = <H>(
+    handlers: Readonly<Record<string, H>> | undefined,
+    guard: ((tool: string, handler: H) => H) | undefined,
+  ): Readonly<Record<string, H>> | undefined =>
+    handlers === undefined || guard === undefined
+      ? handlers
+      : Object.fromEntries(
+          Object.entries(handlers).map(([id, handler]) => [
+            id,
+            guard(toolOf.get(id) ?? "", handler),
+          ]),
+        );
+  const approvalFacts = guarded(options.approvalFacts, access?.facts);
+  const approvalDeclined = guarded(options.approvalDeclined, access?.declined);
+
   const readSkill = defineTool({
     name: "read_skill",
     description:
@@ -270,6 +309,7 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
       tools: [...roleTools, readSkill].map(guardToolResult),
       hooks: [
         ...(options.guards ?? []),
+        ...(access === undefined ? [] : [access.hook]),
         approvalGate({
           // Live, like the limits below: an approval an overlay switches off stops being asked on
           // reload, and one switched back on is asked again.
@@ -278,13 +318,14 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
           },
           approve: options.approve,
           ...(options.when ? { when: options.when } : {}),
-          ...(options.approvalFacts ? { facts: options.approvalFacts } : {}),
-          ...(options.approvalDeclined ? { declined: options.approvalDeclined } : {}),
+          ...(approvalFacts ? { facts: approvalFacts } : {}),
+          ...(approvalDeclined ? { declined: approvalDeclined } : {}),
           // Live, so an overlay's limit change takes effect on reload, like the prompt sections.
           get limits() {
             return current.limits;
           },
         }),
+        ...(access === undefined ? [] : [access.recheck]),
         ...(options.hooks ?? []),
         // A given pack's own hooks, after the role's: one the caller also passed is not added twice.
         ...fromPacks.hooks.filter((registration) => !options.hooks?.includes(registration)),
@@ -324,7 +365,8 @@ export function defineRole(options: DefineRoleOptions): DefinedRole {
   };
 
   const bundle: DefinedRole = {
-    approvalFacts: options.approvalFacts ?? {},
+    approvalFacts: approvalFacts ?? {},
+    checksRecords: access !== undefined,
     extensions: [role, ...skillExtensions] as readonly Extension[],
     get agent() {
       return agentSettings();

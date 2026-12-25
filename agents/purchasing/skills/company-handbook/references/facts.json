@@ -77,6 +77,9 @@
       "name": "Marcus Oyelaran",
       "title": "Sales Manager",
       "department": "office",
+      "departments": [
+        "sales"
+      ],
       "email": "marcus@northwindfacilities.example",
       "phone": "+1 503 555 0144",
       "decides": [
@@ -90,6 +93,9 @@
       "name": "Priya Raman",
       "title": "Operations Manager",
       "department": "office",
+      "departments": [
+        "operations"
+      ],
       "email": "priya@northwindfacilities.example",
       "phone": "+1 503 555 0145",
       "decides": [
@@ -104,6 +110,9 @@
       "name": "Tom Becker",
       "title": "Client Services Lead",
       "department": "office",
+      "departments": [
+        "front-office"
+      ],
       "email": "tom@northwindfacilities.example",
       "phone": "+1 503 555 0146",
       "decides": [
@@ -117,6 +126,9 @@
       "name": "Eileen Hart",
       "title": "Finance and Billing",
       "department": "office",
+      "departments": [
+        "finance"
+      ],
       "email": "eileen@northwindfacilities.example",
       "phone": "+1 503 555 0147",
       "decides": [
@@ -131,6 +143,9 @@
       "name": "Sam Oduya",
       "title": "Maintenance Supervisor",
       "department": "maintenance",
+      "departments": [
+        "operations"
+      ],
       "email": "sam@northwindfacilities.example",
       "phone": "+1 503 555 0148",
       "decides": [
@@ -144,6 +159,9 @@
       "name": "Rosa Martinez",
       "title": "Purchasing and Supplies",
       "department": "purchasing",
+      "departments": [
+        "supply-chain"
+      ],
       "email": "rosa@northwindfacilities.example",
       "phone": "+1 503 555 0149",
       "decides": [
@@ -157,6 +175,9 @@
       "name": "Jules Okafor",
       "title": "People Ops",
       "department": "office",
+      "departments": [
+        "people"
+      ],
       "email": "jules@northwindfacilities.example",
       "phone": "+1 503 555 0150",
       "decides": [
@@ -171,6 +192,9 @@
       "name": "Noah Kim",
       "title": "Client Coordinator",
       "department": "office",
+      "departments": [
+        "front-office"
+      ],
       "email": "noah@northwindfacilities.example",
       "phone": "+1 503 555 0151",
       "decides": [

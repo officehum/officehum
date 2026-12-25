@@ -10,43 +10,56 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "drafts": {
+      "label": "drafts and audiences",
+      "audience": "everyone"
+    }
+  },
   "tools": [
     {
       "name": "read_services",
       "replay": "safe",
+      "shows": "anyone",
       "description": "Read the company's service catalogue: each service, what it covers, and its price book lines with their prices."
     },
     {
       "name": "draft_post",
       "replay": "unsafe",
+      "shows": "anyone",
       "noApproval": "Saves a draft only; nothing is published. The tool refuses, on any desk, a draft that states a result claim not on the company's approved list, naming the phrase, and keeps it held for request_claim_approval.",
       "description": "Save a social or website post as a draft for one channel. The desk checks every claim and refuses a result claim that is not approved."
     },
     {
       "name": "draft_campaign_email",
       "replay": "unsafe",
+      "shows": "drafts",
       "noApproval": "Saves a draft only; nothing is sent. The tool adds the unsubscribe line and postal address and refuses, on any desk, a result claim not on the company's approved list, naming the phrase, held for request_claim_approval.",
       "description": "Save a campaign email (subject, body, audience) as a draft. The desk adds the unsubscribe line and the company's postal address and checks every claim."
     },
     {
       "name": "request_claim_approval",
       "replay": "unsafe",
+      "shows": "drafts",
       "description": "Ask a person to approve the claims the desk refused in one held draft, named by its id. The desk shows the person the draft's full text and each held phrase; a grant covers those claims in that draft only, and is refused if the draft changed since."
     },
     {
       "name": "publish",
       "outside": true,
       "replay": "unsafe",
+      "shows": "drafts",
       "description": "Publish one saved draft on its channel, named by its id, exactly as the desk holds it. Every call waits for a person, who sees the channel and the full text the desk reads; the desk refuses if the draft changed since."
     },
     {
       "name": "list_drafts",
       "replay": "safe",
+      "shows": "drafts",
       "description": "List drafts and published items, or one by id: channel or audience, status, the full text as it would be published, and any claim waiting for approval."
     },
     {
       "name": "read_company",
       "replay": "safe",
+      "shows": "office",
       "description": "Read one section of the company record: profile, hours, people, marketing (approved claims, testimonials, who approves), policies, tone, escalation or glossary."
     }
   ],

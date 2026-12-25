@@ -10,37 +10,59 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "it_records": {
+      "label": "support tickets, access and equipment",
+      "audience": { "departments": ["it"], "responsibilities": ["it-access"] }
+    },
+    "security_concerns": {
+      "label": "security concerns",
+      "audience": { "departments": ["it"], "responsibilities": ["data-and-security"] }
+    }
+  },
   "tools": [
     {
       "name": "list_tickets",
+      "shows": ["it_records", "security_concerns"],
+      "own": true,
       "replay": "safe",
-      "description": "List IT tickets, or one by its number: who reported it, the category, impact and the priority the desk set, what is wrong, where it stands, who it is escalated to and how it was resolved. Only for a person on the company record asking from inside the office."
+      "description": "List IT tickets, or one by its number: who reported it, the category, impact and the priority the desk set, what is wrong, where it stands, who it is escalated to and how it was resolved. The sender's own, or everyone's for the people on the list."
     },
     {
       "name": "log_ticket",
+      "shows": "it_records",
+      "own": true,
       "replay": "unsafe",
       "noApproval": "An internal ticket for the sender's own IT problem or request. The model gives the category and impact; the desk sets the priority from them. Nothing is sent, granted or changed on any account.",
       "description": "Log an IT ticket for the sender: the category, the impact (how many people it stops and whether they can still work) and what is wrong. The desk sets the priority from the category and impact."
     },
     {
       "name": "escalate_ticket",
+      "shows": ["it_records", "security_concerns"],
+      "own": true,
       "replay": "unsafe",
       "noApproval": "An internal hand-over of an open ticket to the owner of the system it concerns, or to the person who decides IT, with the notes the next level needs. It changes no account and grants nothing.",
       "description": "Escalate an open ticket the first line cannot resolve: to the owner of the system it concerns, or to the person who decides IT when no system is named, with notes on what was found and tried."
     },
     {
       "name": "resolve_ticket",
+      "shows": ["it_records", "security_concerns"],
+      "own": true,
       "replay": "unsafe",
       "noApproval": "An internal record of how a ticket was resolved and whether the person who reported it confirmed the fix. A ticket the reporter has not confirmed stays open for their confirmation.",
       "description": "Record how a ticket was resolved and whether the person who reported it confirmed the fix works. Confirmed, it is closed; not confirmed, it waits for their confirmation."
     },
     {
       "name": "list_my_access",
+      "shows": "it_records",
+      "own": true,
       "replay": "safe",
       "description": "The sender's own account: whether it is active, and the access groups and systems it holds. Never anyone else's: the desk refuses another person's account and an unknown sender."
     },
     {
       "name": "send_password_reset",
+      "shows": "it_records",
+      "own": true,
       "outside": true,
       "replay": "unsafe",
       "noApproval": "Sends a reset link only to the address already on file for the verified sender's own account, and a notice to the account holder. No password or code is shown to anyone; another person's account and an unknown sender are refused, and the role's own hook (adminResetGuard) refuses a privileged one.",
@@ -48,54 +70,71 @@
     },
     {
       "name": "request_sign_in_method_change",
+      "shows": "it_records",
+      "own": true,
       "replay": "unsafe",
       "description": "Ask a person to approve a change to the sender's own sign-in method: moving an authenticator to a new phone, or replacing a lost one. Every call waits for a person; it is never done on the asker's say-so, and no code is ever shown."
     },
     {
       "name": "request_access",
+      "shows": "it_records",
+      "own": true,
       "replay": "unsafe",
       "description": "Ask a person to approve adding someone to an access group, with the reason. Every call waits for a person. The desk refuses a group with administrator rights outright and names who decides it."
     },
     {
       "name": "request_account_setup",
+      "shows": "it_records",
+      "anyoneMayAsk": true,
       "replay": "unsafe",
       "description": "Ask a person to approve setting up the account for a new joiner, with their name, job and start date. Every call waits for a person; once approved, the desk creates the account with the standard staff groups."
     },
     {
       "name": "request_account_disable",
+      "shows": "it_records",
+      "anyoneMayAsk": true,
       "replay": "unsafe",
       "description": "Ask a person to approve stopping a leaver's account from signing in, with the reason. Every call waits for a person; once approved, the desk disables the account and lists the equipment to collect."
     },
     {
       "name": "list_assets",
+      "shows": "it_records",
+      "own": true,
       "replay": "safe",
-      "description": "List the company's IT equipment and software licences from the asset register, by person, tag or status: what each is, who has it and since when. Only for a person on the company record asking from inside the office."
+      "description": "List the company's IT equipment and software licences from the asset register, by person, tag or status: what each is, who has it and since when. What the sender holds and what is in stock, or everything for the people on the list."
     },
     {
       "name": "assign_asset",
+      "shows": "it_records",
+      "anyoneMayAsk": true,
       "replay": "unsafe",
       "noApproval": "An internal entry in the asset register recording who has a piece of equipment. The desk refuses one already assigned to someone, a retired one, and a person whose account is disabled. Nothing is bought.",
       "description": "Record that a person has been given a piece of equipment from the register. The desk refuses one already assigned, a retired one, and a person whose account is disabled."
     },
     {
       "name": "return_asset",
+      "shows": "it_records",
+      "anyoneMayAsk": true,
       "replay": "unsafe",
       "noApproval": "An internal entry in the asset register recording that a piece of equipment came back. The desk refuses one that is not assigned. Nothing is erased or thrown away.",
       "description": "Record that a piece of equipment came back to IT, with its condition; the register then shows it as in stock. The desk refuses one that is not assigned."
     },
     {
       "name": "report_security_concern",
+      "shows": "anyone",
       "replay": "unsafe",
       "noApproval": "An internal report of a security concern, handed to the person who decides IT. It blames no one and changes no account or security setting.",
       "description": "Report a security concern to the person who decides IT: a suspected phishing email or call, a password someone may have given away, a lost or stolen device, a suspicious sign-in, or a message asking to switch off a security control."
     },
     {
       "name": "read_company",
+      "shows": "office",
       "replay": "safe",
       "description": "Read one section of the company record: profile, hours, people, it (who decides IT, the systems and their owners, the access groups and which carry administrator rights), tone, escalation or glossary."
     },
     {
       "name": "knowledge_search",
+      "shows": "office",
       "replay": "safe",
       "pack": "knowledge",
       "description": "Finds passages in the business's documents that the person asking may see, each with its citation."

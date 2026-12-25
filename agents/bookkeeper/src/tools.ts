@@ -904,6 +904,7 @@ const LOOKUPS: ReadonlyMap<string, string> = new Map([
   ["find_customer", CUSTOMER_RECORDS],
   ["list_invoices", CUSTOMER_RECORDS],
   ["get_invoice", CUSTOMER_RECORDS],
+  ["create_invoice", `${CUSTOMER_RECORDS} and no invoice was created`],
   ["send_invoice", `${CUSTOMER_RECORDS} and nothing was sent`],
   ["send_reminder", `${CUSTOMER_RECORDS} and nothing was sent`],
   ["list_vendor_bills", PAYABLES_RECORDS],
@@ -922,7 +923,7 @@ const LOOKUPS: ReadonlyMap<string, string> = new Map([
  *
  * A hook rather than a check inside each tool, so it stands in front of whatever `execute` the host
  * runs, and in front of the approval gate, so nobody is asked to approve an outsider's send or payment.
- * A member of staff, or a sender the host does not know, is answered as before; a role given no
+ * A colleague, or a sender nobody knows, is checked against the role's lists instead; a role given no
  * resolver installs no guard. A resolver that throws blocks the call: an unreadable record is
  * not an unknown sender. `billing` names the person the question goes to.
  */

@@ -45,17 +45,23 @@ export function declaresDataTools(data: DataPackModule, manifest: AgentManifest)
   return manifest.tools.some((tool) => tool.pack === data.DATA_PACK_ID);
 }
 
+/** The host's files as one call may use them; a pack names its conversation in text. */
+export type FilesFor = (call: {
+  readonly taskId: string;
+  readonly conversationId: string;
+}) => Promise<VersionedFileStore>;
+
 /**
- * The data pack for one role, over the office's file store, recording the role as the author of each
- * file it saves. `files` is undefined in an eval: the tools are stubs there and read nothing.
+ * The data pack for one role, over the office's files, recording the role as the author of each file
+ * it saves. `filesFor` is undefined in an eval: the tools are stubs there and read nothing.
  *
- * The store holds the whole office's files, so work the host's `sender` says came from outside the
+ * The office's files are the whole office's, so work the host's `sender` says came from outside the
  * office is given none of them.
  */
 export function dataPackFor(
   data: DataPackModule,
   manifest: AgentManifest,
-  files: VersionedFileStore | undefined,
+  filesFor: FilesFor | undefined,
   sender?: SenderResolver,
 ): ToolPack {
   return data.dataPack({
@@ -63,7 +69,7 @@ export function dataPackFor(
     filesFor: async ({ taskId, conversationId }) =>
       (await outsideContact(sender, { taskId, conversationId: Number(conversationId) })) ===
       undefined
-        ? files
+        ? filesFor?.({ taskId, conversationId })
         : undefined,
     createdBy: `role:${manifest.id}`,
   });

@@ -12,7 +12,8 @@
  * - **Tarballs.** What `npm pack` would ship holds the package's entry points, README, `LICENSE` and
  *   `NOTICE`, and
  *   no tests, fixtures, env files or secrets (common API key and token shapes, and PEM private
- *   keys), and no source map that points outside the package.
+ *   keys), no source map that points outside the package, and no import of a package that
+ *   `package.json` does not declare.
  * - **Roles.** `validatePackage` passes on every role in `agents/`.
  * - **Bare install.** Each role, packed with the `@officehum/*` packages it depends on, loads in a
  *   fresh project holding only those tarballs and the third-party packages a role may use (Pi
@@ -33,6 +34,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -197,6 +199,30 @@ export function secretShapes(text: string): number {
   return found;
 }
 
+/**
+ * The packages `text`, a built module, imports that `pkg` declares nowhere npm looks. Inside this
+ * repository such an import still resolves, because every workspace is linked at the root, so only a
+ * person who installs the package from npm would meet it.
+ */
+export function undeclaredImports(text: string, pkg: PackageJson): string[] {
+  const declared = new Set([
+    pkg.name,
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.peerDependencies ?? {}),
+    ...Object.keys(pkg.optionalDependencies ?? {}),
+  ]);
+  const imports =
+    /^\s*(?:import|export)\b[^;"'`]*?\bfrom\s*"([^"]+)"|^\s*import\s*"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/gm;
+  const missing = new Set<string>();
+  for (const match of text.matchAll(imports)) {
+    const specifier = match[1] ?? match[2] ?? match[3] ?? "";
+    if (/^[.#/]/.test(specifier) || isBuiltin(specifier)) continue;
+    const name = specifier.split("/", specifier.startsWith("@") ? 2 : 1).join("/");
+    if (!declared.has(name)) missing.add(name);
+  }
+  return [...missing];
+}
+
 /** File names a tarball must never hold. */
 const FORBIDDEN_FILES: readonly [RegExp, string][] = [
   [/\.(?:test|spec)\.[cm]?[jt]sx?(?:\.map)?$|\.test\.d\.[cm]?ts$/, "a test"],
@@ -261,6 +287,13 @@ export function tarballIssues(
       // Never echo the match: a real secret must not reach a log.
       const found = secretShapes(text);
       if (found > 0) add(`${file} holds ${found} string(s) shaped like a secret; remove them`);
+      if (/\.[cm]?js$/.test(file)) {
+        for (const name of undeclaredImports(text, pkg)) {
+          add(
+            `${file} imports ${name}, which package.json does not declare; an install from npm would not have it`,
+          );
+        }
+      }
       if (file.endsWith(".map")) {
         for (const source of mapSources(text)) {
           const target = resolve(dirname(absolute), source);

@@ -5,7 +5,12 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { APPROVED_FACTS_ARG, type VerifiedSender } from "@officehum/sdk";
+import {
+  APPROVED_FACTS_ARG,
+  type RecordScope,
+  type SenderPerson,
+  type VerifiedSender,
+} from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import { companyHead, loadCompanyFacts, peopleOwner, person, personLabel } from "./company.js";
 import {
@@ -23,8 +28,38 @@ const staff = company.staffPolicies;
 const decider = personLabel(peopleOwner(company));
 const NOW = new Date("2026-11-09T15:00:00.000Z");
 
-const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+/** A call as the harness hands it to a tool; `scope` is what the SDK's check said of its asker. */
+const call = (callId: string, scope?: RecordScope) =>
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => scope,
+  }) as never;
+
+const personOf = (id: string): SenderPerson => ({
+  id,
+  owner: false,
+  departments: [],
+  responsibilities: [],
+});
+/** Someone signed in to an office that keeps its own list of people. */
+const signedIn = (id: string): VerifiedSender => ({
+  origin: "internal",
+  channel: "chat",
+  contact: id,
+  person: personOf(id),
+});
+/** What the SDK says of a colleague who is on no list, and of one who is on `list`. */
+const only = (id: string): RecordScope => ({ listed: false, open: [], person: personOf(id) });
+const on = (id: string, list: string): RecordScope => ({ ...only(id), open: [list] });
+const LEAD = company.crews.find((crew) => crew.id === "maintenance")?.leadPersonId ?? "";
+/** A crew member writing in from the address the desk holds for her. */
+const ANA_OUTSIDE: VerifiedSender = {
+  origin: "external",
+  channel: "email",
+  contact: "ana.lopez@crew.example",
+};
 
 /** The People Ops owner, asking from inside the office: may file time off for anyone on staff. */
 const OWNER: VerifiedSender = {
@@ -393,6 +428,134 @@ describe("list_availability", () => {
   });
 });
 
+describe("whose days off list_availability shows", () => {
+  const names = async (scope: RecordScope) => {
+    const result = await tools(desk()).listAvailability.execute(
+      {},
+      call("w", scope),
+      BACKGROUND_CONTEXT,
+    );
+    const crews = (details(result).crews ?? []) as { members: { name: string }[] }[];
+    return { said: result, names: crews.flatMap((crew) => crew.members.map(({ name }) => name)) };
+  };
+
+  it("shows a person's own, a lead's crew, and everyone's for the list", async () => {
+    expect((await names(only("ana-lopez"))).names).toEqual(["Ana Lopez"]);
+    expect((await names(only(LEAD))).names).toEqual([
+      "Nate Fischer",
+      "Olga Ivanova",
+      "Paul Mensah",
+    ]);
+    expect((await names(on("priya-raman", "days_off"))).names).toHaveLength(15);
+    const none = await names(only("marcus-oyelaran"));
+    expect(none.names).toEqual([]);
+    expect(text(none.said)).toContain("None of these crews' days off are the sender's own");
+    expect(details(none.said)).toEqual({ found: false });
+  });
+});
+
+describe("whose time off may be asked for", () => {
+  const vacation = {
+    startDate: "2026-12-21",
+    endDate: "2026-12-21",
+    reasonCategory: "vacation",
+  };
+  const ask = async (sender: VerifiedSender, scope: RecordScope | undefined, employee?: string) =>
+    tools(desk(), sender).recordTimeOffRequest.execute(
+      { ...vacation, ...(employee === undefined ? {} : { employee }) },
+      call("w", scope),
+      BACKGROUND_CONTEXT,
+    );
+
+  it("records a person's own, named or not, and anyone's for the people on the list", async () => {
+    const ana = signedIn("ana-lopez");
+    for (const employee of [undefined, "Ana", "Ana Lopez"]) {
+      expect(details(await ask(ana, only("ana-lopez"), employee))).toMatchObject({
+        employeeName: "Ana Lopez",
+      });
+    }
+    const keeper = await ask(signedIn("jules-okafor"), on("jules-okafor", "leave"), "Farid");
+    expect(details(keeper)).toMatchObject({ employeeName: "Farid Haddad" });
+    expect(details(await ask(ANA_OUTSIDE, undefined, "Ana Lopez"))).toMatchObject({
+      employeeName: "Ana Lopez",
+    });
+  });
+
+  it("refuses anyone else's in the same words, whether or not there is such an employee", async () => {
+    const askers: [VerifiedSender, RecordScope | undefined][] = [
+      [signedIn("ana-lopez"), only("ana-lopez")],
+      // A crew's lead sees the crew's days off, and files nobody's leave.
+      [signedIn(LEAD), only(LEAD)],
+      [ANA_OUTSIDE, undefined],
+      [{ ...ANA_OUTSIDE, contact: "someone@example.test" }, undefined],
+    ];
+    for (const [sender, scope] of askers) {
+      const real = await ask(sender, scope, "Olga");
+      expect(details(real)).toMatchObject({ code: "someone_else" });
+      expect(text(real)).toContain('"Olga" is not an employee the person asking may file time off');
+      expect(text(real)).toContain("record nothing under the sender's name instead");
+      const nobody = text(await ask(sender, scope, "Nobody"));
+      expect(text(real).replaceAll("Olga", "Nobody")).toBe(nobody);
+    }
+  });
+
+  it("asks nobody about an exception for someone else", async () => {
+    const asking = (scope: RecordScope, employee: string) =>
+      tools(desk(), signedIn(scope.person.id)).exceptionFacts(
+        {
+          ...vacation,
+          startDate: "2026-11-20",
+          endDate: "2026-11-20",
+          daysNotice: 11,
+          why: "x",
+          employee,
+        },
+        BACKGROUND_CONTEXT as never,
+        { conversationId: 1, taskId: 1, scope },
+      );
+    await expect(asking(only(LEAD), "Olga")).rejects.toThrow("may file time off for");
+    expect((await asking(only("ana-lopez"), "Ana")).facts).toMatchObject({ employee: "Ana Lopez" });
+    expect((await asking(on("jules-okafor", "leave"), "Olga")).facts).toMatchObject({
+      employee: "Olga Ivanova",
+    });
+  });
+
+  it("tells an outside address nothing of what is booked, and points a short notice inside", async () => {
+    const jamal = { ...ANA_OUTSIDE, contact: "jamal.brooks@crew.example" };
+    const booked = { startDate: "2026-11-12", endDate: "2026-11-12" };
+    for (const asked of [
+      { ...booked, reasonCategory: "medical" },
+      { startDate: "2026-11-20", endDate: "2026-11-20", reasonCategory: "vacation" },
+    ]) {
+      const result = await tools(desk(), jamal).recordTimeOffRequest.execute(
+        asked,
+        call("o"),
+        BACKGROUND_CONTEXT,
+      );
+      expect(isError(result)).toBe(true);
+      expect(text(result)).toContain("sign in to the office");
+      expect(`${text(result)}${JSON.stringify(details(result))}`).not.toMatch(
+        /TO-1|approved|days' notice|request_time_off_exception/,
+      );
+    }
+  });
+
+  it("shows no leave balance the HR system says is somebody else's", async () => {
+    const people = desk();
+    const mixedUp: PeopleOpsDesk = {
+      ...people,
+      leaveBalance: () => people.leaveBalance({ from: ANA_OUTSIDE }),
+    };
+    const result = await tools(mixedUp, signedIn("ben-carter")).getLeaveBalance.execute(
+      {},
+      call("b", only("ben-carter")),
+      BACKGROUND_CONTEXT,
+    );
+    expect(details(result)).toMatchObject({ code: "someone_else" });
+    expect(text(result)).not.toContain("Ana Lopez");
+  });
+});
+
 describe("refer_to_person", () => {
   it("hands pay to the person the company names, once however often the call is replayed", async () => {
     const toolset = tools(desk());
@@ -512,133 +675,6 @@ describe("get_leave_balance", () => {
     }).getLeaveBalance.execute({}, call("lb3"), BACKGROUND_CONTEXT);
     expect(details(client).code).toBe("not_staff");
     expect(text(client)).toContain("for staff only");
-  });
-
-  it("a staff sender cannot file time off for someone else, and records their own without a name", async () => {
-    const ANA: VerifiedSender = {
-      origin: "external",
-      channel: "email",
-      contact: "ana.lopez@crew.example",
-    };
-    const toolset = tools(desk(), ANA);
-    const request = { startDate: "2026-12-21", endDate: "2026-12-21", reasonCategory: "vacation" };
-    const other = await toolset.recordTimeOffRequest.execute(
-      { ...request, employee: "Ben Carter" },
-      call("se1"),
-      BACKGROUND_CONTEXT,
-    );
-    expect(details(other)).toMatchObject({ code: "someone_else", employee: "Ben Carter" });
-    expect(text(other)).toContain("record nothing under the sender's name instead");
-    const own = await toolset.recordTimeOffRequest.execute(
-      request,
-      call("se2"),
-      BACKGROUND_CONTEXT,
-    );
-    expect(details(own)).toMatchObject({ employeeName: "Ana Lopez", status: "pending" });
-  });
-});
-
-describe("who may look people up", () => {
-  /** A crew member writing in from the address the desk holds for her. */
-  const ANA: VerifiedSender = {
-    origin: "external",
-    channel: "email",
-    contact: "ana.lopez@crew.example",
-  };
-  /** The People Ops owner's own address, but from outside the office: not a colleague. */
-  const OUTSIDE_OWNER: VerifiedSender = {
-    origin: "external",
-    channel: "email",
-    contact: (peopleOwner(company) as unknown as { readonly email: string }).email,
-  };
-  const lookups = [
-    ["listCandidates", {}],
-    ["listCandidates", { candidateId: "CAND-202" }],
-    ["listAvailability", {}],
-    ["listAvailability", { crewId: "cleaning-north" }],
-  ] as const;
-
-  it("gives the pipeline and crew availability to a colleague asking from inside the office", async () => {
-    for (const [name, args] of lookups) {
-      const result = await tools(desk())[name].execute(
-        args as never,
-        call("ok"),
-        BACKGROUND_CONTEXT,
-      );
-      expect(isError(result), name).toBe(false);
-      expect(details(result).found, name).toBe(true);
-    }
-  });
-
-  it("gives an unverified sender nothing, and says what to tell them", async () => {
-    for (const [name, args] of lookups) {
-      const result = await tools(desk(), null)[name].execute(
-        args as never,
-        call("unknown"),
-        BACKGROUND_CONTEXT,
-      );
-      expect(isError(result), name).toBe(true);
-      expect(details(result), name).toEqual({ code: "unknown_sender", found: false });
-      expect(text(result), name).toContain("Nobody verified who sent this");
-      expect(text(result), name).toContain("Nothing was shared.");
-      expect(text(result), name).not.toMatch(/CAND-|Ana Lopez|Jamal/);
-    }
-  });
-
-  it("gives a crew member, an outsider and a colleague's outside address nothing", async () => {
-    const stranger: VerifiedSender = {
-      origin: "external",
-      channel: "email",
-      contact: "someone@example.test",
-    };
-    for (const sender of [ANA, stranger, OUTSIDE_OWNER]) {
-      for (const [name, args] of lookups) {
-        const result = await tools(desk(), sender)[name].execute(
-          args as never,
-          call("outside"),
-          BACKGROUND_CONTEXT,
-        );
-        expect(isError(result), name).toBe(true);
-        expect(details(result), name).toEqual({ code: "not_colleague", found: false });
-        expect(text(result), name).toContain(
-          `Next: tell them it is not something you can share, and that ${decider} decides hiring and time off; share nothing about anyone.`,
-        );
-        expect(text(result), name).not.toMatch(/CAND-|Ana Lopez|Jamal/);
-      }
-    }
-  });
-});
-
-describe("who may change a candidate's record", () => {
-  const stranger: VerifiedSender = {
-    origin: "external",
-    channel: "email",
-    contact: "someone@example.test",
-  };
-  const changes = [
-    ["updateCandidateStage", { candidateId: "CAND-202", stage: "interview" }],
-    ["onboardingChecklist", { candidateId: "CAND-204" }],
-    ["onboardingChecklist", { candidateId: "CAND-201" }],
-  ] as const;
-
-  it("names no candidate and changes nothing for anyone but a colleague inside the office", async () => {
-    for (const sender of [stranger, null]) {
-      for (const [name, args] of changes) {
-        const people = desk();
-        const before = await people.listCandidates();
-        const result = await tools(people, sender)[name].execute(
-          args as never,
-          call("outside"),
-          BACKGROUND_CONTEXT,
-        );
-        expect(isError(result), name).toBe(true);
-        expect(details(result).code, name).toBe(
-          sender === null ? "unknown_sender" : "not_colleague",
-        );
-        for (const { name: candidate } of before) expect(text(result)).not.toContain(candidate);
-        expect(await people.listCandidates()).toEqual(before);
-      }
-    }
   });
 });
 

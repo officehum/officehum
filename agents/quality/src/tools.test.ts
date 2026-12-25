@@ -23,7 +23,12 @@ const ITEMS = company.quality.checklist.map((item) => item.id);
 const LIMITS = () => ({ inspection_pass_score: 85 });
 
 const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => undefined,
+  }) as never;
 const HOOK_CONTEXT = {} as HookContext;
 const CALL_IDENTITY: ApprovalCallIdentity = { conversationId: "conversation-1", taskId: "task-1" };
 

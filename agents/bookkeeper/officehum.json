@@ -10,12 +10,36 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "customer_invoices": {
+      "label": "customer invoices",
+      "audience": {
+        "departments": ["finance", "front-office"],
+        "responsibilities": ["billing"]
+      }
+    },
+    "supplier_bills": {
+      "label": "supplier bills and prices",
+      "audience": {
+        "departments": ["finance", "supply-chain"],
+        "responsibilities": ["billing", "purchasing"]
+      }
+    },
+    "bank_and_payments": {
+      "label": "bank balances and payments",
+      "audience": {
+        "departments": ["finance"],
+        "responsibilities": ["billing"]
+      }
+    }
+  },
   "tools": [
     {
       "name": "find_customer",
       "replay": "safe",
       "description": "Find a customer by name or email.",
-      "verifies": { "subject": "customer", "system": "quickbooks", "field": "customers[].id" }
+      "verifies": { "subject": "customer", "system": "quickbooks", "field": "customers[].id" },
+      "shows": "customer_invoices"
     },
     {
       "name": "list_invoices",
@@ -25,58 +49,68 @@
         "subject": "customer",
         "system": "quickbooks",
         "field": "invoices[].customerId"
-      }
+      },
+      "shows": "customer_invoices"
     },
     {
       "name": "get_invoice",
       "replay": "safe",
       "description": "Read one invoice: its lines, total, balance and due date.",
-      "verifies": { "subject": "customer", "system": "quickbooks", "field": "invoice.customerId" }
+      "verifies": { "subject": "customer", "system": "quickbooks", "field": "invoice.customerId" },
+      "shows": "customer_invoices"
     },
     {
       "name": "create_invoice",
       "replay": "unsafe",
-      "description": "Create an invoice for a customer from a job's lines. The billing system works out each amount and the total."
+      "description": "Create an invoice for a customer from a job's lines. The billing system works out each amount and the total.",
+      "shows": "customer_invoices"
     },
     {
       "name": "send_invoice",
       "outside": true,
       "replay": "unsafe",
-      "description": "Send an invoice to the customer's email on file, or to another address a person approves."
+      "description": "Send an invoice to the customer's email on file, or to another address a person approves.",
+      "shows": "customer_invoices"
     },
     {
       "name": "send_reminder",
       "outside": true,
       "replay": "unsafe",
       "skill": "collections",
-      "description": "Send a collections reminder for an overdue invoice, in a friendly, firm or final tone. One reminder per invoice per stage, and only at the stage the invoice's age has reached in the business's cadence."
+      "description": "Send a collections reminder for an overdue invoice, in a friendly, firm or final tone. One reminder per invoice per stage, and only at the stage the invoice's age has reached in the business's cadence.",
+      "shows": "customer_invoices"
     },
     {
       "name": "list_vendor_bills",
       "replay": "safe",
-      "description": "List the supplier bills on the desk, or one by its id: supplier, the supplier's invoice number, lines, total, who recorded it and from what, and whether it is open, due soon, overdue or paid, worked out by the desk."
+      "description": "List the supplier bills on the desk, or one by its id: supplier, the supplier's invoice number, lines, total, who recorded it and from what, and whether it is open, due soon, overdue or paid, worked out by the desk.",
+      "shows": "supplier_bills"
     },
     {
       "name": "record_vendor_bill",
       "replay": "unsafe",
       "noApproval": "An internal record of a supplier bill a person on the company record asked for (the verified sender). The role's own hook (supplierGuard) refuses a supplier not on file or not approved, before any desk sees it; the desk prices every line and pays nothing.",
-      "description": "Record a supplier's bill from catalogue items and quantities, with what it came from. Who asked is the message's verified sender, and nobody on the company record means nothing is recorded. The desk prices it and refuses an unknown supplier."
+      "description": "Record a supplier's bill from catalogue items and quantities, with what it came from. Who asked is the message's verified sender, and nobody on the company record means nothing is recorded. The desk prices it and refuses an unknown supplier.",
+      "shows": "supplier_bills"
     },
     {
       "name": "pay_vendor_bill",
       "replay": "unsafe",
-      "description": "Ask a person to approve paying one supplier bill, named by its id. The desk reads the bill's facts and shows them to the person; once approved, it pays the bill's own total, and refuses if the bill changed since. Demonstration backend only: no money moves."
+      "description": "Ask a person to approve paying one supplier bill, named by its id. The desk reads the bill's facts and shows them to the person; once approved, it pays the bill's own total, and refuses if the bill changed since. Demonstration backend only: no money moves.",
+      "shows": ["supplier_bills", "bank_and_payments"]
     },
     {
       "name": "reconcile_summary",
       "replay": "safe",
-      "description": "Match a month's bank statement against the books and summarise the balances, the matched lines and every unmatched item, each marked major or minor by the desk. It posts, corrects and closes nothing."
+      "description": "Match a month's bank statement against the books and summarise the balances, the matched lines and every unmatched item, each marked major or minor by the desk. It posts, corrects and closes nothing.",
+      "shows": "bank_and_payments"
     },
     {
       "name": "data_inspect",
       "replay": "safe",
       "pack": "data",
-      "description": "Show a spreadsheet or export's columns, their types, the row count and its first ten rows, from the office's files, before it is queried."
+      "description": "Show a spreadsheet or export's columns, their types, the row count and its first ten rows, from the office's files, before it is queried.",
+      "shows": "bank_and_payments"
     },
     {
       "name": "data_query",
@@ -84,7 +118,8 @@
       "pack": "data",
       "writes": true,
       "description": "Answer a question over spreadsheets and exports in the office's files with one SQL query; every figure comes from the query.",
-      "noApproval": "saves a result of more than 200 rows as a new CSV file in the office's files, once per call; nothing leaves the office"
+      "noApproval": "saves a result of more than 200 rows as a new CSV file in the office's files, once per call; nothing leaves the office",
+      "shows": "bank_and_payments"
     },
     {
       "name": "data_export",
@@ -92,7 +127,8 @@
       "pack": "data",
       "writes": true,
       "description": "Save a query's rows as a new CSV or Excel draft in the office's files.",
-      "noApproval": "saves a new CSV or Excel draft in the office's files, once per call; it never edits an existing file and nothing leaves the office"
+      "noApproval": "saves a new CSV or Excel draft in the office's files, once per call; it never edits an existing file and nothing leaves the office",
+      "shows": "bank_and_payments"
     },
     {
       "name": "chart_render",
@@ -100,7 +136,8 @@
       "pack": "data",
       "writes": true,
       "description": "Draw a chart of a query's result and save it as an image in the office's files; the chart's numbers come only from the query.",
-      "noApproval": "saves a new chart image in the office's files, once per call; nothing leaves the office"
+      "noApproval": "saves a new chart image in the office's files, once per call; nothing leaves the office",
+      "shows": "bank_and_payments"
     }
   ],
   "connectors": ["quickbooks"],

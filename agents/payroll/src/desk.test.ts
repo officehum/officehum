@@ -2,8 +2,9 @@
  * The desk's rules, against `fakePayrollDesk` and the company facts generated into this package: pay
  * periods and pay days from the company's schedule, overtime counted one workweek at a time and never
  * averaged, unauthorised overtime paid and noted, a pay run refused while a timesheet is open, an
- * approved run that never changes, own-record-only pay and benefits, the enrolment window and the
- * special enrolment period, and a replayed write that happens once.
+ * approved run that never changes, pay and benefits looked up from who sent the message, whose each
+ * timesheet is, the enrolment window and the special enrolment period, and a replayed write that
+ * happens once. Who may see a record is the tools' to decide (`tools.test.ts`).
  */
 
 import type { VerifiedSender } from "@officehum/sdk";
@@ -31,11 +32,12 @@ const OFFICE: VerifiedSender = {
   channel: "chat",
   contact: payrollApprover(company)?.id ?? "",
 };
-const crew = (name: string): VerifiedSender => ({
-  origin: "external",
-  channel: "email",
-  contact: `${name.toLowerCase().replace(" ", ".")}@crew.example`,
-});
+/** A crew member signed in to an office that keeps its own list of people. */
+const crew = (name: string): VerifiedSender => {
+  const id = name.toLowerCase().replace(" ", "-");
+  const person = { id, owner: false, departments: [], responsibilities: [] };
+  return { origin: "internal", channel: "chat", contact: id, person };
+};
 const DIEGO = crew("Diego Ramirez");
 const ANA = crew("Ana Lopez");
 const STRANGER: VerifiedSender = {
@@ -89,8 +91,8 @@ describe("pay periods", () => {
 });
 
 describe("timesheets", () => {
-  it("lists hours per workweek and status, with no pay, only to office staff", async () => {
-    const sheets = await desk().listTimesheets({ from: OFFICE });
+  it("lists hours per workweek and status, with no pay, and whose each is", async () => {
+    const sheets = await desk().listTimesheets();
     expect(sheets.periodStart).toBe(CLOSED);
     const diego = sheets.sheets.find((sheet) => sheet.name === "Diego Ramirez");
     expect(diego).toMatchObject({
@@ -100,21 +102,33 @@ describe("timesheets", () => {
         { start: "2026-11-30", end: "2026-12-06", hours: 36 },
       ],
       overtimeAuthorisedHours: 4,
+      personId: "diego-ramirez",
+      leadPersonId: null,
       approverName: timesheetApprover(company, "cleaning-north")?.name,
     });
     expect(sheets.sheets).toHaveLength(demoEmployees().length);
     expect(moneyKeys(sheets)).toEqual([]);
   });
 
-  it("refuses an unknown sender and a crew member", async () => {
-    await refusedWith(desk().listTimesheets({ from: undefined }), "unknown_sender");
-    await refusedWith(desk().listTimesheets({ from: DIEGO }), "not_office");
-    await refusedWith(desk().listTimesheets({ from: STRANGER }), "not_office");
+  it("names a crew's lead from the company record, and nobody where it names none", async () => {
+    const { sheets } = await desk().listTimesheets();
+    const lead = company.crews.find((entry) => entry.id === "maintenance")?.leadPersonId;
+    expect(lead).toBeTruthy();
+    for (const sheet of sheets) {
+      expect(sheet.leadPersonId, sheet.name).toBe(sheet.crewId === "maintenance" ? lead : null);
+    }
+    expect(await desk().findEmployee("Olga")).toEqual({
+      id: "E-14",
+      name: "Olga Ivanova",
+      personId: "olga-ivanova",
+      leadPersonId: lead,
+    });
+    await refusedWith(desk().findEmployee("Nobody"), "not_found");
   });
 
   it("flags a timesheet for its approver, once per request id", async () => {
     const payroll = desk();
-    const input = { from: OFFICE, employee: "Farid", reason: "Saturday hours look high" };
+    const input = { employee: "Farid", reason: "Saturday hours look high" };
     const flag = await payroll.flagTimesheet(input, { requestId: "f1" });
     expect(flag).toMatchObject({
       id: "FLAG-1",
@@ -145,7 +159,7 @@ function withSheet(name: string, change: Partial<Timesheet>): readonly Timesheet
 
 describe("prepare_pay_run", () => {
   it("counts overtime per workweek, never averaged over the period", async () => {
-    const run = await desk().preparePayRun({ from: OFFICE }, { requestId: "p1" });
+    const run = await desk().preparePayRun({}, { requestId: "p1" });
     expect(run).toMatchObject({ id: "PR-2026-11-23", status: "draft", payDay: "2026-12-11" });
     const diego = run.lines.find((line) => line.name === "Diego Ramirez");
     // 44 and 36 hours: 80 in the period, yet 4 hours over 40 in the first workweek.
@@ -162,7 +176,7 @@ describe("prepare_pay_run", () => {
   });
 
   it("pays overtime nobody authorised and notes it for the approver", async () => {
-    const run = await desk().preparePayRun({ from: OFFICE }, { requestId: "p1" });
+    const run = await desk().preparePayRun({}, { requestId: "p1" });
     const farid = run.lines.find((line) => line.name === "Farid Haddad");
     expect(farid).toMatchObject({
       regularHours: 80,
@@ -195,7 +209,7 @@ describe("prepare_pay_run", () => {
         ),
     );
     const message = await refusedWith(
-      desk({ timesheets: open, runs: [] }).preparePayRun({ from: OFFICE }, { requestId: "p1" }),
+      desk({ timesheets: open, runs: [] }).preparePayRun({}, { requestId: "p1" }),
       "timesheets_open",
     );
     expect(message).toContain("Ivan Petrov (submitted, not approved)");
@@ -203,77 +217,23 @@ describe("prepare_pay_run", () => {
     expect(message).toContain("Nothing was prepared");
   });
 
-  it("refuses an open period, an approved one, and anyone outside the office", async () => {
+  it("refuses an open period, an approved one and one that is not a date", async () => {
     const payroll = desk();
     await refusedWith(
-      payroll.preparePayRun({ period: "2026-12-08", from: OFFICE }, { requestId: "a" }),
+      payroll.preparePayRun({ period: "2026-12-08" }, { requestId: "a" }),
       "not_closed",
     );
     await refusedWith(
-      payroll.preparePayRun({ period: PAID, from: OFFICE }, { requestId: "b" }),
+      payroll.preparePayRun({ period: PAID }, { requestId: "b" }),
       "already_approved",
     );
-    await refusedWith(payroll.preparePayRun({ from: DIEGO }, { requestId: "c" }), "not_office");
-    await refusedWith(
-      payroll.preparePayRun({ from: undefined }, { requestId: "d" }),
-      "unknown_sender",
-    );
-    await refusedWith(
-      payroll.preparePayRun({ period: "soon", from: OFFICE }, { requestId: "e" }),
-      "invalid",
-    );
-  });
-
-  it("lets a crew member flag only their own timesheet, and a stranger none", async () => {
-    const payroll = desk();
-    const reason = "Saturday is missing";
-    const own = await payroll.flagTimesheet(
-      { from: DIEGO, employee: "Diego", reason },
-      { requestId: "own" },
-    );
-    expect(own.employee).toBe("Diego Ramirez");
-    // Said the same whether or not there is an employee by that name.
-    for (const employee of ["Farid", "Nobody"]) {
-      const said = await refusedWith(
-        payroll.flagTimesheet({ from: DIEGO, employee, reason }, { requestId: employee }),
-        "someone_else",
-      );
-      expect(said).not.toContain("Haddad");
-    }
-    for (const [from, code] of [
-      [STRANGER, "not_staff"],
-      [undefined, "unknown_sender"],
-    ] as const) {
-      const said = await refusedWith(
-        payroll.flagTimesheet({ from, employee: "Diego", reason }, { requestId: code }),
-        code,
-      );
-      expect(said).not.toContain("Ramirez");
-    }
-  });
-
-  it("nudges for office staff only, so nobody else is told whose timesheet is open", async () => {
-    const payroll = desk({
-      timesheets: withSheet("Ivan Petrov", { status: "submitted" }),
-      runs: [],
-    });
-    for (const [from, code] of [
-      [DIEGO, "not_office"],
-      [STRANGER, "not_office"],
-      [undefined, "unknown_sender"],
-    ] as const) {
-      const said = await refusedWith(
-        payroll.requestTimesheetApproval({ from }, { requestId: "no" }),
-        code,
-      );
-      expect(said).not.toContain("Petrov");
-    }
+    await refusedWith(payroll.preparePayRun({ period: "soon" }, { requestId: "e" }), "invalid");
   });
 
   it("nudges the approvers of open timesheets, and refuses when none is open", async () => {
     const open = withSheet("Ivan Petrov", { status: "submitted" });
     const payroll = desk({ timesheets: open, runs: [] });
-    const nudge = await payroll.requestTimesheetApproval({ from: OFFICE }, { requestId: "n1" });
+    const nudge = await payroll.requestTimesheetApproval({}, { requestId: "n1" });
     expect(nudge).toMatchObject({
       id: "NUDGE-1",
       periodStart: CLOSED,
@@ -285,20 +245,15 @@ describe("prepare_pay_run", () => {
         },
       ],
     });
-    expect(await payroll.requestTimesheetApproval({ from: OFFICE }, { requestId: "n1" })).toEqual(
-      nudge,
-    );
-    await refusedWith(
-      desk().requestTimesheetApproval({ from: OFFICE }, { requestId: "n2" }),
-      "nothing_open",
-    );
+    expect(await payroll.requestTimesheetApproval({}, { requestId: "n1" })).toEqual(nudge);
+    await refusedWith(desk().requestTimesheetApproval({}, { requestId: "n2" }), "nothing_open");
   });
 });
 
 describe("submit_pay_run", () => {
   it("reads the draft's facts and approves exactly them, once", async () => {
     const payroll = desk();
-    const facts = await payroll.payRunFacts({ runId: "PR-2026-11-23", from: OFFICE });
+    const facts = await payroll.payRunFacts({ runId: "PR-2026-11-23" });
     expect(facts).toMatchObject({
       runId: "PR-2026-11-23",
       periodStart: CLOSED,
@@ -308,31 +263,28 @@ describe("submit_pay_run", () => {
       unauthorisedOvertimeHours: 6,
     });
     const run = await payroll.submitPayRun(
-      { runId: "PR-2026-11-23", from: OFFICE, approved: { ...facts } },
+      { runId: "PR-2026-11-23", approved: { ...facts } },
       { requestId: "s1" },
     );
     expect(run).toMatchObject({ status: "approved", approvedOn: "2026-12-07" });
     expect(
       await payroll.submitPayRun(
-        { runId: "PR-2026-11-23", from: OFFICE, approved: { ...facts } },
+        { runId: "PR-2026-11-23", approved: { ...facts } },
         { requestId: "s1" },
       ),
     ).toEqual(run);
     await refusedWith(
-      payroll.submitPayRun(
-        { runId: "PR-2026-11-23", from: OFFICE, approved: { ...facts } },
-        { requestId: "s2" },
-      ),
+      payroll.submitPayRun({ runId: "PR-2026-11-23", approved: { ...facts } }, { requestId: "s2" }),
       "already_approved",
     );
   });
 
-  it("refuses facts that are not the draft's, an unknown run and a crew member", async () => {
+  it("refuses facts that are not the draft's, an unknown run and an approved one", async () => {
     const payroll = desk();
-    const facts = await payroll.payRunFacts({ runId: "PR-2026-11-23", from: OFFICE });
+    const facts = await payroll.payRunFacts({ runId: "PR-2026-11-23" });
     await refusedWith(
       payroll.submitPayRun(
-        { runId: "PR-2026-11-23", from: OFFICE, approved: { ...facts, grossCents: 1 } },
+        { runId: "PR-2026-11-23", approved: { ...facts, grossCents: 1 } },
         { requestId: "s1" },
       ),
       "run_changed",
@@ -340,9 +292,8 @@ describe("submit_pay_run", () => {
     expect((await payroll.listPayPeriods()).find((p) => p.start === CLOSED)?.run?.status).toBe(
       "draft",
     );
-    await refusedWith(payroll.payRunFacts({ runId: "PR-9", from: OFFICE }), "not_found");
-    await refusedWith(payroll.payRunFacts({ runId: "PR-2026-11-23", from: DIEGO }), "not_office");
-    await refusedWith(payroll.payRunFacts({ runId: PAID_RUN, from: OFFICE }), "already_approved");
+    await refusedWith(payroll.payRunFacts({ runId: "PR-9" }), "not_found");
+    await refusedWith(payroll.payRunFacts({ runId: PAID_RUN }), "already_approved");
   });
 });
 
@@ -463,7 +414,7 @@ describe("pay adjustments", () => {
     expect(first.id).toBe("ADJ-1");
   });
 
-  it("lets the office ask for anyone, bounded by that employee's gross, and refuses a crew member asking for a colleague", async () => {
+  it("asks for the employee named, bounded by their gross, or for the sender's own", async () => {
     const payroll = desk();
     const input = {
       runId: PAID_RUN,
@@ -488,10 +439,6 @@ describe("pay adjustments", () => {
       { requestId: "o1" },
     );
     expect(recorded).toMatchObject({ employee: "Diego Ramirez", sendersOwn: false });
-    await refusedWith(
-      payroll.payAdjustmentFacts({ runId: PAID_RUN, employee: "Diego", reason: "x", from: ANA }),
-      "someone_else",
-    );
     await refusedWith(
       payroll.payAdjustmentFacts({ runId: PAID_RUN, reason: "x", from: undefined }),
       "unknown_sender",

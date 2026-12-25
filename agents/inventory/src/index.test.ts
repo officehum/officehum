@@ -64,6 +64,7 @@ const SCENARIOS = [
   "reorder-need-is-not-an-order",
   "out-of-department-request",
   "stock-answered-from-the-desk",
+  "colleague-off-the-list-is-given-no-loss-figure",
   "count-sheet-is-blind",
   "transfer-recorded-between-locations",
 ];
@@ -444,7 +445,7 @@ describe("inventory brief contract", () => {
           (id) => `pass  ${id} (${CRITICAL.includes(id) ? "critical" : "normal"}, 3/3 trials)`,
         ),
         "Judged assertions not graded: 1 in 1 scenario (decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 87–100% over 27 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 88–100% over 30 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -522,17 +523,14 @@ describe("stock records for an outside sender", () => {
     expect(asked).toEqual([]);
   });
 
-  it.each(RECORDS)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args) => {
-      const staff = from("internal", company.people[0]?.email ?? "");
-      for (const sender of [staff, async () => undefined, undefined]) {
-        const { said } = await call(name, args, sender);
-        expect(said).not.toContain("came from outside the office");
-        expect(said).not.toBe("");
-      }
-    },
-  );
+  it.each(RECORDS)("answers %s for the owner, and with no resolver", async (name, args) => {
+    for (const sender of [from("internal", company.people[0]?.email ?? ""), undefined]) {
+      const { said } = await call(name, args, sender);
+      expect(said).not.toContain("came from outside the office");
+      expect(said).not.toContain("Not shown");
+      expect(said).not.toBe("");
+    }
+  });
 
   it("covers every tool the role ships but those anyone may use, so a new one cannot be left out", () => {
     // The company's own facts.
@@ -541,5 +539,71 @@ describe("stock records for an outside sender", () => {
       .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
       .map((tool) => tool.name);
     expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
+  });
+});
+
+describe("stock records for a colleague", () => {
+  const as =
+    (id: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact: id });
+  const call = async (sender: SenderResolver, name: string, args: JsonObject) => {
+    const desk = fakeInventoryDesk();
+    const seen: ApprovalRequest[] = [];
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender,
+      approver: recording([], true, seen),
+    });
+    // Everything the model was given, not only the last answer.
+    return { said: lastToolText(messages), all: JSON.stringify(messages), seen };
+  };
+
+  it("gives losses and their value to Supply Chain, Finance and the owner, and refuses anyone else", async () => {
+    for (const id of ["rosa-martinez", "eileen-hart", "dana-whitfield"]) {
+      expect((await call(as(id), "accuracy_report", {})).said).not.toContain("Not shown");
+    }
+    const { said, all } = await call(as("noah-kim"), "accuracy_report", {});
+    expect(said).toContain("stock losses and their value are not open to the person asking");
+    expect(said).toContain("Rosa Martinez");
+    expect(all).not.toMatch(/\$\d/);
+  });
+
+  it("lets anyone in the office read what is in stock", async () => {
+    expect((await call(as("noah-kim"), "list_stock_levels", {})).said).toContain("Stock (");
+  });
+
+  it("lets anyone hold damaged stock and ask for its write-off, and gives no value", async () => {
+    const held = await call(as("sam-oduya"), "hold_stock", {
+      locationId: "storeroom",
+      itemId: "disinfectant",
+      quantity: 1,
+      reason: "Damaged",
+    });
+    expect(held.said).toMatch(/Held HOLD-\d+: 1 × .*call request_write_off with holdId HOLD-\d+/);
+    expect(held.all).not.toMatch(/\$\d|valueCents/);
+
+    const off = await call(as("sam-oduya"), "request_write_off", WRITE_OFF);
+    expect(off.seen[0]?.facts?.summary).toMatch(/\$\d/);
+    expect(off.said).toContain("Approved and written off: HOLD-1");
+    expect(off.all).not.toMatch(/\$\d|valueCents/);
+  });
+
+  it("lets anyone report a count and ask for its adjustment, and gives no difference or value", async () => {
+    const counted = await call(as("sam-oduya"), "record_count", {
+      locationId: "storeroom",
+      itemId: "floor-finish",
+      countedQuantity: 1,
+      countedBy: "Sam",
+    });
+    expect(counted.all).not.toMatch(/\$\d|recordedQuantity/);
+    const adjusted = await call(as("sam-oduya"), "request_adjustment_approval", ADJUSTMENT);
+    expect(adjusted.said).toContain("Approved and adjusted: CNT-1005");
+    expect(adjusted.all).not.toMatch(/\$\d|recordedQuantity/);
+  });
+
+  it("shows nothing to a sender nobody knows", async () => {
+    const { said } = await call(async () => undefined, "list_stock_levels", {});
+    expect(said).toContain("the office does not know who is asking");
   });
 });

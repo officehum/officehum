@@ -142,8 +142,9 @@ export interface SalesOptions {
   readonly now?: () => Date;
   /**
    * Who each call's work came from, as the host verified it. A sender from outside the office reaches
-   * only the leads under their own address, and those leads' quotes. Omitted: every sender is unknown,
-   * and reaches the whole pipeline.
+   * only the leads under their own address, and those leads' quotes. A colleague off the pipeline's
+   * list (`records` in `officehum.json`) may ask for a quote and is shown none of it, and a sender
+   * nobody knows is refused. Omitted: nothing checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -178,6 +179,9 @@ export default function sales(options: SalesOptions = {}): DefinedRole {
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender: options.sender,
+    company,
     tools: [
       tools.listLeads,
       tools.getQuote,

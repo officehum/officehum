@@ -2,7 +2,14 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
-import { type Approver, type DefinedRole, defineRole, type SenderResolver } from "@officehum/sdk";
+import {
+  type Approver,
+  type AskerCompany,
+  type DefinedRole,
+  defineRole,
+  loadCompanyFacts,
+  type SenderResolver,
+} from "@officehum/sdk";
 import manifest from "../officehum.json" with { type: "json" };
 import { BookingsDoc, discountsByBooking, recordBookingDiscount } from "./bookings.js";
 import { ContactsDoc, contactTools, linkBookingContact, pinBookingContact } from "./contacts.js";
@@ -68,6 +75,12 @@ export interface Calendar {
   cancel(id: string, idempotencyKey: string): Promise<Cancellation>;
 }
 
+/** Where the generated company facts live, from either `src/index.ts` or `dist/index.js`. */
+const COMPANY_FACTS_URL = new URL(
+  "../skills/company-handbook/references/facts.json",
+  import.meta.url,
+);
+
 export interface FrontDeskOptions {
   readonly calendar: Calendar;
   readonly messenger?: Messenger;
@@ -85,10 +98,12 @@ export interface FrontDeskOptions {
   readonly staffAsked?: StaffAsked;
   /**
    * Who each call's work came from, as the host verified it. A customer outside the office reaches
-   * only their own contact and the bookings linked to it, to read or to change. Omitted: every sender
-   * is unknown, and reaches every record.
+   * only their own contact and the bookings linked to it, to read or to change; inside it, the people on
+   * the list in `officehum.json` reach every record. Omitted: nothing checks who asks.
    */
   readonly sender?: SenderResolver;
+  /** The company whose colleagues `sender` is checked against. Omitted, the facts in this package. */
+  readonly company?: AskerCompany;
   /** Sends inbound replies. Omitted: `reply_message` answers that replies are not connected. */
   readonly replyMessenger?: ReplyMessenger;
   /**
@@ -263,6 +278,8 @@ export default function frontdesk(options: FrontDeskOptions): DefinedRole {
       reschedule,
       cancel,
     ],
+    sender: options.sender,
+    company: options.company ?? loadCompanyFacts<AskerCompany>(COMPANY_FACTS_URL),
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
     when: {

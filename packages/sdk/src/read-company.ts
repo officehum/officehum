@@ -38,7 +38,9 @@ import type {
   CompanyRecordPerson,
   CompanyTone,
 } from "./company-record.js";
+import { READ_COMPANY_TOOL } from "./manifest.js";
 import { outsideContact } from "./outside-sender.js";
+import { briefly } from "./record-access.js";
 import { textResult } from "./tool-result.js";
 
 export interface ReadCompanyOptions<Company, Section extends string> {
@@ -55,6 +57,11 @@ export interface ReadCompanyOptions<Company, Section extends string> {
    * `officeOnlySection`, or a text that says less. A section left out reads the same for everyone.
    */
   readonly outside?: Readonly<Partial<Record<Section, (company: Company) => string>>>;
+  /**
+   * What a colleague reads in place of a private section (`sections` in the manifest) whose list they
+   * are not on: a text that says less. The manifest's `read_company` then states `anyoneMayAsk`.
+   */
+  readonly brief?: Readonly<Partial<Record<Section, (company: Company) => string>>>;
 }
 
 /** What an outside sender reads in place of a section that is not for them (`outside`). */
@@ -68,7 +75,7 @@ export function readCompanyTool<Company, Section extends string>(
 ): ToolRegistration {
   const names = Object.keys(options.sections) as Section[];
   return defineTool({
-    name: "read_company",
+    name: READ_COMPANY_TOOL,
     description: options.description,
     parameters: obj({
       section: union(
@@ -83,7 +90,12 @@ export function readCompanyTool<Company, Section extends string>(
       if (narrowed !== undefined && (await outsideContact(options.sender, api)) !== undefined) {
         return { ...textResult(narrowed(options.company)), details: { section } };
       }
-      return { ...textResult(options.sections[section](options.company)), details: { section } };
+      const full = {
+        ...textResult(options.sections[section](options.company)),
+        details: { section },
+      };
+      const brief = options.brief?.[section];
+      return brief === undefined ? full : briefly(full, brief(options.company));
     },
   });
 }

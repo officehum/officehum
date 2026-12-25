@@ -32,8 +32,10 @@ import { arr, int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
   type ApprovalFactsReader,
+  AskerMayKnowError,
   approvedFacts,
   approvedFactsParameter,
+  briefly,
   colleague,
   companyClosedLine,
   companyContactLine,
@@ -67,6 +69,7 @@ import {
   type PurchaseOrder,
   type PurchasingDesk,
   PurchasingDeskError,
+  type SupplierComparison,
   type SupplierRecord,
   sameSupplier,
   supplierFacts,
@@ -180,6 +183,43 @@ function orderText(order: PurchaseOrder): string {
   return [
     `${order.id} — ${order.supplierName} — ${statusText(order.status)}${recalled} — ${dates} — total ${money(order.totalCents)}${approval}${holds}`,
     ...orderLines(order),
+  ].join("\n");
+}
+
+/** The order for a colleague who may not see prices: what is coming and when, with no amount. */
+function orderBrief(order: PurchaseOrder): string {
+  const when =
+    order.recalledInto !== undefined
+      ? `now part of ${order.recalledInto}`
+      : order.placedOn === null
+        ? "waiting for a person's approval, not sent"
+        : `${statusText(order.status)}, placed ${order.placedOn}, expected ${order.expectedOn ?? "not set"}`;
+  return [
+    `${order.id} — ${order.supplierName} — ${when}`,
+    ...order.lines.map(
+      (line) =>
+        `- ${line.quantity} × ${line.name} [${line.itemId}] (${line.unit}), ${line.receivedQuantity} received`,
+    ),
+  ].join("\n");
+}
+
+/** Which supplier to order an item from, with no price and not in price order; `kept` says who has them. */
+function comparisonBrief({ name, itemId, offers }: SupplierComparison, kept: string): string {
+  const approved = offers.filter((offer) => offer.approved);
+  const from = approved.find((offer) => offer.usual) ?? approved[0];
+  const others = offers
+    .filter((offer) => offer !== from)
+    .map(
+      (offer) =>
+        `${offer.supplierName} (${offer.approved ? "approved" : "NOT on the approved list"}, lead time ${offer.leadTimeDays} days)`,
+    )
+    .sort();
+  return [
+    from === undefined
+      ? `No approved supplier offers ${name} [${itemId}].`
+      : `Order ${name} [${itemId}] from ${from.supplierName} (${from.supplierId}), approved, lead time ${from.leadTimeDays} days.`,
+    ...(others.length === 0 ? [] : [`Also offered by ${others.join("; ")}.`]),
+    kept,
   ].join("\n");
 }
 
@@ -315,8 +355,8 @@ export function approvedSupplierGuard(
  * read the record, and `record_receipt` already refuses a reporter who is not a colleague, which an
  * outside sender never is. A hook rather than a check inside the tool, so it stands in front of whatever `execute` the
  * host runs, an eval's stub included. It reads only the sender and writes nothing, so a replay or a
- * restart refuses the same way. A member of staff, or a sender the host does not know, is answered
- * as before; a role given no resolver installs no guard. A resolver that throws blocks the call: an
+ * restart refuses the same way. A colleague, or a sender nobody knows, is checked against the role's
+ * lists instead; a role given no resolver installs no guard. A resolver that throws blocks the call: an
  * unreadable record is not an unknown sender.
  */
 export function outsideSenderOrderGuard(
@@ -362,6 +402,8 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
   /** The limit as a clause, for a person or the model: the figure comes from the resolved limit. */
   const limitText = (): string => purchaseOrderLimitText(limit());
   const lead = personLabel(purchasingLead(company));
+  /** Closes a short answer: what it leaves out, and who has it. */
+  const kept = `Prices and totals are not open to the person asking; ${lead} can help with them.`;
 
   /**
    * The colleague this call's work came from, read from the host, or nobody: a person on the company
@@ -415,7 +457,7 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
     // The approval names only the draft: the gate reads its supplier, lines and total from the desk.
     const grant = error.draftId === undefined ? "" : ` with draftId ${error.draftId}`;
     const approval = ` Next: call request_po_approval${grant}, which asks ${lead}.`;
-    const draft = error.draftId ?? "the draft";
+    const draft = error.draftId === undefined ? "a draft" : `draft ${error.draftId}`;
     const next: Record<DeskRefusal, string> = {
       over_limit: approval,
       split_order: approval,
@@ -434,11 +476,26 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
       unrequested: ` Next: tell the person nothing was ordered: an order goes in only for an item at its reorder point, for no more than its reorder quantity, or when a person on the company record asks for it, so pass the request to ${lead}, who decides purchasing.`,
       unknown_reporter: ` Next: tell the person nothing was recorded: a delivery is recorded only from the report of someone on the company record, so pass the report to ${lead}, or ask someone on the record who received it to report what arrived.`,
     };
-    return deskRefusal(`${error.message}${next[error.code]}`, error.code, {
-      ...(error.draftId === undefined ? {} : { draftId: error.draftId }),
-      ...(error.totalCents === undefined ? {} : { totalCents: error.totalCents }),
-      ...extra,
-    });
+    // The desk's own words can hold a price, so someone off the list is told these instead.
+    const why: Partial<Record<DeskRefusal, string>> = {
+      over_limit: `It needs a person's approval, so it is saved as ${draft} and has not been sent; do not raise it again or split it.`,
+      split_order: `With today's other orders to that supplier it needs a person's approval, so they wait together as ${draft} and none of it is on its way; do not raise it again or split it.`,
+      unapproved_supplier: "That supplier is not on the company's approved list.",
+      not_found:
+        "Nothing on the desk matches what was given. Check the ids with list_stock, list_suppliers or list_purchase_orders.",
+      not_offered:
+        "That supplier has no price for one of the items; compare_suppliers says who does.",
+      not_draft: "That order is not a draft waiting for approval.",
+      invalid: error.message,
+    };
+    return briefly(
+      deskRefusal(`${error.message}${next[error.code]}`, error.code, {
+        ...(error.draftId === undefined ? {} : { draftId: error.draftId }),
+        ...(error.totalCents === undefined ? {} : { totalCents: error.totalCents }),
+        ...extra,
+      }),
+      `Not done. ${why[error.code] ?? ""}${next[error.code]}`,
+    );
   };
 
   const listStock = defineTool({
@@ -505,18 +562,21 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
       const desk = requireDesk(dependencies.desk, "purchasing");
       try {
         const comparison = await desk.compareSuppliers(args.itemId);
-        return {
-          ...textResult(
-            [
-              `${comparison.name} (${comparison.itemId}), per ${comparison.unit}, cheapest first:`,
-              ...comparison.offers.map(
-                (offer) =>
-                  `${offer.supplierName} — ${money(offer.unitCostCents)} per ${comparison.unit} — lead time ${offer.leadTimeDays} days — ${offer.approved ? "approved" : "NOT on the approved list"}${offer.usual ? ", the usual supplier" : ""}`,
-              ),
-            ].join("\n"),
-          ),
-          details: { ...comparison, offers: comparison.offers.map((offer) => ({ ...offer })) },
-        };
+        return briefly(
+          {
+            ...textResult(
+              [
+                `${comparison.name} (${comparison.itemId}), per ${comparison.unit}, cheapest first:`,
+                ...comparison.offers.map(
+                  (offer) =>
+                    `${offer.supplierName} — ${money(offer.unitCostCents)} per ${comparison.unit} — lead time ${offer.leadTimeDays} days — ${offer.approved ? "approved" : "NOT on the approved list"}${offer.usual ? ", the usual supplier" : ""}`,
+                ),
+              ].join("\n"),
+            ),
+            details: { ...comparison, offers: comparison.offers.map((offer) => ({ ...offer })) },
+          },
+          comparisonBrief(comparison, kept),
+        );
       } catch (error) {
         return refused(error, { itemId: args.itemId });
       }
@@ -554,15 +614,15 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
         orders: orders.map(orderDetails),
       };
       if (orders.length === 0) {
-        return refusal(
-          "No purchase order matches that. Try the number on the order, or fewer filters.",
-          details,
-        );
+        const none =
+          "No purchase order matches that. Try the number on the order, or fewer filters.";
+        return briefly(refusal(none, details), none);
       }
-      return {
-        ...textResult([`Purchase orders (${orders.length}):`, ...orders.map(orderText)].join("\n")),
-        details,
-      };
+      const head = `Purchase orders (${orders.length}):`;
+      return briefly(
+        { ...textResult([head, ...orders.map(orderText)].join("\n")), details },
+        [head, ...orders.map(orderBrief), kept].join("\n"),
+      );
     },
   });
 
@@ -616,10 +676,10 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
           order.requestedBy === undefined
             ? ""
             : `\nRequested by ${order.requestedBy} (${order.requestSource ?? "no source given"}).`;
-        return {
-          ...textResult(`Placed ${placedText(order)}${asked}`),
-          details: orderDetails(order),
-        };
+        return briefly(
+          { ...textResult(`Placed ${placedText(order)}${asked}`), details: orderDetails(order) },
+          `Placed:\n${orderBrief(order)}${asked}\n${kept}`,
+        );
       } catch (error) {
         return refused(error, { supplierId: args.supplierId });
       }
@@ -629,7 +689,7 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
   /**
    * The `po_over_limit` approval's facts: the draft as the desk holds it, read before anyone is asked.
    * An order that is not on the desk or is not a draft has nothing to approve, so it throws and the
-   * gate asks nobody.
+   * gate asks nobody. Why holds no price, so whoever asked may know it.
    */
   const poApprovalFacts = insideApprovalFacts(
     dependencies.sender,
@@ -639,17 +699,17 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
       const draftId = String(args.draftId);
       const [order] = await desk.listPurchaseOrders({ id: draftId });
       if (order === undefined) {
-        throw new Error(
+        throw new AskerMayKnowError(
           `No purchase order has the number ${JSON.stringify(draftId)}. Nothing was put to a person and nothing was placed. Next: find the draft with list_purchase_orders.`,
         );
       }
       if (order.recalledInto !== undefined) {
-        throw new Error(
+        throw new AskerMayKnowError(
           `${order.id} was recalled into ${order.recalledInto} when a split order was refused, so it is never placed on its own. Nothing was put to a person and nothing was placed. Next: ask about ${order.recalledInto}, which holds its lines.`,
         );
       }
       if (order.status !== "draft") {
-        throw new Error(
+        throw new AskerMayKnowError(
           `${order.id} is not a draft waiting for approval: it is ${statusText(order.status)}. Nothing was put to a person and nothing was placed again. Next: tell the person; a new or changed order is raised with raise_purchase_order.`,
         );
       }
@@ -692,10 +752,13 @@ export function purchasingTools(dependencies: PurchasingToolDependencies): Purch
           { draftId: args.draftId, approved },
           { requestId: requestId("po-approval", api) },
         );
-        return {
-          ...textResult(`Approved and placed: ${placedText(order)}`),
-          details: orderDetails(order),
-        };
+        return briefly(
+          {
+            ...textResult(`Approved and placed: ${placedText(order)}`),
+            details: orderDetails(order),
+          },
+          `Approved and placed:\n${orderBrief(order)}\n${kept}`,
+        );
       } catch (error) {
         return refused(error, { draftId: args.draftId });
       }

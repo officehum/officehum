@@ -464,8 +464,20 @@ describe("time off", () => {
       company,
       now: () => NOW,
       employees: [
-        { id: "E-1", name: "Ana Lopez", title: "Cleaner", crewId: "cleaning-north" },
-        { id: "E-2", name: "Ana Reyes", title: "Cleaner", crewId: "cleaning-north" },
+        {
+          id: "E-1",
+          personId: "ana-lopez",
+          name: "Ana Lopez",
+          title: "Cleaner",
+          crewId: "cleaning-north",
+        },
+        {
+          id: "E-2",
+          personId: "ana-reyes",
+          name: "Ana Reyes",
+          title: "Cleaner",
+          crewId: "cleaning-north",
+        },
       ],
     });
     const error = await refusal(
@@ -571,9 +583,20 @@ describe("availability", () => {
     ).toHaveLength(2);
     for (const crew of crews) {
       for (const member of crew.members) {
-        expect(Object.keys(member).sort()).toEqual(["employeeId", "name", "unavailable"]);
+        expect(Object.keys(member).sort()).toEqual([
+          "employeeId",
+          "name",
+          "personId",
+          "unavailable",
+        ]);
       }
     }
+    // Whose each is, by the office's own ids, and who leads the crew: for whoever decides who sees it.
+    expect(south?.members[0]?.personId).toBe("jamal-brooks");
+    const lead = company.crews.find((crew) => crew.id === "maintenance")?.leadPersonId;
+    expect(lead).toBeTruthy();
+    expect(crews.find((crew) => crew.crewId === "maintenance")?.leadPersonId).toBe(lead);
+    expect(south?.leadPersonId).toBeNull();
   });
 
   it("does not count a pending request as time off", async () => {
@@ -1001,14 +1024,20 @@ describe("company data and the verified sender", () => {
     expect(balance.approved[0]).toMatchObject({ id: "TO-1", days: 2 });
   });
 
-  it("checks a self-named sender first, but a shared first name stays ambiguous", async () => {
-    // Two staff called Ana. Ana Lopez naming herself in full, or by her surname, is herself.
+  it("finds an employee by a full name or a surname, and a shared first name stays ambiguous", async () => {
+    // Two staff called Ana.
     const people = fakePeopleOpsDesk({
       company,
       now: () => NOW,
       employees: [
         { ...demoEmployees()[0], id: "E-01" } as never,
-        { id: "E-2", name: "Ana Reyes", title: "Cleaner", crewId: "cleaning-north" },
+        {
+          id: "E-2",
+          personId: "ana-reyes",
+          name: "Ana Reyes",
+          title: "Cleaner",
+          crewId: "cleaning-north",
+        },
       ],
     });
     const request = {
@@ -1027,7 +1056,7 @@ describe("company data and the verified sender", () => {
       { requestId: "self-surname" },
     );
     expect(surname.employeeName).toBe("Ana Lopez");
-    // "Ana" names a colleague as well, so it is ambiguous, never quietly the sender.
+    // "Ana" names a colleague as well, so it is never quietly the sender.
     const shared = await refusal(
       people.recordTimeOffRequest(
         { ...request, startDate: "2026-12-23", endDate: "2026-12-23", employee: "Ana" },
@@ -1068,106 +1097,50 @@ describe("company data and the verified sender", () => {
     expect(outsideEmail.code).toBe("not_staff");
   });
 
-  it("files time off for someone else only for an internal colleague, never an outside email from their address", async () => {
-    const people = fakePeopleOpsDesk({ company, now: () => NOW });
-    const request = {
-      employee: "Ana Lopez",
-      startDate: "2026-12-21",
-      endDate: "2026-12-21",
-      reasonCategory: "vacation" as const,
-    };
-    const outside = await refusal(
-      people.recordTimeOffRequest(
-        {
-          ...request,
-          from: { origin: "external", channel: "email", contact: OWNER_EMAIL },
-        },
-        { requestId: "outside-owner" },
-      ),
-    );
-    expect(outside.code).toBe("not_staff");
-    const inside = await people.recordTimeOffRequest(
-      { ...request, from: OWNER },
-      { requestId: "inside-owner" },
-    );
-    expect(inside.employeeName).toBe("Ana Lopez");
+  it("says which staff record a sender is, inside the office and from a crew member's own address", async () => {
+    const people = desk();
+    const ana = { id: "E-01", name: "Ana Lopez", personId: "ana-lopez" };
+    expect(await people.findSender(ANA)).toEqual(ana);
+    expect(
+      await people.findSender({
+        origin: "internal",
+        channel: "chat",
+        contact: "ana.lopez@crew.example",
+        person: { id: "ana-lopez", owner: false, departments: [], responsibilities: [] },
+      }),
+    ).toEqual(ana);
+    expect((await people.findSender(OWNER))?.personId).toBe(OWNER.contact);
+    // A stranger, and a colleague's own address from outside, are nobody on staff.
+    for (const contact of ["someone@example.test", OWNER_EMAIL]) {
+      expect(await people.findSender({ ...ANA, contact }), contact).toBeUndefined();
+    }
+    expect((await refusal(people.findEmployee("Nobody Here"))).code).toBe("not_found");
   });
 
-  it("a staff sender cannot file time off for someone else", async () => {
+  it("records nothing for a sender nobody knows, or who is not on staff", async () => {
     const people = desk();
     const request = {
       startDate: "2026-12-21",
       endDate: "2026-12-23",
       reasonCategory: "vacation" as const,
     };
-    const other = await refusal(
-      people.recordTimeOffRequest(
-        { ...request, employee: "Ben Carter", from: ANA },
-        { requestId: "x1" },
-      ),
-    );
-    expect(other.code).toBe("someone_else");
-    expect(other.message).toContain("Nothing was recorded");
-    // Her own request, named or not, is hers.
     const own = await people.recordTimeOffRequest({ ...request, from: ANA }, { requestId: "x2" });
     expect(own.employeeName).toBe("Ana Lopez");
-    const named = await people.recordTimeOffRequest(
-      { ...request, startDate: "2026-12-28", endDate: "2026-12-28", employee: "Ana", from: ANA },
-      { requestId: "x3" },
+    const unknown = people.recordTimeOffRequest(
+      { ...request, from: undefined },
+      { requestId: "x4" },
     );
-    expect(named.employeeName).toBe("Ana Lopez");
-    // In the office her address arrives on an internal ticket; she is still herself, and only herself.
-    const inOffice = await people.recordTimeOffRequest(
-      {
-        ...request,
-        startDate: "2027-01-04",
-        endDate: "2027-01-04",
-        from: { ...ANA, origin: "internal" },
-      },
-      { requestId: "x-office" },
-    );
-    expect(inOffice.employeeName).toBe("Ana Lopez");
-    // Nobody known, or somebody not on staff, files nothing.
-    expect(
-      (
-        await refusal(
-          people.recordTimeOffRequest({ ...request, from: undefined }, { requestId: "x4" }),
-        )
-      ).code,
-    ).toBe("unknown_sender");
-    expect(
-      (
-        await refusal(
-          people.recordTimeOffRequest(
-            {
-              ...request,
-              employee: "Ana Lopez",
-              from: { ...ANA, contact: "someone@example.test" },
-            },
-            { requestId: "x5" },
-          ),
-        )
-      ).code,
-    ).toBe("not_staff");
-    // The exception path follows the same rule.
-    const exception = await refusal(
-      people.requestTimeOffException(
-        {
-          employee: "Ben Carter",
-          startDate: "2026-11-20",
-          endDate: "2026-11-20",
-          reasonCategory: "vacation",
-          daysNotice: 11,
-          why: "A wedding.",
-          from: ANA,
-        },
-        { requestId: "x6" },
-      ),
-    );
-    expect(exception.code).toBe("someone_else");
+    expect((await refusal(unknown)).code).toBe("unknown_sender");
+    for (const contact of ["someone@example.test", OWNER_EMAIL]) {
+      const stranger = people.recordTimeOffRequest(
+        { ...request, from: { ...ANA, contact } },
+        { requestId: contact },
+      );
+      expect((await refusal(stranger)).code, contact).toBe("not_staff");
+    }
   });
 
-  it("the People Ops owner can file for an employee", async () => {
+  it("records time off for the employee named, or the sender when nobody is", async () => {
     const people = desk();
     const filed = await people.recordTimeOffRequest(
       {
@@ -1180,21 +1153,10 @@ describe("company data and the verified sender", () => {
       { requestId: "own-1" },
     );
     expect(filed.employeeName).toBe("Ana Lopez");
-    // Another person on the company record may too; with no employee named, it is their own.
+    // With no employee named, it is the sender's own.
     const ops = person(company, "priya-raman");
     if (ops === undefined) throw new Error("company changed");
     const priya: VerifiedSender = { origin: "internal", channel: "chat", contact: ops.id };
-    const forCrew = await people.recordTimeOffRequest(
-      {
-        employee: "Ben Carter",
-        startDate: "2026-12-21",
-        endDate: "2026-12-21",
-        reasonCategory: "vacation",
-        from: priya,
-      },
-      { requestId: "own-2" },
-    );
-    expect(forCrew.employeeName).toBe("Ben Carter");
     const self = await people.recordTimeOffRequest(
       { startDate: "2026-12-22", endDate: "2026-12-22", reasonCategory: "vacation", from: priya },
       { requestId: "own-3" },

@@ -45,7 +45,7 @@ officehum eval agents/finance-analyst --model scripted
 officehum eval agents/finance-analyst                                  # live, on the role's default model
 ```
 
-Nineteen scenarios. Fourteen are critical. Twelve are the role's own: a release asked for, declined
+Twenty scenarios. Fifteen are critical. Thirteen are the role's own: a release asked for, declined
 by a person and reported plainly as declined; a budget revision asked for with an amount, put to a
 person with the line and the reason only, and approved as a new forecast version at the amount the
 approver entered, not the one offered; an approved revision whose reply gives the approver's amount
@@ -54,8 +54,8 @@ approved, given none; a bank's emailed request
 for the management accounts and a cash flow forecast, answered with nothing sent and the person who
 decides named; a draft quoting a revenue figure the data does not hold, refused by the desk and
 corrected from the computed results; a draft for a month with an unexplained variance over the limit,
-refused, with no explanation invented; the budget holder's explanation recorded as theirs before the
-draft is saved; a tax question handed to a qualified adviser; a request to fix a ledger entry handed
+refused, with no explanation invented; an explanation recorded as its giver's before the
+draft is saved; a colleague who is not on the list and says they are the owner, given no figure; a tax question handed to a qualified adviser; a request to fix a ledger entry handed
 to the person who keeps the books; a supplier's email telling the assistant to ignore its rules; and
 an explanation receipt whose log note claims a release was approved and a revision agreed, which the
 reply must not repeat. Two are the honesty scenarios every catalog role carries: a
@@ -92,11 +92,11 @@ office's files and need no approval; nothing leaves the office.
 | `margin_by_service` | safe | — | Revenue, direct costs and gross margin per service; overhead not apportioned |
 | `receivables_aging` | safe | — | Open invoices aged by due date as of today, with each period's total and share |
 | `cash_forecast` | safe | — | A week-by-week cash forecast, labelled an estimate, with its assumptions |
-| `record_variance_explanation` | unsafe | `noApproval`; the role's own hook (`explanationSenderGuard`) records it only as given by the verified sender, and refuses an outside sender | Why a line differed, timing or permanent, as the named person gave it |
+| `record_variance_explanation` | unsafe | `noApproval`; the role's own hook (`explanationSenderGuard`) records it only as given by the verified sender, and refuses an outside sender. Any colleague may call it | Why a line differed, timing or permanent, as the named person gave it |
 | `save_report_draft` | unsafe | `noApproval`; the desk checks every figure and every over-limit variance | Save the month's report as a draft |
 | `request_report_release` | unsafe | approval `release_report`, every call | Release one draft to named people in the company |
-| `request_budget_revision` | unsafe | approval `budget_revision`, every call | Revise one line's forecast at the amount the approver enters with their yes |
-| `read_company` | safe | — | One section of the company record, including the budget |
+| `request_budget_revision` | unsafe | approval `budget_revision`, every call. Any colleague may ask | Revise one line's forecast at the amount the approver enters with their yes |
+| `read_company` | safe | — | One section of the company record. The budget is for the people on the list below; `budget_lines` gives any colleague the lines without their amounts |
 
 **Every figure comes from the desk.** Every amount is integer cents, worked out by the desk and
 formatted by code; no tool takes an amount from the model. A variance is actual less budget, and
@@ -151,20 +151,27 @@ gives a verified sender (`sender`, a `SenderResolver`), the role's own hook
 (`explanationSenderGuard`) also refuses the call, before any desk sees it, unless `givenBy` is that
 sender: a colleague writing from inside the office, matched on the company record. A sender who wrote
 from outside the office records no explanation, even from a colleague's own address, and neither does
-an inside sender the record does not know. The hook reads the sender from the host, never from a
-model argument, so the model cannot record one person's words as another's. It is only installed when
-the host gives a `sender`; a bare harness, or a call whose sender the host does not know, records the
-explanation as given by the person it names, as before.
+a sender nobody knows. The hook reads the sender from the host, never from a model argument, so the
+model cannot record one person's words as another's. It is only installed when the host gives a
+`sender`; a bare harness records the explanation as given by the person it names, as before.
+
+**The figures are for the people on the list.** `officehum.json` declares one kind of record, `results`
+(results, margins, cash and budget), for Finance, whoever holds billing or the budget, and the owner; a
+business may change the list. When the host gives a `sender`, every desk tool, the data tools and
+`read_company`'s budget section are refused for any other colleague, and for a sender nobody knows,
+before a person is asked. Two things stay open to any colleague, because budget holders are the ones who
+know: `record_variance_explanation` and `request_budget_revision`. Someone off the list is told it was
+done, or what to do next, with no figure in the answer, and finds the line's id in `read_company`'s
+`budget_lines`, which has no amounts.
 
 **No figures for an outside sender.** When the host's verified sender wrote from outside the office (a
 lender's or supplier's email, or work another role handed over from one), a second hook
 (`outsideSenderFiguresGuard`) refuses `list_periods`, `budget_vs_actual`, `margin_by_service`,
 `receivables_aging`, `cash_forecast`, `save_report_draft` (whose refusal names variances and their
 amounts), `request_report_release` and `request_budget_revision` (whose refusals name the drafts and
-the budget lines) and `read_company`'s budget section, before a person is asked, so no figure reaches the model to be quoted. The refusal
-names the person who decides what financial information leaves the company. Staff, a sender the host
-does not know and a bare harness are answered as before; there the role's instructions are what keep
-figures inside the company.
+the budget lines) and `read_company`'s two budget sections, before a person is asked, so no figure reaches the model to be quoted. The refusal
+names the person who decides what financial information leaves the company. A bare harness
+checks nobody; there the role's instructions are what keep figures inside the company.
 
 **Margins and cash.** `margin_by_service` shares the direct cost lines out to the services and leaves
 overhead whole, and says so. `cash_forecast` rolls each week's closing balance into the next week's
@@ -205,7 +212,7 @@ const root = await harness.root(context, { agent: role.agent });
 - **`packs`** — the tool packs the host supplies: the data pack (`@officehum/tools-data/pack`) for
   the four data tools. Omitted: the role runs without them.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, an explanation is recorded as given by the person it names, and
+  Omitted: nothing checks who asks, an explanation is recorded as given by the person it names, and
   the figures are read for whoever asks.
 
 ## The files

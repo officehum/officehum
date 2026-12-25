@@ -5,7 +5,14 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { APPROVED_FACTS_ARG, APPROVED_VALUE_ARG, money, type VerifiedSender } from "@officehum/sdk";
+import {
+  APPROVED_FACTS_ARG,
+  APPROVED_VALUE_ARG,
+  money,
+  type RecordScope,
+  type SenderPerson,
+  type VerifiedSender,
+} from "@officehum/sdk";
 import { describe, expect, it } from "vitest";
 import {
   loadCompanyFacts,
@@ -19,7 +26,6 @@ import {
   enrollmentWindowGuard,
   HINTS,
   type PayrollToolset,
-  payRunAskerGuard,
   payrollTools,
   SPECIAL_ENROLLMENT_DAYS,
 } from "./tools.js";
@@ -27,24 +33,39 @@ import {
 const company = loadCompanyFacts();
 const NOW = new Date(DEMO_NOW);
 
-const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+/** A call as the harness hands it to a tool; `scope` is what the SDK's check said of its asker. */
+const call = (callId: string, scope?: RecordScope) =>
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => scope,
+  }) as never;
 
 const OFFICE: VerifiedSender = {
   origin: "internal",
   channel: "chat",
   contact: payrollApprover(company)?.id ?? "",
 };
-const DIEGO: VerifiedSender = {
-  origin: "external",
-  channel: "email",
-  contact: "diego.ramirez@crew.example",
-};
-const ANA: VerifiedSender = {
-  origin: "external",
+const person = (id: string): SenderPerson => ({
+  id,
+  owner: false,
+  departments: [],
+  responsibilities: [],
+});
+/** Someone signed in to an office that keeps its own list of people. */
+const signedIn = (id: string): VerifiedSender => ({
+  origin: "internal",
   channel: "chat",
-  contact: "ana.lopez@crew.example",
-};
+  contact: id,
+  person: person(id),
+});
+const DIEGO = signedIn("diego-ramirez");
+const ANA = signedIn("ana-lopez");
+/** What the SDK says of a colleague who is on no list, and of one who keeps timesheets. */
+const only = (id: string): RecordScope => ({ listed: false, open: [], person: person(id) });
+const keeper = (id: string): RecordScope => ({ ...only(id), open: ["timesheets"] });
+const LEAD = company.crews.find((crew) => crew.id === "maintenance")?.leadPersonId ?? "";
 
 /** The tools, asked by `sender` (`null`: a host that knows nobody), with the role's limits. */
 const tools = (
@@ -83,7 +104,6 @@ describe("refusal hints", () => {
       "invalid",
       "unknown_sender",
       "not_staff",
-      "not_office",
       "someone_else",
       "not_closed",
       "timesheets_open",
@@ -105,73 +125,6 @@ describe("refusal hints", () => {
     expect(hints.outside_window).toContain("request_enrollment_exception");
     expect(hints.timesheets_open).toContain("request_timesheet_approval");
     expect(hints.already_approved).toContain("request_pay_adjustment");
-  });
-});
-
-describe("the pay run asker guard", () => {
-  type BeforeTool = (
-    call: { name: string; arguments: object },
-    api: { conversationId: unknown; taskId: unknown },
-  ) => Promise<unknown>;
-  const guardFor = (sender: VerifiedSender | undefined): BeforeTool =>
-    (
-      payRunAskerGuard(company, async () => sender) as unknown as {
-        handlers: { beforeTool: BeforeTool };
-      }
-    ).handlers.beforeTool;
-  const API = { conversationId: 1, taskId: 1 };
-  const prepare = { name: "prepare_pay_run", arguments: { period: "2026-11-23" } };
-  const crewMember: VerifiedSender = {
-    origin: "external",
-    channel: "chat",
-    contact: "luis.moreno@crew.example",
-  };
-  const officeStaff: VerifiedSender = {
-    origin: "internal",
-    channel: "chat",
-    contact: "jules-okafor",
-  };
-
-  it("blocks anyone but office staff, the same on a replay and after a restart", async () => {
-    for (const [sender, words] of [
-      [crewMember, "not a person on the company record asking from inside the office"],
-      [undefined, "Nobody verified who sent this"],
-    ] as const) {
-      const first = (await guardFor(sender)(prepare, API)) as { block: string };
-      expect(first.block).toContain(words);
-      expect(first.block).toContain("no pay run is prepared for them");
-      const guard = guardFor(sender);
-      expect(await guard(prepare, API)).toEqual(first);
-      expect(await guard(prepare, API)).toEqual(first);
-    }
-  });
-
-  it("lets office staff prepare, and leaves other tools alone", async () => {
-    expect(await guardFor(officeStaff)(prepare, API)).toBeUndefined();
-    expect(
-      await guardFor(crewMember)({ name: "get_pay_statement", arguments: {} }, API),
-    ).toBeUndefined();
-  });
-
-  it("asks nobody to approve a pay run a crew member put up, before the desk is read", async () => {
-    const reads: unknown[] = [];
-    const people = desk();
-    const watched = {
-      ...people,
-      payRunFacts: async (input: Parameters<typeof people.payRunFacts>[0]) => {
-        reads.push(input);
-        return people.payRunFacts(input);
-      },
-    };
-    const set = payrollTools({ desk: watched, company, sender: async () => crewMember });
-    await expect(
-      set.payRunApprovalFacts(
-        { runId: "PR-2026-11-23" },
-        {} as never,
-        { conversationId: 1, taskId: 1 } as never,
-      ),
-    ).rejects.toThrow(/no pay run is put to a person for them.*Nothing was put to a person/su);
-    expect(reads).toEqual([]);
   });
 });
 
@@ -298,25 +251,34 @@ describe("list_pay_periods and list_timesheets", () => {
     expect(details(result)).toMatchObject({ found: false, code: "invalid" });
   });
 
-  it("lists hours per workweek to office staff and refuses a crew member", async () => {
+  it("lists hours per workweek, never pay", async () => {
     const result = await tools(desk()).listTimesheets.execute({}, call("t"), BACKGROUND_CONTEXT);
     expect(text(result)).toContain(
       "Diego Ramirez — approved — week of 2026-11-23: 44 h; week of 2026-11-30: 36 h — 4 h overtime authorised",
     );
     expect(text(result)).not.toMatch(/\$/);
-    const refused = await tools(desk(), DIEGO).listTimesheets.execute(
+  });
+
+  it("lists a person's own sheet, a lead's crew, and everyone's for the list", async () => {
+    const names = async (scope: RecordScope) => {
+      const result = await tools(desk()).listTimesheets.execute(
+        {},
+        call("t", scope),
+        BACKGROUND_CONTEXT,
+      );
+      return ((details(result).sheets ?? []) as { name: string }[]).map((sheet) => sheet.name);
+    };
+    expect(await names(only("diego-ramirez"))).toEqual(["Diego Ramirez"]);
+    expect(await names(only(LEAD))).toEqual(["Nate Fischer", "Olga Ivanova", "Paul Mensah"]);
+    expect(await names(keeper("jules-okafor"))).toHaveLength(15);
+
+    const none = await tools(desk()).listTimesheets.execute(
       {},
-      call("t"),
+      call("t", only("marcus-oyelaran")),
       BACKGROUND_CONTEXT,
     );
-    expect(isError(refused)).toBe(true);
-    expect(details(refused).code).toBe("not_office");
-    const nobody = await tools(desk(), null).listTimesheets.execute(
-      {},
-      call("t"),
-      BACKGROUND_CONTEXT,
-    );
-    expect(details(nobody).code).toBe("unknown_sender");
+    expect(text(none)).toContain("No timesheet for 2026-11-23 to 2026-12-06 is the sender's own");
+    expect(details(none)).toEqual({ found: false });
   });
 });
 
@@ -376,6 +338,33 @@ describe("prepare_pay_run", () => {
     expect(text(result)).toContain(
       `Flagged FLAG-1 on Farid Haddad's timesheet for 2026-11-23 for ${approverLabel("cleaning-central")}`,
     );
+  });
+});
+
+describe("flag_timesheet", () => {
+  const flag = async (scope: RecordScope, employee: string) =>
+    text(
+      await tools(desk()).flagTimesheet.execute(
+        { employee, reason: "Saturday is missing" },
+        call("f", scope),
+        BACKGROUND_CONTEXT,
+      ),
+    );
+
+  it("flags a person's own, a lead's crew's, and anyone's for the list", async () => {
+    expect(await flag(only("diego-ramirez"), "Diego")).toContain("on Diego Ramirez's timesheet");
+    expect(await flag(only(LEAD), "Olga")).toContain("on Olga Ivanova's timesheet");
+    expect(await flag(keeper("jules-okafor"), "Farid")).toContain("on Farid Haddad's timesheet");
+  });
+
+  it("refuses anyone else's in the same words, whether or not there is such an employee", async () => {
+    for (const scope of [only("diego-ramirez"), only(LEAD)]) {
+      const real = await flag(scope, "Farid");
+      expect(real).toContain('"Farid" is not an employee the person asking may ask this about');
+      expect(real).not.toContain("Haddad");
+      expect(real.replaceAll("Farid", "Nobody")).toBe(await flag(scope, "Nobody"));
+    }
+    expect(await flag(keeper("jules-okafor"), "Nobody")).toContain("Nobody on the payroll");
   });
 });
 
@@ -510,7 +499,7 @@ describe("request_pay_adjustment", () => {
     expect(text(zero)).toContain("An adjustment of zero changes no pay");
   });
 
-  it("tells office staff a colleague's correction is recorded without its amount or bounds", async () => {
+  it("tells whoever raises a colleague's correction is recorded without its amount or bounds", async () => {
     const toolset = tools(desk(), OFFICE);
     const args = {
       runId: "PR-2026-11-09",
@@ -538,14 +527,29 @@ describe("request_pay_adjustment", () => {
     expect(JSON.stringify(details(result))).not.toMatch(/cents/i);
   });
 
-  it("asks nobody about a crew member's correction for a colleague", async () => {
-    await expect(
-      tools(desk(), ANA).payAdjustmentApprovalFacts(
-        { runId: "PR-2026-11-09", employee: "Diego Ramirez", reason: "x" },
+  it("asks nobody about a correction for someone else, from a colleague or a crew's lead", async () => {
+    const asking = (scope: RecordScope, employee: string) =>
+      tools(desk(), signedIn(scope.person.id)).payAdjustmentApprovalFacts(
+        { runId: "PR-2026-11-09", employee, reason: "x" },
         {} as never,
-        { conversationId: 1, taskId: 1 },
-      ),
-    ).rejects.toThrow("may ask only about their own pay");
+        { conversationId: 1, taskId: 1, scope },
+      );
+    const refusal = async (scope: RecordScope, employee: string) =>
+      await asking(scope, employee).then(
+        () => "asked",
+        (error: Error) => error.message,
+      );
+    // A lead sees the crew's hours, not its pay.
+    for (const scope of [only("ana-lopez"), only(LEAD)]) {
+      const said = await refusal(scope, "Olga");
+      expect(said).toContain('"Olga" is not an employee the person asking may ask this about');
+      expect(said).toContain("Nothing was put to a person");
+      expect(said.replaceAll("Olga", "Nobody")).toBe(await refusal(scope, "Nobody"));
+    }
+    expect((await asking(only("ana-lopez"), "Ana")).facts).toMatchObject({ employee: "Ana Lopez" });
+    expect((await asking(keeper("jules-okafor"), "Olga")).facts).toMatchObject({
+      employee: "Olga Ivanova",
+    });
   });
 });
 
@@ -571,6 +575,23 @@ describe("get_pay_statement", () => {
     );
     expect(details(result).code).toBe("unknown_sender");
     expect(text(result)).toContain("Nothing was shared");
+  });
+});
+
+describe("a payroll system that answers with somebody else's record", () => {
+  it("shows neither the statement nor the benefits", async () => {
+    const real = desk();
+    const mixedUp: PayrollDesk = {
+      ...real,
+      payStatement: (input) => real.payStatement({ ...input, from: DIEGO }),
+      benefitsSummary: (input) => real.benefitsSummary({ ...input, from: DIEGO }),
+    };
+    const toolset = tools(mixedUp, ANA);
+    for (const tool of [toolset.getPayStatement, toolset.getBenefitsSummary]) {
+      const result = await tool.execute({}, call("g", only("ana-lopez")), BACKGROUND_CONTEXT);
+      expect(details(result).code).toBe("someone_else");
+      expect(text(result)).not.toMatch(/Diego|\$/);
+    }
   });
 });
 

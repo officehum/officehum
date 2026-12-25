@@ -5,6 +5,8 @@
  * crowds out the role's own instructions. Anything else is found with `memory_recall`. The section is
  * framed as information, not instructions, and is omitted when there is nothing to show.
  *
+ * A record the host's view does not volunteer is counted, not shown: `memory_recall` finds it.
+ *
  * It changes as records are saved, so it belongs after the role's stable sections: a host selects
  * the memory extension after the role's.
  *
@@ -80,6 +82,7 @@ export async function memorySectionContent(input: {
 }): Promise<MemorySectionContent> {
   const { read, view, context, codec } = input;
   const shown = (record: MemoryRecord) => SHOWN.has(record.status) && visibleIn(view, record);
+  const volunteered = (record: MemoryRecord) => view?.volunteers?.(record) !== false;
   const index = await readIndex(read, context);
   const pinned = new Set(index.pinned);
   const business = (await readRecords(read, "business", context, codec)).filter(
@@ -91,8 +94,8 @@ export async function memorySectionContent(input: {
     focus.push(...(await readRecords(read, about, context, codec)).filter(shown));
   }
   const parts = [
-    capped("Business-wide:", business, BUSINESS_TOKENS),
-    capped("About this conversation's subjects:", focus, FOCUS_TOKENS),
+    capped("Business-wide:", business, BUSINESS_TOKENS, volunteered),
+    capped("About this conversation's subjects:", focus, FOCUS_TOKENS, volunteered),
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { text: undefined, records: [] };
   return {
@@ -101,24 +104,35 @@ export async function memorySectionContent(input: {
   };
 }
 
-/** A heading and the newest records whose lines fit in `tokens`; undefined when there are none. */
+/**
+ * A heading and the newest volunteered records whose lines fit in `tokens`, then how many more there
+ * are; undefined when there are none at all.
+ */
 function capped(
   heading: string,
   records: readonly MemoryRecord[],
   tokens: number,
+  volunteered: (record: MemoryRecord) => boolean,
 ): { readonly text: string; readonly records: readonly MemoryRecord[] } | undefined {
   if (records.length === 0) return undefined;
   const lines: string[] = [];
   const kept: MemoryRecord[] = [];
   let used = 0;
-  for (const record of [...records].sort(newestFirst)) {
+  const shown = records.filter(volunteered);
+  for (const record of [...shown].sort(newestFirst)) {
     const line = recordLine(record);
     used += tokensOf(line);
     if (used > tokens) break;
     lines.push(line);
     kept.push(record);
   }
-  const left = records.length - lines.length;
-  if (left > 0) lines.push(`(${left} older not shown; find them with memory_recall.)`);
+  const older = shown.length - kept.length;
+  if (older > 0) lines.push(`(${older} older not shown; find them with memory_recall.)`);
+  const asked = records.length - shown.length;
+  if (asked > 0) {
+    lines.push(
+      `(${asked} more not shown here; find ${asked === 1 ? "it" : "them"} with memory_recall.)`,
+    );
+  }
   return { text: [heading, ...lines].join("\n"), records: kept };
 }

@@ -26,7 +26,8 @@ remember it.
    Never give a price or a total. A
    request from someone not on the company record goes in only as `reorder_point` for items flagged
    `REORDER`, at their reorder quantity or less; anything else goes to the person who decides purchasing: say so and name them. Reading stock orders nothing: an order exists only once this tool returns
-   its receipt, which states each line, the total and the expected date; quote it.
+   its receipt, with each line, the expected date and, for a person who may see prices, the total;
+   quote what it gives.
 5. **Refused for the spending limit.** The desk saved the order as a draft and gave its id. Call
    `request_po_approval` with that id; the desk shows the person the draft as it holds it. Never retry
    the order, take items off it, or split it into smaller orders to get under the limit: the desk

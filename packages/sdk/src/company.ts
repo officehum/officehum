@@ -8,6 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { SenderPerson } from "./audience.js";
 import {
   type ResponsibilitySource,
   type ResponsiblePerson,
@@ -38,6 +39,12 @@ export interface VerifiedSender {
   readonly origin: "internal" | "external";
   readonly channel: string;
   readonly contact: string;
+  /**
+   * The person in the office this is, when the host keeps people records and the channel proves who
+   * wrote. Who may see a record is decided from it (`./audience.ts`). It can stand beside an `external`
+   * origin, whose text stays outside data.
+   */
+  readonly person?: SenderPerson;
 }
 
 /**

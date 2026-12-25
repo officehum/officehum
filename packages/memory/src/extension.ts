@@ -72,6 +72,12 @@ export interface SavedInput {
   readonly callId: string;
 }
 
+/** What `memory_recall` is about to answer with. */
+export interface RecalledInput {
+  readonly records: readonly MemoryRecord[];
+  readonly conversationId: ConversationId;
+}
+
 /** What `memory_recall` asks a host's search for. */
 export interface SearchInput {
   /** The query's words, lowercased; never empty. */
@@ -106,6 +112,12 @@ export interface MemoryOptions {
    * retired or superseded, in this order. Omitted: the extension's own keyword match.
    */
   readonly search?: (input: SearchInput) => Promise<readonly string[]>;
+  /**
+   * Called with the records `memory_recall` found, before the agent is given them, so the host can
+   * note what the conversation now holds. When it throws, the records are not given. Omitted: nobody
+   * is told.
+   */
+  readonly onRecalled?: (input: RecalledInput) => void | Promise<void>;
   /**
    * Where the content of a save came from, read from the run's provenance: a staff member's own
    * message is `person`; a customer email, SMS, web page or peer office is `external`. Omitted, for

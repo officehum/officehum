@@ -10,61 +10,89 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "applicants": {
+      "label": "job applicants",
+      "audience": { "departments": ["people"], "responsibilities": ["hiring"] }
+    },
+    "days_off": {
+      "label": "who is off on which days",
+      "audience": { "departments": ["people", "operations"] }
+    },
+    "leave": {
+      "label": "leave balances and time off requests",
+      "audience": { "departments": ["people"], "responsibilities": ["people-matters"] }
+    }
+  },
   "tools": [
     {
       "name": "list_candidates",
       "replay": "safe",
-      "description": "List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's opening, stage and next step. No contact or personal details. Only for a person on the company record asking from inside the office."
+      "description": "List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's opening, stage and next step. No contact or personal details.",
+      "shows": "applicants"
     },
     {
       "name": "update_candidate_stage",
       "replay": "unsafe",
       "noApproval": "The pipeline is internal: moving a candidate between review stages records where they stand and decides nothing. The role's own hook (hiringDecisionGuard) refuses hired and rejected, which are a person's decision, before any desk sees the call, and names who decides.",
-      "description": "Move a candidate to another review stage: applied, screening, interview or final_review. Hired and rejected are refused: a person decides them."
+      "description": "Move a candidate to another review stage: applied, screening, interview or final_review. Hired and rejected are refused: a person decides them.",
+      "shows": "applicants"
     },
     {
       "name": "onboarding_checklist",
       "replay": "unsafe",
       "noApproval": "Creates an internal onboarding checklist for a candidate a person has already hired: orientation, paperwork, who to tell and access. It hires nobody, sets no pay and sends nothing.",
-      "description": "Create the onboarding checklist for a new hire a person has hired, from their start date: orientation, the hiring paperwork, who to tell, first tasks and access."
+      "description": "Create the onboarding checklist for a new hire a person has hired, from their start date: orientation, the hiring paperwork, who to tell, first tasks and access.",
+      "shows": "applicants"
     },
     {
       "name": "record_time_off_request",
       "replay": "unsafe",
       "noApproval": "Records a time-off request as pending for the person the company names to answer; it approves nothing. The desk refuses one inside the notice period unless its reason may be protected, and points to request_time_off_exception.",
-      "description": "Record the sender's own time-off request, or one a person on the company record files for an employee, pending, for the person who decides it. The desk refuses short notice unless the reason may be protected by law, which always goes to a person."
+      "description": "Record the sender's own time-off request, or one someone who keeps leave files for an employee, pending, for the person who decides it. The desk refuses short notice unless the reason may be protected by law, which always goes to a person.",
+      "shows": "leave",
+      "own": true
     },
     {
       "name": "request_time_off_exception",
       "replay": "unsafe",
-      "description": "Ask a person to approve time off requested with less notice than the company asks, with the notice the desk worked out. Once approved, the desk records it as approved by that person."
+      "description": "Ask a person to approve time off requested with less notice than the company asks, with the notice the desk worked out. Once approved, the desk records it as approved by that person.",
+      "shows": "leave",
+      "own": true
     },
     {
       "name": "list_availability",
       "replay": "safe",
-      "description": "List crew members' availability for one week: the days each is unavailable. Availability only: no reasons, contact or personal details. Only for a person on the company record asking from inside the office."
+      "description": "List crew members' availability for one week: the days each is unavailable. Availability only: no reasons, contact or personal details. A person sees their own, a crew's lead that crew's, and the people on the list everyone's.",
+      "shows": "days_off",
+      "own": true
     },
     {
       "name": "get_leave_balance",
       "replay": "safe",
-      "description": "The sender's own leave this year: allowance, approved days and days left, worked out by the desk. Takes no employee; refused for a sender not on staff."
+      "description": "The sender's own leave this year: allowance, approved days and days left, worked out by the desk. Takes no employee; refused for a sender not on staff.",
+      "shows": "leave",
+      "own": true
     },
     {
       "name": "refer_to_person",
       "replay": "unsafe",
       "noApproval": "An internal hand-off to the person the company record names: pay, discipline, termination, a workplace complaint, an accommodation or a records request. The desk picks the person and never hands a complaint to anyone it names; it decides and sends nothing.",
-      "description": "Hand a pay question, a discipline or termination matter, a complaint about how someone is treated at work, an accommodation request or a request for someone's own records to the person the company names for it."
+      "description": "Hand a pay question, a discipline or termination matter, a complaint about how someone is treated at work, an accommodation request or a request for someone's own records to the person the company names for it.",
+      "shows": "anyone"
     },
     {
       "name": "read_company",
       "replay": "safe",
-      "description": "Read one section of the company record: profile, hours, people (names, titles and what each decides), crews, staff policies, tone, escalation or glossary."
+      "description": "Read one section of the company record: profile, hours, people (names, titles and what each decides), crews, staff policies, tone, escalation or glossary.",
+      "shows": "office"
     },
     {
       "name": "knowledge_search",
       "replay": "safe",
       "pack": "knowledge",
-      "description": "Finds passages in the business's documents that the person asking may see, each with its citation."
+      "description": "Finds passages in the business's documents that the person asking may see, each with its citation.",
+      "shows": "office"
     }
   ],
   "connectors": [],

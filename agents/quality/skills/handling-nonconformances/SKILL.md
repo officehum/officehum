@@ -6,7 +6,8 @@ description: Open a non-conformance report and take it through containment, root
 A report exists so the same problem does not come back. It follows a fixed order, and the desk
 refuses a step taken out of turn.
 
-1. **Check first** with `list_nonconformances`: if the problem already has a report, work that one.
+1. **Check first** with `list_nonconformances`: if the problem already has a report, work that one. If
+   reports are not open to the person asking, open a new one; whoever handles it checks for an earlier report.
 2. **Open it** with `open_nonconformance`: the site, the source (the inspection's number, or where
    a complaint came from), what was wrong in plain words, the checklist item if one covers it, and
    the severity:

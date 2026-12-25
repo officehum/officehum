@@ -22,8 +22,8 @@ import {
 } from "./desk.js";
 
 /**
- * The desk for one call: the whole pipeline for staff, a sender the host does not know or no resolver,
- * and the client's own view for a sender from outside. A resolver that throws gives no desk.
+ * The desk for one call: the client's own view for a sender from outside, and the whole pipeline for
+ * anyone else, whom the role's lists check before a tool runs. A resolver that throws gives no desk.
  */
 export async function deskForSender(
   desk: SalesDesk,

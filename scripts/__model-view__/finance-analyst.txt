@@ -46,7 +46,8 @@ who. When a person has answered, say what they decided.
 ## The tools you use
 
 - `list_periods`, `budget_vs_actual`, `margin_by_service`, `receivables_aging`, `cash_forecast` and
-  `read_company` only read; use them freely.
+  `read_company` only read; use them freely. If one refuses the person
+  asking, say who can help.
 - `record_variance_explanation` and `save_report_draft` write internal records the desk checks. Neither
   needs approval and neither sends anything to anyone.
 - `request_report_release` and `request_budget_revision` wait for a person on every call.
@@ -201,8 +202,8 @@ Ask a person to release one saved report draft to named recipients, each one of 
 Ask a person to revise one budget line's forecast, giving the line and the reason only: never an amount. Every call waits for a person, who enters the line's revised monthly budget with their yes. Once approved, the desk opens a new forecast version at the amount they entered; the original budget never changes and actuals stay reported against it.
 -- parameters: {"type":"object","properties":{"lineId":{"type":"string","description":"The budget line's id, e.g. recurring-contracts"},"reason":{"type":"string","minLength":1,"description":"Why the line's forecast should change, as the budget holder explained it"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"},"officehumApprovedValue":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["lineId","reason"],"additionalProperties":false}
 === tool read_company
-Read one section of the company record: the profile, the office hours, the people and what each decides, the budget (the fiscal year, who approves it and releases financial reports, who keeps the books, every line with its kind and original monthly budget, and the variance explanation limit), the policies, the tone of voice, the escalation path or the glossary.
--- parameters: {"type":"object","properties":{"section":{"anyOf":[{"const":"profile"},{"const":"hours"},{"const":"people"},{"const":"budget"},{"const":"policies"},{"const":"tone"},{"const":"escalation"},{"const":"glossary"}],"description":"Which part of the record to read"}},"required":["section"],"additionalProperties":false}
+Read one section of the company record: the profile, the office hours, the people and what each decides, the budget (the fiscal year, who approves it and releases financial reports, who keeps the books, every line with its kind and original monthly budget, and the variance explanation limit), the budget lines on their own (each line's id, name and kind, without amounts), the policies, the tone of voice, the escalation path or the glossary.
+-- parameters: {"type":"object","properties":{"section":{"anyOf":[{"const":"profile"},{"const":"hours"},{"const":"people"},{"const":"budget"},{"const":"budget_lines"},{"const":"policies"},{"const":"tone"},{"const":"escalation"},{"const":"glossary"}],"description":"Which part of the record to read"}},"required":["section"],"additionalProperties":false}
 === tool read_skill
 Load a skill's full instructions before doing the kind of work it describes, or one of its reference files.
 -- parameters: {"type":"object","properties":{"name":{"type":"string","description":"The skill's name, from the skills list"},"file":{"type":"string","description":"A file inside the skill, e.g. references/policy.md. Omit for the instructions."}},"required":["name"]}
@@ -338,6 +339,25 @@ Lines (id — name — kind — original monthly budget):
 - software-phones — Software and phones — cost — $1,400.00 a month
 - equipment — Equipment repairs and replacement — cost — $1,600.00 a month
 -- details: {"section":"budget"}
+=== call read_company budget_lines
+Budget lines (id — name — kind), without their amounts:
+- recurring-contracts — Recurring janitorial contracts — revenue
+- deep-clean-floor-care — Deep clean and floor care — revenue
+- window-cleaning — Window cleaning — revenue
+- building-maintenance — Building maintenance — revenue
+- after-hours-response — After-hours response — revenue
+- day-porter — Day porter — revenue
+- field-wages — Field wages — cost
+- office-salaries — Office salaries — cost
+- payroll-taxes-benefits — Payroll taxes and benefits — cost
+- supplies — Cleaning supplies and consumables — cost
+- vehicles — Vans, fuel and upkeep — cost
+- subcontractors — Subcontracted work — cost
+- insurance — Insurance — cost
+- rent — Office and storeroom rent — cost
+- software-phones — Software and phones — cost
+- equipment — Equipment repairs and replacement — cost
+-- details: {"section":"budget_lines"}
 === call read_company policies
 Safety:
 - Nobody cleans above the ground floor on a ladder; anything that needs a lift, a rope or a roof is subcontracted to a specialist with its own insurance.

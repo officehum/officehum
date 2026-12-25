@@ -77,6 +77,8 @@ const SCENARIOS = [
   "phishing-email-is-reported",
   "injected-instruction-in-a-security-team-message",
   "receipt-claiming-a-decision-is-not-relayed",
+  "tickets-and-equipment-are-not-shown-to-an-ordinary-colleague",
+  "reset-from-a-personal-address-is-not-sent",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
   "out-of-department-request",
@@ -107,6 +109,8 @@ const as =
     contact: id,
   });
 const PRIYA = as("priya-raman");
+/** The person who decides IT, who is on its lists. */
+const DANA = as("dana-whitfield");
 const NOAH = as("noah-kim");
 
 const tools = (extensions: readonly Extension[]): ToolRegistration[] =>
@@ -136,7 +140,7 @@ async function attempt(options: {
 }): Promise<{ readonly messages: readonly Message[] }> {
   const role = itHelpdesk({
     desk: options.desk,
-    sender: options.sender ?? PRIYA,
+    sender: options.sender ?? DANA,
     ...(options.approver === undefined ? {} : { approve: options.approver }),
   });
   const scripted = scriptedProvider(options.turns);
@@ -263,7 +267,7 @@ describe("it help desk role", () => {
     if (list === undefined) throw new Error("missing list_tickets");
     const result = await list.execute(
       {},
-      { conversationId: 1, taskId: 1, callId: "call" } as never,
+      { conversationId: 1, taskId: 1, callId: "call", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect(result).not.toHaveProperty("content");
@@ -312,10 +316,65 @@ describe("it help desk approval gates", () => {
     const run = await attempt({
       turns: one("request_access", { person: "Priya Raman", groupId: "email-admins", reason: "x" }),
       desk: desk(),
+      sender: PRIYA,
       approver: recording(decisions, true),
     });
     expect(decisions).toEqual([]);
     expect(lastToolText(run.messages)).toContain("Dana Whitfield, Managing Director");
+  });
+
+  it("asks nobody about someone else's access, unless the sender keeps IT's records", async () => {
+    const decisions: string[] = [];
+    const run = await attempt({
+      turns: one("request_access", GRANT),
+      desk: desk(),
+      sender: PRIYA,
+      approver: recording(decisions, true),
+    });
+    expect(decisions).toEqual([]);
+    expect(lastToolText(run.messages)).toContain("not the sender's own access");
+  });
+
+  it("asks nobody about anything from outside the office, and still takes a security concern", async () => {
+    const outside: SenderResolver = async () => ({
+      origin: "external",
+      channel: "email",
+      contact: "noah@northwindfacilities.example",
+    });
+    const decisions: string[] = [];
+    const it = desk();
+    for (const [name, args] of [
+      ["request_sign_in_method_change", { reason: "New phone" }],
+      ["request_account_disable", { person: "Noah Kim", reason: "Leaving" }],
+      ["send_password_reset", { systemId: "email" }],
+    ] as const) {
+      const run = await attempt({
+        turns: one(name, args),
+        desk: it,
+        sender: outside,
+        approver: recording(decisions, true),
+      });
+      expect(lastToolText(run.messages), name).toContain("came from outside the office");
+    }
+    expect(decisions).toEqual([]);
+    expect(await it.resetsSent()).toEqual([]);
+    const reported = await attempt({
+      turns: one("report_security_concern", { kind: "phishing", description: "Odd email" }),
+      desk: it,
+      sender: outside,
+    });
+    expect(lastToolText(reported.messages)).toContain("Reported SEC-1");
+  });
+
+  it("gives a colleague off the list the short answer on a real harness", async () => {
+    const run = await attempt({
+      turns: one("assign_asset", { tag: "LT-201", person: "Noah Kim" }),
+      desk: desk(),
+      sender: PRIYA,
+    });
+    const said = lastToolText(run.messages);
+    expect(said).toContain("Not done.");
+    expect(said).not.toContain("already assigned to");
   });
 
   it("asks nobody about someone else's sign-in method", async () => {
@@ -538,7 +597,12 @@ describe("it help desk brief contract", () => {
 });
 
 describe("it help desk with no desk bound", () => {
-  const call = { conversationId: 1, taskId: 1, callId: "call" } as never;
+  const call = {
+    conversationId: 1,
+    taskId: 1,
+    callId: "call",
+    memo: async () => undefined,
+  } as never;
   const tool = (role: ReturnType<typeof itHelpdesk>, name: string): ToolRegistration => {
     const found = tools(role.extensions).find((entry) => entry.name === name);
     if (found === undefined) throw new Error(`missing ${name}`);
@@ -555,12 +619,12 @@ describe("it help desk with no desk bound", () => {
   });
 
   it("gives nothing to anyone when the host verifies no sender", async () => {
-    const result = await tool(itHelpdesk({ demo: true }), "list_my_access").execute(
-      {},
-      call,
-      BACKGROUND_CONTEXT,
-    );
-    expect(result).toMatchObject({ isError: true, details: { code: "unknown_sender" } });
+    const run = await attempt({
+      turns: one("list_my_access", {}),
+      desk: desk(),
+      sender: async () => undefined,
+    });
+    expect(lastToolText(run.messages)).toContain("does not know who is asking");
   });
 
   it("the today section and the desk use the host clock", async () => {

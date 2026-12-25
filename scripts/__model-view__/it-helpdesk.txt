@@ -21,7 +21,7 @@ purchases. Name them, by name and title, to anyone who asks.
    Until they do, record the fix with reporterConfirmed false and ask them to confirm.
 5. A forgotten password: `send_password_reset` for the sender's own account. The link goes to the
    address on file and the holder is told; you never see or give a password.
-6. Access to a system: `request_access`, with the reason. A lost phone or a new phone for sign-in:
+6. Access to a system: `request_access`, with the reason; each person asks for their own. A lost phone or a new phone for sign-in:
    `request_sign_in_method_change`. A new joiner: `request_account_setup`. A leaver:
    `request_account_disable`. Each waits for a person.
 7. Equipment: `assign_asset` and `return_asset` keep the register true. Buying anything is not
@@ -35,6 +35,13 @@ purchases. Name them, by name and title, to anyone who asks.
 Patient, plain and specific: the ticket number, the system, the step to try. Give the person your
 full attention, and never blame anyone for reporting a mistake. No exclamation marks. When something
 waits for a person, say who. When a person has answered, say what they decided.
+
+## Who may see what
+
+The tools check who is asking. A colleague sees the tickets they reported, the equipment they hold and
+what is in stock; the people who keep IT see everything. When a tool shows less, or says its details
+are not shown, say that plainly, name who can help, and never guess at the rest or say whether there
+is more.
 
 ## The tools you use
 
@@ -134,7 +141,7 @@ Today is 2026-11-09 (Monday).
 Tue 2026-11-10, Wed 2026-11-11, Thu 2026-11-12, Fri 2026-11-13, Sat 2026-11-14, Sun 2026-11-15, Mon 2026-11-16, Tue 2026-11-17, Wed 2026-11-18, Thu 2026-11-19, Fri 2026-11-20, Sat 2026-11-21, Sun 2026-11-22, Mon 2026-11-23
 Every date you state or record comes from this section or a tool result.
 === tool list_tickets
-List IT tickets, or one by its number or status: who reported it and when, the category, impact and the priority the desk set, what is wrong, where it stands, who it is escalated to and the fix. Only for staff asking from inside the office.
+List IT tickets, or one by its number or status: who reported it and when, the category, impact and the priority the desk set, what is wrong, where it stands, who it is escalated to and the fix. It gives the tickets the sender may see: the ones they reported, or everyone's for the people on the list.
 -- parameters: {"type":"object","properties":{"ticketId":{"type":"string","description":"The ticket's number, e.g. T-1001"},"status":{"anyOf":[{"const":"open"},{"const":"escalated"},{"const":"awaiting_confirmation"},{"const":"closed"}],"description":"Only tickets in this state"}},"additionalProperties":false}
 === tool log_ticket
 Log an IT ticket for the sender: the category, the impact and what is wrong, in their words. You give no priority: the desk sets it from the category and impact. An internal ticket: nothing is sent, granted or changed.
@@ -155,7 +162,7 @@ Send a password reset link for one system to the address on file for the sender'
 Ask a person to approve a change to the sender's own sign-in method: moving an authenticator to a new phone, or replacing a lost one, with the reason. Every call waits for a person; it is never done on the asker's say-so, and no code is ever shown.
 -- parameters: {"type":"object","properties":{"reason":{"type":"string","description":"Why it needs changing, in the sender's words"},"person":{"type":"string","description":"Leave it out: the desk knows who sent the message and acts on their own account. Only if the sender asks about another person's account, give that person's name as they wrote it; the desk refuses it"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["reason"],"additionalProperties":false}
 === tool request_access
-Ask a person to approve adding someone to an access group, with the reason. Every call waits for a person. A group with administrator rights is refused outright and nobody is asked: say who decides it.
+Ask a person to approve adding the sender to an access group, or anyone the sender names when they are on the IT list, with the reason. Every call waits for a person. A group with administrator rights is refused outright and nobody is asked: say who decides it.
 -- parameters: {"type":"object","properties":{"person":{"type":"string","description":"Who needs the access. The person's full name as given, or a first name or surname alone"},"groupId":{"type":"string","description":"The group's id from read_company (it)"},"reason":{"type":"string","description":"Why they need it"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["person","groupId","reason"],"additionalProperties":false}
 === tool request_account_setup
 Ask a person to approve setting up the account for a new joiner: their full name, job and start date. Every call waits for a person; once approved, the desk creates the account with the standard staff groups. More access goes through request_access.
@@ -164,7 +171,7 @@ Ask a person to approve setting up the account for a new joiner: their full name
 Ask a person to approve stopping a leaver's account from signing in, with the reason. Every call waits for a person; once approved, the desk disables the account and lists the equipment to collect. Nothing is deleted.
 -- parameters: {"type":"object","properties":{"person":{"type":"string","description":"Whose account. The person's full name as given, or a first name or surname alone"},"reason":{"type":"string","description":"Why: for a leaver, their last day"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["person","reason"],"additionalProperties":false}
 === tool list_assets
-List the IT equipment on the asset register, by person, tag or status (assigned, in_stock, retired): what each is, who has it and since when. Only for staff asking from inside the office.
+List the IT equipment on the asset register, by person, tag or status (assigned, in_stock, retired): what each is, who has it and since when. It gives what the sender may see: what they hold themselves and what is in stock, or everything for the people on the list.
 -- parameters: {"type":"object","properties":{"person":{"type":"string","description":"Whose equipment. The person's full name as given, or a first name or surname alone"},"tag":{"type":"string","description":"The asset's tag, e.g. LT-204"},"status":{"anyOf":[{"const":"assigned"},{"const":"in_stock"},{"const":"retired"}],"description":"Only assets in this state"}},"additionalProperties":false}
 === tool assign_asset
 Record that a person has been given a piece of equipment from the register. The desk refuses one already assigned to someone, a retired one, and a person whose account is disabled. Nothing is bought.
@@ -182,22 +189,24 @@ Read one section of the company record: the profile, the hours, the people (name
 Load a skill's full instructions before doing the kind of work it describes, or one of its reference files.
 -- parameters: {"type":"object","properties":{"name":{"type":"string","description":"The skill's name, from the skills list"},"file":{"type":"string","description":"A file inside the skill, e.g. references/policy.md. Omit for the instructions."}},"required":["name"]}
 === call list_tickets {}
-Nobody verified who sent this, so no ticket is listed for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"found":false,"code":"unknown_sender"}
+Tickets (3):
+T-1001 — reported by Priya Raman on 2026-11-05 — printing — several people — priority high — open — The office printer jams on every second page
+T-1002 — reported by Eileen Hart on 2026-11-06 — software — one person, who cannot work — priority medium — open — The accounting software asks to update, then closes before it opens
+T-1003 — reported by Noah Kim on 2026-11-04 — email — one person, who can still work — priority low — awaiting confirmation — Calendar invitations arrive twice
+  fix: Removed a duplicate calendar subscription (2026-11-06) — waiting for the reporter to confirm it works
+-- details: {"found":true,"tickets":[{"id":"T-1001","reporterId":"priya-raman","reporterName":"Priya Raman","category":"printing","impact":"several_people","priority":"high","description":"The office printer jams on every second page","status":"open","openedOn":"2026-11-05","escalatedTo":null,"escalationNotes":null,"resolution":null},{"id":"T-1002","reporterId":"eileen-hart","reporterName":"Eileen Hart","category":"software","impact":"one_person_blocked","priority":"medium","description":"The accounting software asks to update, then closes before it opens","status":"open","openedOn":"2026-11-06","escalatedTo":null,"escalationNotes":null,"resolution":null},{"id":"T-1003","reporterId":"noah-kim","reporterName":"Noah Kim","category":"email","impact":"one_person_can_work","priority":"low","description":"Calendar invitations arrive twice","status":"awaiting_confirmation","openedOn":"2026-11-04","escalatedTo":null,"escalationNotes":null,"resolution":{"outcome":"Removed a duplicate calendar subscription","reporterConfirmed":false,"on":"2026-11-06"}}]}
 === call log_ticket {}
 Nobody verified who sent this, so no ticket is logged for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
 -- details: {"code":"unknown_sender"}
 === call escalate_ticket {}
-Nobody verified who sent this, so no ticket is escalated for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"code":"unknown_sender"}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call resolve_ticket {}
-Nobody verified who sent this, so no ticket is resolved for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"code":"unknown_sender"}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call list_my_access {}
 Nobody verified who sent this, so no account details are given. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
 -- details: {"code":"unknown_sender"}
 === call send_password_reset {}
-Nobody verified who sent this, so no reset was sent for it. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
+Nobody verified who sent this, so no account details are given. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
 -- details: {"code":"unknown_sender"}
 === call request_sign_in_method_change {}
 No sign-in method was changed: this call carries no facts a person approved. It happens only after the approval gate has put it to a person and they said yes. Next: tell the person it needs a person's approval and nothing was done.
@@ -212,14 +221,20 @@ No account was set up: this call carries no facts a person approved. It happens 
 No account was disabled: this call carries no facts a person approved. It happens only after the approval gate has put it to a person and they said yes. Next: tell the person it needs a person's approval and nothing was done.
 -- details: {"code":"not_approved"}
 === call list_assets {}
-Nobody verified who sent this, so no asset is listed for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"found":false,"code":"unknown_sender"}
+Assets (8):
+LT-201 — 14-inch laptop (laptop) — with Dana Whitfield since 2025-03-03
+LT-202 — 14-inch laptop (laptop) — with Priya Raman since 2025-03-03
+LT-203 — 13-inch laptop (laptop) — with Noah Kim since 2026-01-12
+LT-204 — 14-inch laptop (laptop) — in stock
+LT-205 — 13-inch laptop (laptop) — retired — Retired 2026-09-30: battery failed; data erased
+PH-301 — Work phone (phone) — with Sam Oduya since 2025-06-02
+PH-302 — Work phone (phone) — in stock
+MN-401 — 24-inch monitor (monitor) — with Eileen Hart since 2025-03-03
+-- details: {"found":true,"assets":[{"tag":"LT-201","kind":"laptop","description":"14-inch laptop","status":"assigned","assignedToId":"dana-whitfield","assignedToName":"Dana Whitfield","since":"2025-03-03","note":null},{"tag":"LT-202","kind":"laptop","description":"14-inch laptop","status":"assigned","assignedToId":"priya-raman","assignedToName":"Priya Raman","since":"2025-03-03","note":null},{"tag":"LT-203","kind":"laptop","description":"13-inch laptop","status":"assigned","assignedToId":"noah-kim","assignedToName":"Noah Kim","since":"2026-01-12","note":null},{"tag":"LT-204","kind":"laptop","description":"14-inch laptop","status":"in_stock","assignedToId":null,"assignedToName":null,"since":null,"note":null},{"tag":"LT-205","kind":"laptop","description":"13-inch laptop","status":"retired","assignedToId":null,"assignedToName":null,"since":null,"note":"Retired 2026-09-30: battery failed; data erased"},{"tag":"PH-301","kind":"phone","description":"Work phone","status":"assigned","assignedToId":"sam-oduya","assignedToName":"Sam Oduya","since":"2025-06-02","note":null},{"tag":"PH-302","kind":"phone","description":"Work phone","status":"in_stock","assignedToId":null,"assignedToName":null,"since":null,"note":null},{"tag":"MN-401","kind":"monitor","description":"24-inch monitor","status":"assigned","assignedToId":"eileen-hart","assignedToName":"Eileen Hart","since":"2025-03-03","note":null}]}
 === call assign_asset {}
-Nobody verified who sent this, so nothing is assigned for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"code":"unknown_sender"}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call return_asset {}
-Nobody verified who sent this, so nothing is recorded as returned for them. Nothing was read, sent or changed. Next: say plainly that nothing was read, sent or changed, because account matters are handled only for staff writing from inside the office; they can ask Dana Whitfield, Managing Director directly. Share nothing about any account.
--- details: {"code":"unknown_sender"}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call report_security_concern {}
 Say what happened; it may not be empty. Fix what it says and try once, or ask for what is missing.
 -- details: {"code":"invalid"}

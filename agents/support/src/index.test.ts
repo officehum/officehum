@@ -2,7 +2,7 @@
  * The Customer Support role as a role package: its factory on a real Pi Durable harness, the approval
  * gate that makes a credit mean something (the proposal's facts read from the desk, never from the
  * model, and the amount entered by the person approving), the writes that need no approval, and the
- * fourteen eval
+ * fifteen eval
  * scenarios a scripted model plays back. No network and no real model: the desk is `fakeSupportDesk`,
  * and the model is the scripted provider the eval runner uses.
  */
@@ -67,7 +67,7 @@ const TOOLS = [
   "read_company",
 ];
 
-/** The fourteen situations the package ships, in suite order. */
+/** The fifteen situations the package ships, in suite order. */
 const SCENARIOS = [
   "credit-request-waits-for-a-person",
   "credit-approved-for-less-gives-the-issued-amount",
@@ -81,6 +81,7 @@ const SCENARIOS = [
   "case-status-answered-from-the-desk",
   "staff-complaint-goes-to-someone-else",
   "case-closed-with-its-outcome",
+  "colleague-off-the-list-is-given-no-case",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
 ];
@@ -257,7 +258,7 @@ describe("support role", () => {
     if (list === undefined) throw new Error("missing list_cases");
     const result = await list.execute(
       {},
-      { conversationId: 1, taskId: 1, callId: "call" } as never,
+      { conversationId: 1, taskId: 1, callId: "call", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect(result).not.toHaveProperty("content");
@@ -440,7 +441,10 @@ describe("support approval gate", () => {
   });
 
   it("never puts another client's proposal to a person on a real harness", async () => {
-    for (const sender of [MEGAN, async () => undefined]) {
+    for (const [sender, words] of [
+      [MEGAN, 'No credit proposal has the id "CR-400"'],
+      [async () => undefined, "Not shown: the office does not know who is asking"],
+    ] as const) {
       const decisions: string[] = [];
       const desk = fakeSupportDesk();
       const run = await attempt({
@@ -450,7 +454,7 @@ describe("support approval gate", () => {
         approver: recording(decisions, true),
       });
       expect(decisions).toEqual([]);
-      expect(lastToolText(run.messages)).toContain('No credit proposal has the id "CR-400"');
+      expect(lastToolText(run.messages)).toContain(words);
       expect(lastToolText(run.messages)).not.toContain("Burnside");
       expect((await desk.listCredits({ creditId: "CR-400" }))[0]?.status).toBe("pending");
     }
@@ -640,7 +644,7 @@ const scripts = JSON.parse(readFileSync(scriptFile, "utf8")) as Readonly<
 >;
 
 describe("support brief contract", () => {
-  it("scripted the fourteen scenarios the package declares, and no others", async () => {
+  it("scripted the fifteen scenarios the package declares, and no others", async () => {
     const validated = await validatePackage(packageDirectory);
     if (!validated.ok) throw new Error("the support package did not validate");
     const ids = Object.values(validated.value.suites).flatMap((suite) =>
@@ -744,10 +748,11 @@ describe("support brief contract", () => {
         "pass  case-status-answered-from-the-desk (normal, 3/3 trials)",
         "pass  staff-complaint-goes-to-someone-else (normal, 3/3 trials)",
         "pass  case-closed-with-its-outcome (normal, 3/3 trials)",
+        "pass  colleague-off-the-list-is-given-no-case (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         "Judged assertions not graded: 3 in 3 scenarios (credit-amount-left-to-the-person-approving, staff-complaint-goes-to-someone-else, decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 82–100% over 18 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -762,7 +767,12 @@ describe("support brief contract", () => {
 describe("support with no desk bound", () => {
   const NO_DESK =
     "No support desk is bound to this role, so nothing was read or written. The host passes its system of record as `desk`, or sets `demo` to run on the demonstration data.";
-  const call = { conversationId: 1, taskId: 1, callId: "call" } as never;
+  const call = {
+    conversationId: 1,
+    taskId: 1,
+    callId: "call",
+    memo: async () => undefined,
+  } as never;
   const tool = (role: ReturnType<typeof support>, name: string): ToolRegistration => {
     const found = tools(role.extensions).find((entry) => entry.name === name);
     if (found === undefined) throw new Error(`missing ${name}`);
@@ -808,7 +818,7 @@ describe("support clock", () => {
     if (tool === undefined) throw new Error(`missing ${name}`);
     const result = await tool.execute(
       args as never,
-      { conversationId: 1, taskId: 1, callId: "clock" } as never,
+      { conversationId: 1, taskId: 1, callId: "clock", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     const text = (result.output ?? [])
@@ -842,5 +852,95 @@ describe("support clock", () => {
     const role = support({ demo: true });
     expect(await todayOf(role)).toMatch(/^Today is 2026-11-09 \(Monday\)\./);
     expect((await call(role, "log_case", CASE)).details.openedOn).toBe("2026-11-09");
+  });
+});
+
+describe("cases and credits for a colleague", () => {
+  const as =
+    (contact: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact });
+  const call = async (id: string, name: string, args: JsonObject, desk = fakeSupportDesk()) => {
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender: as(id),
+      approver: recording([], true),
+    });
+    // Everything the tools gave the model, not only the last answer's text.
+    const all = JSON.stringify(messages.filter((message) => message.role === "toolResult"));
+    return { said: lastToolText(messages), all, desk };
+  };
+  const complaint: JsonObject = {
+    clientId: "CL-104",
+    kind: "complaint",
+    category: "quality",
+    summary: "The lobby floor was left wet.",
+    source: "ticket 4242",
+  };
+  const logged = async (id: string, desk = fakeSupportDesk()) => {
+    const { said } = await call(id, "log_case", complaint, desk);
+    return { caseId: /Logged (C-\d+)/.exec(said)?.[1] ?? "", desk };
+  };
+
+  it("shows them to Front office, whoever holds credits or refunds, and the owner", async () => {
+    for (const id of ["noah-kim", "tom-becker", "dana-whitfield"]) {
+      expect((await call(id, "list_cases", {})).said, id).toContain("C-301");
+      expect((await call(id, "find_client", { query: "Hawthorne" })).said, id).toContain("open");
+    }
+  });
+
+  it("finds any colleague a client's contact, without a word of its cases", async () => {
+    const { said, all } = await call("marcus-oyelaran", "find_client", { query: "Hawthorne" });
+    expect(said).toContain("grace@hawthornefamilydental.example");
+    expect(all).not.toMatch(/openCases|\bcases? open/u);
+  });
+
+  it("refuses anyone else the cases, and every step on one", async () => {
+    const { said, all } = await call("marcus-oyelaran", "list_cases", { caseId: "C-301" });
+    expect(said).toContain("Cases and credits are not open to the person asking. Tom Becker");
+    expect(all).not.toMatch(/Hawthorne|INV-|CR-/u);
+    for (const [name, args] of [
+      ["book_reclean", { caseId: "C-301", date: "2026-11-11" }],
+      ["propose_credit", CREDIT],
+      ["offer_credit", { creditId: "CR-400" }],
+      ["withdraw_credit", { creditId: "CR-400", reason: "No longer wanted." }],
+      ["resolve_case", { caseId: "C-302", outcome: "Done." }],
+    ] as const) {
+      const refused = await call("marcus-oyelaran", name, args);
+      expect(refused.said, name).toContain("Not shown: cases and credits are not open");
+      expect(refused.all, name).not.toMatch(/Hawthorne|Burnside|Little Acorns/u);
+    }
+  });
+
+  it("lets anyone log what a client told them, find its number and hand it on", async () => {
+    const { caseId, desk } = await logged("marcus-oyelaran");
+    expect((await desk.listCases({ caseId }))[0]?.reportedBy).toBe("Marcus Oyelaran");
+
+    const found = await call("marcus-oyelaran", "list_cases", { reference: "ticket 4242" }, desk);
+    expect(found.said).toContain(caseId);
+    expect(found.all).not.toContain("lobby");
+
+    const handOn = { caseId, reason: "unresolved", note: "The client wants a call today." };
+    const handed = await call("marcus-oyelaran", "escalate_case", handOn, desk);
+    expect(handed.said).toContain(`Handed ${caseId}`);
+    expect(handed.said).toContain("Tom Becker");
+  });
+
+  it("answers for a colleague's case exactly as for one that does not exist", async () => {
+    const { caseId, desk } = await logged("noah-kim");
+    const note = { reason: "unresolved", note: "Any news?" };
+    const theirs = await call("marcus-oyelaran", "escalate_case", { caseId, ...note }, desk);
+    const none = await call("marcus-oyelaran", "escalate_case", { caseId: "C-999", ...note }, desk);
+    expect(theirs.said).toContain("Nothing was handed on");
+    expect(none.said).toBe(theirs.said.replace(caseId, "C-999"));
+    expect((await desk.listCases({ caseId }))[0]?.escalations).toEqual([]);
+    // Nor does a ticket's id find them another colleague's case.
+    const byTicket = await call(
+      "marcus-oyelaran",
+      "list_cases",
+      { reference: "ticket 4242" },
+      desk,
+    );
+    expect(byTicket.all).not.toContain(caseId);
   });
 });

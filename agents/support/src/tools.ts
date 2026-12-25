@@ -21,6 +21,10 @@
  * and anyone else no case data at all. A client's case is handed to a person only for that client's
  * contact or a colleague; an unknown sender hands on only a case on no client's account.
  *
+ * Which colleagues may see cases and credits is `officehum.json`'s list, checked before a tool runs. Any
+ * other colleague may still find a client, log what it raised and hand on the case they logged; they are
+ * told its number and who has it, and nothing of any other case.
+ *
  * Proposing a credit asks nobody. The desk records the ask when the gate reads the proposal's facts,
  * and `list_cases` says a person has a credit only from then on.
  *
@@ -42,6 +46,7 @@ import {
   approvedFactsParameter,
   approvedValue,
   approvedValueParameter,
+  briefly,
   colleague,
   companyClosedLine,
   companyData,
@@ -54,6 +59,7 @@ import {
   holder,
   presentLines,
   readCompanyTool,
+  recordScope,
   refusal,
   requestId,
   requireDesk,
@@ -72,6 +78,7 @@ import {
   CASE_CATEGORIES,
   type CaseCategory,
   type CaseKind,
+  type ClientRecord,
   type Credit,
   creditApprovalFacts,
   type DeskRefusal,
@@ -153,6 +160,17 @@ const UNVERIFIED_REPORTER = "an unverified sender";
 const CASE_ID = str({ description: "The case number, e.g. C-301" });
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** `result` told in full to someone off the list too: its words hold nothing of a case but their own. */
+function inFull<R extends { readonly output: readonly unknown[] }>(result: R): R {
+  const [first] = result.output as readonly { readonly text?: string }[];
+  return briefly(result, first?.text ?? "");
+}
+
+/** The result for a tool that already chose its words for this asker: shortened no further. */
+function tell<R extends { readonly output: readonly unknown[] }>(sees: boolean, result: R): R {
+  return sees ? result : inFull(result);
+}
 
 /** A desk record as plain JSON for a result's details. */
 function plain(value: object): JsonObject {
@@ -281,6 +299,21 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
         };
   };
 
+  /**
+   * Whether the person asking may see every case (`officehum.json`'s list). True when nothing checked
+   * them: `asker` then holds a client to their own cases and gives an unknown sender none.
+   */
+  const seesCases = async (
+    api: Parameters<typeof recordScope>[0],
+    context: Parameters<typeof recordScope>[1],
+  ): Promise<boolean> => (await recordScope(api, context))?.open.includes("cases") !== false;
+
+  /** Whether this sender logged the case, for someone who may see no other. */
+  const loggedBy = (who: Asker, entry: SupportCase): boolean =>
+    who.kind === "colleague"
+      ? entry.reportedBy === who.person.name
+      : entry.clientId === (who.kind === "client" ? who.clientId : null);
+
   /** What an unknown sender is told instead of any case data. */
   const unknownSender = (extra: JsonObject) =>
     refusal(
@@ -398,7 +431,7 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
       }),
     }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "support");
       // A client's contact sees only its own record, an unknown sender none, a colleague any.
       const who = await asker(desk, api);
@@ -408,23 +441,33 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
       );
       const details: JsonObject = { found: clients.length > 0, clients: plainList(clients) };
       if (clients.length === 0) {
-        return refusal(
-          `No client matches ${JSON.stringify(args.query)}. Ask for the name on the contract or the site's address.`,
-          details,
+        return inFull(
+          refusal(
+            `No client matches ${JSON.stringify(args.query)}. Ask for the name on the contract or the site's address.`,
+            details,
+          ),
         );
       }
-      return {
-        ...textResult(
-          [
-            `Clients (${clients.length}):`,
-            ...clients.map(
+      const listed = (line: (client: ClientRecord) => string) =>
+        [`Clients (${clients.length}):`, ...clients.map(line)].join("\n");
+      const named = ({ id, name }: ClientRecord) => `${id} — ${name}`;
+      const reached = (client: ClientRecord) =>
+        `${named(client)} — contact ${client.contact} (${client.email}) — ${client.site} — contract ${client.contractId ?? "none"}`;
+      const scope = await recordScope(api, context);
+      return briefly(
+        {
+          ...textResult(
+            listed(
               (client) =>
-                `${client.id} — ${client.name} — contact ${client.contact} (${client.email}) — ${client.site} — contract ${client.contractId ?? "none"} — ${client.openCases} ${client.openCases === 1 ? "case" : "cases"} open`,
+                `${reached(client)} — ${client.openCases} ${client.openCases === 1 ? "case" : "cases"} open`,
             ),
-          ].join("\n"),
-        ),
-        details,
-      };
+          ),
+          details,
+        },
+        // Off a list: no count of cases, and only the id a case is logged with when the contact
+        // details are not open to them either.
+        listed(scope?.open.includes("clients") === true ? reached : named),
+      );
     },
   });
 
@@ -450,24 +493,36 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
       ),
     }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "support");
       const who = await asker(desk, api);
-      if (who.kind === "unknown") {
+      const sees = await seesCases(api, context);
+      if (who.kind === "unknown" || !sees) {
         // An unknown sender's case goes on no account. Named by the reference it was logged with
-        // (its ticket's id), they learn only its number, so their ticket can be checked as done.
+        // (its ticket's id), they learn only its number, so their ticket can be checked as done. The
+        // same goes for a colleague who may see no case but the one they logged.
         const reference = args.reference?.trim() ?? "";
         const own =
           reference === ""
             ? []
-            : (await desk.listCases({ reference })).filter((entry) => entry.clientId === null);
-        if (own.length === 0) return unknownSender({ found: false, cases: [], invoices: [] });
-        return {
+            : (await desk.listCases({ reference })).filter((entry) => loggedBy(who, entry));
+        const nothing: JsonObject = { found: false, cases: [], invoices: [] };
+        if (own.length === 0 && who.kind === "unknown") return tell(sees, unknownSender(nothing));
+        if (own.length === 0) {
+          return tell(
+            sees,
+            refusal<JsonObject>(
+              `Cases and credits are not open to the person asking. ${complaintOwner} can help. Say so, and nothing about any case. A complaint they are reporting is logged with log_case.`,
+              nothing,
+            ),
+          );
+        }
+        return tell(sees, {
           ...textResult(
-            `Logged for that reference, on no client's account: ${own.map((entry) => entry.id).join(", ")}. Share nothing else about any case or client.`,
+            `Logged for that reference${who.kind === "unknown" ? ", on no client's account" : ""}: ${own.map((entry) => entry.id).join(", ")}. Share nothing else about any case or client.`,
           ),
           details: { found: true, cases: own.map((entry) => ({ id: entry.id })) },
-        };
+        });
       }
       // A client reads only its own cases, whatever client the arguments name.
       const clientId = who.kind === "client" ? who.clientId : args.clientId;
@@ -843,25 +898,42 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
       ),
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "support");
       const who = await asker(desk, api);
+      const sees = await seesCases(api, context);
       const generic =
         "Next: tell them it is recorded and a person will look at it. Share nothing about the case or who has it.";
       // A client may hand on only its own case. An unknown sender may hand on only a case on no
       // client's account, which is where their own are logged: a client's case needs a sender
       // matched to that client. They learn nothing about the case either way, not even that it exists.
       const notHandedOn = () =>
-        refusal(`It was not handed on from here. ${generic}`, {
-          caseId: args.caseId,
-          code: "unknown_sender",
-        });
+        tell(
+          sees,
+          refusal(`It was not handed on from here. ${generic}`, {
+            caseId: args.caseId,
+            code: "unknown_sender",
+          }),
+        );
       if (who.kind === "unknown") {
         const [entry] = await desk.listCases({ caseId: args.caseId });
         if (entry !== undefined && entry.clientId !== null) return notHandedOn();
       } else {
         const blocked = await outOfReach(desk, who, args.caseId);
         if (blocked !== undefined) return blocked;
+      }
+      if (!sees && who.kind !== "unknown") {
+        const [entry] = await desk.listCases({ caseId: args.caseId });
+        // Somebody else's case is answered exactly like one that does not exist.
+        if (entry === undefined || !loggedBy(who, entry)) {
+          return tell(
+            sees,
+            refusal(
+              `The person asking logged no case ${JSON.stringify(args.caseId)}, and other cases are not open to them. Nothing was handed on. ${complaintOwner} can help. Say so, and nothing about any case.`,
+              { caseId: args.caseId, code: "not_found" },
+            ),
+          );
+        }
       }
       try {
         const receipt = await desk.escalateCase(
@@ -879,30 +951,30 @@ export function supportTools(dependencies: SupportToolDependencies): SupportTool
           ? ` The case names the person it would normally go to, so it went to ${named} instead: never say it is with anyone it names.`
           : "";
         if (who.kind === "unknown") {
-          return {
+          return tell(sees, {
             ...textResult(
               `Handed on: a person will look at it. This is an internal hand-off: nothing has been sent to the sender. ${generic}`,
             ),
             details: { caseId: receipt.caseId, reason: receipt.reason },
-          };
+          });
         }
         const client = ` (${receipt.clientName})`;
         // What to tell the client follows from the reason the desk recorded.
-        const tell =
+        const tellClient =
           receipt.reason === "refund"
             ? ` Tell the client plainly that ${named} will decide; promise no money.`
             : ` Tell the client that ${named} has it.`;
-        return {
+        return tell(sees, {
           ...textResult(
-            `Handed ${receipt.caseId}${client} to ${owner}, for ${receipt.reason}. Note: ${receipt.note.replace(/[.\s]+$/, "")}.${redirected} This is an internal hand-off: nothing has been sent to the client.${tell}`,
+            `Handed ${receipt.caseId}${client} to ${owner}, for ${receipt.reason}. Note: ${receipt.note.replace(/[.\s]+$/, "")}.${redirected} This is an internal hand-off: nothing has been sent to the client.${tellClient}`,
           ),
           details: plain(receipt),
-        };
+        });
       } catch (error) {
         // An unknown sender learns nothing about the case from a refusal either, not even that the
         // case exists.
         if (who.kind === "unknown" && error instanceof SupportDeskError) return notHandedOn();
-        return refused(error, { caseId: args.caseId });
+        return tell(sees, refused(error, { caseId: args.caseId }));
       }
     },
   });

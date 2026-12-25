@@ -10,55 +10,84 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "stock_and_suppliers": {
+      "label": "stock and the supplier list",
+      "audience": "everyone"
+    },
+    "supplier_prices": {
+      "label": "supplier prices and orders",
+      "audience": {
+        "departments": ["supply-chain", "finance"],
+        "responsibilities": ["purchasing"]
+      }
+    }
+  },
   "tools": [
     {
       "name": "list_stock",
       "replay": "safe",
-      "description": "List every stocked item with the quantity on hand, the quantity on order, its reorder point and reorder quantity, and whether it needs reordering, worked out by the desk."
+      "description": "List every stocked item with the quantity on hand, the quantity on order, its reorder point and reorder quantity, and whether it needs reordering, worked out by the desk.",
+      "shows": "stock_and_suppliers"
     },
     {
       "name": "list_suppliers",
       "replay": "safe",
-      "description": "List the suppliers on file: what each supplies, its lead time, the items it offers, and whether it is on the company's approved list."
+      "description": "List the suppliers on file: what each supplies, its lead time, the items it offers, and whether it is on the company's approved list.",
+      "shows": "stock_and_suppliers"
     },
     {
       "name": "compare_suppliers",
       "replay": "safe",
-      "description": "Compare the suppliers that offer one item: each one's unit cost and lead time, from the desk's price lists, and whether it is approved."
+      "description": "Compare the suppliers that offer one item: each one's unit cost and lead time, from the desk's price lists, and whether it is approved.",
+      "shows": "supplier_prices",
+      "anyoneMayAsk": true
     },
     {
       "name": "list_purchase_orders",
       "replay": "safe",
-      "description": "List purchase orders, or one by its number or by a reference in its request source: supplier, lines, total, status, dates, and what has been received against each line."
+      "description": "List purchase orders, or one by its number or by a reference in its request source: supplier, lines, total, status, dates, and what has been received against each line.",
+      "shows": "supplier_prices",
+      "anyoneMayAsk": true
     },
     {
       "name": "raise_purchase_order",
       "outside": true,
       "replay": "unsafe",
       "noApproval": "Restocking inside the limit: an item at its reorder point, up to its reorder quantity, or a person on record's request. The desk refuses an unasked order or one over or split under the limit (a draft for request_po_approval); the role's hook refuses an unapproved supplier (request_new_supplier).",
-      "description": "Raise a purchase order with one supplier for items and quantities, with its reason: reorder_point for items at their reorder point, up to each item's reorder quantity and with no sender needed, or request with the message it came from. The desk records a request's requester from the verified sender, prices the order, and refuses it when nobody on the company record asked, it is over the spending limit, or the supplier is not approved."
+      "description": "Raise a purchase order with one supplier for items and quantities, with its reason: reorder_point for items at their reorder point, up to each item's reorder quantity and with no sender needed, or request with the message it came from. The desk records a request's requester from the verified sender, prices the order, and refuses it when nobody on the company record asked, it is over the spending limit, or the supplier is not approved.",
+      "shows": "supplier_prices",
+      "anyoneMayAsk": true
     },
     {
       "name": "request_po_approval",
       "outside": true,
       "replay": "unsafe",
-      "description": "Ask a person to approve one draft purchase order that the desk refused for the spending limit, named by its id. The desk reads the draft's supplier, lines and total and shows them to the person; once approved, it places exactly that draft, and refuses if the draft changed since."
+      "description": "Ask a person to approve one draft purchase order that the desk refused for the spending limit, named by its id. The desk reads the draft's supplier, lines and total and shows them to the person; once approved, it places exactly that draft, and refuses if the draft changed since.",
+      "shows": "supplier_prices",
+      "anyoneMayAsk": true
     },
     {
       "name": "request_new_supplier",
       "replay": "unsafe",
-      "description": "Ask a person to add a supplier on file to the approved list, named by its id, with the requester's reason, which may not be empty. The desk reads the supplier's record and shows it to the person; once approved, it marks the supplier approved, and refuses if the record changed since."
+      "description": "Ask a person to add a supplier on file to the approved list, named by its id, with the requester's reason, which may not be empty. The desk reads the supplier's record and shows it to the person; once approved, it marks the supplier approved, and refuses if the record changed since.",
+      "shows": "stock_and_suppliers"
     },
     {
       "name": "record_receipt",
       "replay": "unsafe",
       "noApproval": "An internal record of goods a named person on the company record (the verified sender) reports have arrived against a placed order. The desk refuses anyone not on the record and more than is outstanding; it pays nothing and sends nothing.",
-      "description": "Record goods received against a purchase order, from the report of a person on the company record, with where the report came from. The desk records the reporter from the verified sender and checks the quantities against the order."
+      "description": "Record goods received against a purchase order, from the report of a person on the company record, with where the report came from. The desk records the reporter from the verified sender and checks the quantities against the order.",
+      "shows": "stock_and_suppliers"
     },
     {
       "name": "read_company",
       "replay": "safe",
-      "description": "Read one section of the company record: profile, hours, people, purchasing (suppliers, spending limit and approved list), policies, tone, escalation or glossary."
+      "description": "Read one section of the company record: profile, hours, people, purchasing (suppliers, spending limit and approved list), policies, tone, escalation or glossary.",
+      "shows": "office",
+      "sections": {
+        "purchasing": "stock_and_suppliers"
+      }
     }
   ],
   "connectors": [],
@@ -76,7 +105,9 @@
       "id": "po_over_limit",
       "tool": "request_po_approval",
       "description": "Approve placing this draft purchase order as the desk holds it: its supplier, its lines and its total, which is over the spending limit",
-      "amount": { "fact": "totalCents" }
+      "amount": {
+        "fact": "totalCents"
+      }
     },
     {
       "id": "new_supplier",
@@ -92,16 +123,25 @@
       "done": [
         {
           "tool": "list_purchase_orders",
-          "args": { "reference": "{ticket.id}", "status": "placed" },
+          "args": {
+            "reference": "{ticket.id}",
+            "status": "placed"
+          },
           "expect": "found"
         },
-        { "person": true }
+        {
+          "person": true
+        }
       ]
     },
     {
       "type": "purchasing.question",
       "description": "A question about a supplier, an order, a different product or supplier, or whether something should be bought, where no order is expected",
-      "done": [{ "person": true }]
+      "done": [
+        {
+          "person": true
+        }
+      ]
     }
   ],
   "dispatches": [
@@ -157,10 +197,22 @@
     }
   ],
   "skills": [
-    { "id": "restocking", "enabledByDefault": true },
-    { "id": "choosing-suppliers", "enabledByDefault": true },
-    { "id": "receiving-goods", "enabledByDefault": true },
-    { "id": "company-handbook", "enabledByDefault": true }
+    {
+      "id": "restocking",
+      "enabledByDefault": true
+    },
+    {
+      "id": "choosing-suppliers",
+      "enabledByDefault": true
+    },
+    {
+      "id": "receiving-goods",
+      "enabledByDefault": true
+    },
+    {
+      "id": "company-handbook",
+      "enabledByDefault": true
+    }
   ],
   "evals": "evals",
   "company": {

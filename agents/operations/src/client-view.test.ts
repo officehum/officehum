@@ -23,7 +23,12 @@ const STRANGER = from("someone@elsewhere.example");
 /** A colleague's own address on an outside channel: it does not prove who typed it. */
 const SPOOF = from(company.people[0]?.email ?? "");
 
-const CALL = { conversationId: "conversation-1", taskId: "task-1", callId: "call-1" };
+const CALL = {
+  conversationId: "conversation-1",
+  taskId: "task-1",
+  callId: "call-1",
+  memo: async () => undefined,
+};
 
 /** Every other client on the demonstration schedule, by name and contract. */
 const OTHERS =
@@ -242,12 +247,8 @@ describe("an outside sender who is no client's contact", () => {
 });
 
 describe("everybody else", () => {
-  it("is answered as before: staff, an unknown sender and a role with no resolver", async () => {
-    for (const sender of [
-      from(company.people[0]?.email ?? "", "internal"),
-      async () => undefined,
-      undefined,
-    ]) {
+  it("reaches the whole schedule when nothing narrows it, and with no resolver", async () => {
+    for (const sender of [from(company.people[0]?.email ?? "", "internal"), undefined]) {
       const all = await run(fakeOperationsDesk(), sender, "listJobs", {});
       expect(all).toContain(`Jobs (${demoJobs().length}):`);
       expect(await run(fakeOperationsDesk(), sender, "listCrews", {})).toContain("hours booked");
@@ -262,7 +263,11 @@ describe("everybody else", () => {
 });
 
 describe("the schedule decision guard, for an outside sender", () => {
-  type BeforeTool = (call: object, api: object) => Promise<{ block: string } | undefined>;
+  type BeforeTool = (
+    call: object,
+    api: object,
+    context?: unknown,
+  ) => Promise<{ block: string } | undefined>;
   const guard = (sender: SenderResolver): BeforeTool =>
     (
       scheduleDecisionGuard(fakeOperationsDesk(), company, sender) as unknown as {

@@ -10,68 +10,96 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "pipeline": {
+      "label": "leads, quotes and the discount ladder",
+      "audience": {
+        "departments": ["sales"],
+        "responsibilities": ["discounts", "contract-terms"]
+      }
+    }
+  },
   "tools": [
     {
       "name": "list_leads",
       "replay": "safe",
-      "description": "List the leads in the pipeline, optionally filtered by stage or by a search on the company, contact or site."
+      "description": "List the leads in the pipeline, optionally filtered by stage or by a search on the company, contact or site.",
+      "shows": "pipeline",
+      "anyoneMayAsk": true
     },
     {
       "name": "get_quote",
       "replay": "safe",
-      "description": "Read one quote by its id: its lead, lines, subtotal, discount, total and validity; or list one client's quotes, optionally only those saved since a time"
+      "description": "Read one quote by its id: its lead, lines, subtotal, discount, total and validity; or list one client's quotes, optionally only those saved since a time",
+      "shows": "pipeline",
+      "anyoneMayAsk": true
     },
     {
       "name": "search_price_book",
       "replay": "safe",
-      "description": "Search the company's price book for a service or item, by the words a client would use. Returns each match's unit, price and minimum."
+      "description": "Search the company's price book for a service or item, by the words a client would use. Returns each match's unit, price and minimum.",
+      "shows": "anyone"
     },
     {
       "name": "create_quote",
       "replay": "unsafe",
       "skill": "quoting-from-the-price-book",
       "noApproval": "Saves a quote in the CRM and sends nothing to the client. The desk prices every line from the price book; a quote with a discount or over the limit is saved awaiting approval, not ready to send, until request_quote_approval's quote_approval says yes.",
-      "description": "Create a quote for a lead from price book items and quantities, and visits a week for a recurring per-visit line; the model gives no prices and no counts. The desk counts a recurring line's visits in a month from the company's weeks in a month, prices each line, applies any minimum and works out the total. A quote with a discount, or whose total is above the business's limit, is saved awaiting a person's approval and is not ready to send."
+      "description": "Create a quote for a lead from price book items and quantities, and visits a week for a recurring per-visit line; the model gives no prices and no counts. The desk counts a recurring line's visits in a month from the company's weeks in a month, prices each line, applies any minimum and works out the total. A quote with a discount, or whose total is above the business's limit, is saved awaiting a person's approval and is not ready to send.",
+      "shows": "pipeline",
+      "anyoneMayAsk": true
     },
     {
       "name": "request_quote_approval",
       "replay": "unsafe",
       "skill": "quoting-from-the-price-book",
-      "description": "Ask a person to approve a quote saved awaiting approval, by its id. The desk shows them its lead, lines, discount and total; once approved it is a draft ready to send."
+      "description": "Ask a person to approve a quote saved awaiting approval, by its id. The desk shows them its lead, lines, discount and total; once approved it is a draft ready to send.",
+      "shows": "pipeline",
+      "anyoneMayAsk": true
     },
     {
       "name": "log_activity",
       "replay": "unsafe",
       "noApproval": "An internal note on a lead: it is recorded in the CRM and nothing is sent to the client.",
-      "description": "Record what happened on a lead — a call, an email, a meeting or a note — so the next person knows where it got to."
+      "description": "Record what happened on a lead — a call, an email, a meeting or a note — so the next person knows where it got to.",
+      "shows": "pipeline"
     },
     {
       "name": "update_lead_stage",
       "replay": "unsafe",
       "noApproval": "An internal record in the CRM; nothing is sent to the client. The desk refuses a lead with no quote ready to send as quoted, and the role's own hook (closedDealGuard) refuses moving a closed deal, reading its stage before the CRM sees the call: a person reopens it.",
-      "description": "Move a lead to another pipeline stage (new, qualified, quoted, won or lost) with the reason, which is recorded on the lead. Won and lost are final; a person reopens a closed deal."
+      "description": "Move a lead to another pipeline stage (new, qualified, quoted, won or lost) with the reason, which is recorded on the lead. Won and lost are final; a person reopens a closed deal.",
+      "shows": "pipeline"
     },
     {
       "name": "record_quote_outcome",
       "replay": "unsafe",
       "noApproval": "An internal record in the CRM; nothing is sent to the client. The desk refuses to mark a quote awaiting approval as sent.",
-      "description": "Record that a draft quote ready to send was sent, or that a sent quote was accepted or declined, with the day it happened. It changes no lead's stage."
+      "description": "Record that a draft quote ready to send was sent, or that a sent quote was accepted or declined, with the day it happened. It changes no lead's stage.",
+      "shows": "pipeline"
     },
     {
       "name": "schedule_follow_up",
       "replay": "unsafe",
       "noApproval": "An internal task in the CRM; nothing is sent to the client.",
-      "description": "Schedule the next touch on a lead for a day, today or later, replacing the open one if there is one."
+      "description": "Schedule the next touch on a lead for a day, today or later, replacing the open one if there is one.",
+      "shows": "pipeline"
     },
     {
       "name": "pipeline_report",
       "replay": "safe",
-      "description": "Count the pipeline: leads and their estimated value by stage, and quotes and their totals by status, as the desk counts them."
+      "description": "Count the pipeline: leads and their estimated value by stage, and quotes and their totals by status, as the desk counts them.",
+      "shows": "pipeline"
     },
     {
       "name": "read_company",
       "replay": "safe",
-      "description": "Read one section of the company record: profile, hours, people, services, pricing, policies, tone, escalation or glossary."
+      "description": "Read one section of the company record: profile, hours, people, services, pricing, policies, tone, escalation or glossary.",
+      "shows": "office",
+      "sections": {
+        "policies": "pipeline"
+      },
+      "anyoneMayAsk": true
     }
   ],
   "connectors": [],
@@ -88,7 +116,9 @@
       "id": "quote_approval",
       "tool": "request_quote_approval",
       "description": "Approve this quote as the desk holds it: its lead, its lines, any discount and its total, which is discounted or above the quote limit",
-      "amount": { "fact": "totalCents" }
+      "amount": {
+        "fact": "totalCents"
+      }
     }
   ],
   "channels": ["email", "chat"],
@@ -99,21 +129,34 @@
       "done": [
         {
           "tool": "get_quote",
-          "args": { "client": "{ticket.data.client}", "createdSince": "{ticket.createdAt}" },
+          "args": {
+            "client": "{ticket.data.client}",
+            "createdSince": "{ticket.createdAt}"
+          },
           "expect": "found"
         },
-        { "person": true }
+        {
+          "person": true
+        }
       ]
     },
     {
       "type": "lead.qualify",
       "description": "Qualify a new enquiry before anything is quoted",
-      "done": [{ "person": true }]
+      "done": [
+        {
+          "person": true
+        }
+      ]
     },
     {
       "type": "pipeline.review",
       "description": "Review the pipeline and say what needs chasing",
-      "done": [{ "person": true }]
+      "done": [
+        {
+          "person": true
+        }
+      ]
     }
   ],
   "dispatches": [
@@ -153,10 +196,22 @@
     }
   ],
   "skills": [
-    { "id": "qualifying-a-lead", "enabledByDefault": true },
-    { "id": "quoting-from-the-price-book", "enabledByDefault": true },
-    { "id": "following-up", "enabledByDefault": true },
-    { "id": "company-handbook", "enabledByDefault": true }
+    {
+      "id": "qualifying-a-lead",
+      "enabledByDefault": true
+    },
+    {
+      "id": "quoting-from-the-price-book",
+      "enabledByDefault": true
+    },
+    {
+      "id": "following-up",
+      "enabledByDefault": true
+    },
+    {
+      "id": "company-handbook",
+      "enabledByDefault": true
+    }
   ],
   "evals": "evals",
   "company": {

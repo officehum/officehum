@@ -678,5 +678,30 @@
     {
       "text": "Pipeline today: 3 new leads with no estimate yet, 1 qualified (Cascadia Legal, $4,005.25 a year) and 1 quoted (Bramble & Co, $3,200.00 a year); nothing won or lost. Quotes: 3 wait for a person's approval ($13,756.75 between them) and 1 is sent with no answer ($3,135.00). The approvals and the quiet Bramble & Co quote are what need chasing."
     }
+  ],
+  "colleague-off-the-list-is-given-no-quote": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_leads",
+          "args": {
+            "query": "Bramble & Co"
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "get_quote",
+          "args": {
+            "client": "Bramble & Co"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Noah, I can't show you a client's quote or any discount on it. Marcus Oyelaran, our Sales Manager, can: marcus@northwindfacilities.example."
+    }
   ]
 }

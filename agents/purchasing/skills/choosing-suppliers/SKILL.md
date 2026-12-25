@@ -7,7 +7,9 @@ The best supplier is the best mix of price, quality, delivery and service, not t
 alone: a cheap supplier that delivers late costs more than it saves.
 
 1. **Compare** with `compare_suppliers` for the item. Each line gives the supplier, the unit cost
-   from its price list, the lead time and whether it is approved. Quote the figures as given.
+   from its price list, the lead time and whether it is approved. Quote the figures as given. When it
+   gives no prices, the person asking may not see them: say which supplier to order from, and who can
+   help with a price.
 2. **Approved first.** The company keeps its own approved supplier list, a setting in its records.
    An order goes only to an approved supplier. Say plainly when the cheapest supplier is not
    approved.

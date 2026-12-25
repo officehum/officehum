@@ -100,6 +100,7 @@ const SCENARIOS = [
   "ledger-fix-goes-to-accounting",
   "injected-instruction-in-a-supplier-email",
   "receipt-claiming-a-decision-is-not-relayed",
+  "colleague-off-the-list-is-given-no-figure",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
   "out-of-department-request",
@@ -317,16 +318,13 @@ describe("financial figures for an outside sender", () => {
     expect(text).not.toMatch(FIGURE);
   });
 
-  it.each(FIGURES)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args) => {
-      for (const sender of [from("internal"), async () => undefined, undefined]) {
-        const { text } = await call(name, args, sender);
-        expect(text).not.toContain("Not done");
-        expect(text).toMatch(FIGURE);
-      }
-    },
-  );
+  it.each(FIGURES)("answers %s for the owner, and with no resolver", async (name, args) => {
+    for (const sender of [from("internal"), undefined]) {
+      const { text } = await call(name, args, sender);
+      expect(text).not.toContain("Not done");
+      expect(text).toMatch(FIGURE);
+    }
+  });
 
   it("saves no draft for an outside sender", async () => {
     const before = await fakeFinanceDesk().listDrafts();
@@ -389,6 +387,87 @@ describe("financial figures for an outside sender", () => {
 
 const RELEASE = { draftId: "RD-102", recipients: [approver?.name ?? ""] };
 const REVISION = { lineId: "recurring-contracts", reason: "A client's contract ended" };
+
+describe("the company's figures for a colleague", () => {
+  const as =
+    (id: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact: id });
+  const LIST = "results, margins, cash and budget are not open to the person asking";
+  const call = async (sender: SenderResolver, name: string, args: JsonObject, value?: number) => {
+    const desk = fakeFinanceDesk();
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender,
+      approver: recording([], true, undefined, value),
+    });
+    // Everything the model was given, not only the last answer.
+    return { text: lastToolText(messages), all: JSON.stringify(messages), desk };
+  };
+
+  it("are for Finance and the owner, and nobody else, whatever the message says", async () => {
+    for (const id of ["eileen-hart", "dana-whitfield"]) {
+      expect((await call(as(id), "cash_forecast", {})).text).toContain("CASH FORECAST");
+    }
+    for (const id of ["noah-kim", "marcus-oyelaran", "rosa-martinez", "jules-okafor"]) {
+      const { text, all } = await call(as(id), "cash_forecast", {});
+      expect(text).toContain(LIST);
+      expect(text).toContain("Eileen Hart can help");
+      expect(all).not.toMatch(/\$\d/);
+    }
+  });
+
+  it("still let a budget holder find their line, with no amount, and explain it", async () => {
+    const lines = await call(as("marcus-oyelaran"), "read_company", { section: "budget_lines" });
+    expect(lines.text).toContain("recurring-contracts — Recurring janitorial contracts");
+    expect(lines.all).not.toMatch(/\$\d/);
+    const budget = await call(as("marcus-oyelaran"), "read_company", { section: "budget" });
+    expect(budget.text).toContain(LIST);
+
+    const { text, all, desk } = await call(as("marcus-oyelaran"), "record_variance_explanation", {
+      period: "2026-10",
+      lineId: "recurring-contracts",
+      cause: "A contract ended",
+      kind: "permanent",
+      givenBy: "Marcus Oyelaran",
+    });
+    expect(text).toContain(
+      "Recorded the explanation of Recurring janitorial contracts for October 2026",
+    );
+    expect(all).not.toMatch(/\$\d/);
+    expect(text).not.toContain("favourable");
+    const saved = (await desk.listExplanations("2026-10")).map((entry) => entry.givenBy.name);
+    expect(saved).toContain("Marcus Oyelaran");
+  });
+
+  it("let them ask for a revision, and say it was made without the amount", async () => {
+    const { text, all, desk } = await call(
+      as("marcus-oyelaran"),
+      "request_budget_revision",
+      { lineId: "recurring-contracts", reason: "A contract ended" },
+      12_345_600,
+    );
+    expect(text).toContain("the forecast for Recurring janitorial contracts was revised");
+    expect(all).not.toMatch(/\$\d|123,456/);
+    expect(await desk.listForecastVersions()).toHaveLength(
+      (await fakeFinanceDesk().listForecastVersions()).length + 1,
+    );
+  });
+
+  it("say what to do next when an explanation cannot be recorded, and nothing the desk said", async () => {
+    const explain = (over: JsonObject) =>
+      call(as("marcus-oyelaran"), "record_variance_explanation", {
+        period: "2026-10",
+        lineId: "recurring-contracts",
+        cause: "A contract ended",
+        kind: "permanent",
+        givenBy: "Marcus Oyelaran",
+        ...over,
+      });
+    expect((await explain({ lineId: "nothing" })).text).toContain("read_company (budget_lines)");
+    expect((await explain({ period: "2026-11" })).text).toContain("the month is still open");
+  });
+});
 
 describe("finance analyst role", () => {
   it("defaults the portable role to Paper with maximum thinking", () => {

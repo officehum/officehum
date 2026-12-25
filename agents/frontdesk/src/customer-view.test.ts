@@ -220,7 +220,7 @@ describe("a customer writing from outside the office", () => {
       expect(said, tool).toContain("Nothing was saved");
       expect(contacts, tool).toHaveLength(2);
     }
-    const staff = await ask(from("internal", "eileen"), "create_contact", () => ({
+    const staff = await ask(from("internal", "eileen-hart"), "create_contact", () => ({
       name: "Eve",
       email: "omar@example.com",
     }));
@@ -237,20 +237,45 @@ describe("a customer writing from outside the office", () => {
 });
 
 describe("everybody else at the Front Desk", () => {
-  it("is shown every contact and booking as before", async () => {
-    for (const sender of [from("internal", "eileen"), async () => undefined, undefined]) {
+  it("shows a colleague every contact and booking, as with no resolver", async () => {
+    for (const sender of [from("internal", "eileen-hart"), undefined]) {
       expect((await ask(sender, "list_contacts", none)).said).toMatch(/dana@.*omar@/u);
       const { said, dana, omar, unlinked } = await ask(sender, "list_bookings", none);
       for (const { id } of [dana, omar, unlinked]) expect(said).toContain(id);
     }
   });
 
+  it("shows nothing to a sender the office does not know, and asks nobody", async () => {
+    for (const sender of [from("internal", "nobody"), async () => undefined]) {
+      for (const tool of ["list_contacts", "list_bookings", "cancel_appointment"]) {
+        const { said, asked, bookings } = await ask(sender, tool, ({ omar }) =>
+          tool === "cancel_appointment" ? { id: omar } : none(),
+        );
+        expect(said, tool).toContain("Not shown: the office does not know who is asking");
+        expect(said, tool).not.toMatch(/dana|omar/iu);
+        expect(asked, tool).toEqual([]);
+        expect(bookings, tool).toHaveLength(3);
+      }
+    }
+    // The open calendar is nobody's record.
+    const free = await ask(
+      async () => undefined,
+      "check_schedule",
+      () => ({ date: "2030-01-15" }),
+    );
+    expect(free.said).not.toContain("Not shown");
+  });
+
   it("changes any booking or contact as before", async () => {
-    const canceled = await ask(from("internal", "eileen"), "cancel_appointment", ({ omar }) => ({
-      id: omar,
-    }));
+    const canceled = await ask(
+      from("internal", "eileen-hart"),
+      "cancel_appointment",
+      ({ omar }) => ({
+        id: omar,
+      }),
+    );
     expect(canceled.bookings.map(({ id }) => id)).not.toContain(canceled.omar.id);
-    const { contacts } = await ask(from("internal", "eileen"), "update_contact", () => ({
+    const { contacts } = await ask(from("internal", "eileen-hart"), "update_contact", () => ({
       id: "contact-2",
       expectedRevision: 1,
       name: "New Name",

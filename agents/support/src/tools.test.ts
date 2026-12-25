@@ -43,7 +43,12 @@ const named = (who: CompanyPerson | undefined) => `${who?.name} (${who?.title})`
 
 /** The durable identity one tool call runs under; only the ids matter to these tools. */
 const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => undefined,
+  }) as never;
 
 /** A colleague on the company record, asking from inside the office: may read any client's cases. */
 const COLLEAGUE: VerifiedSender = { origin: "internal", channel: "chat", contact: "noah-kim" };
@@ -588,7 +593,12 @@ describe("log_case", () => {
     await tools(support).logCase.execute(SAFETY, call("one"), BACKGROUND_CONTEXT);
     const second = await tools(support).logCase.execute(SAFETY, call("two"), BACKGROUND_CONTEXT);
     expect(text(second)).toContain("Logged C-307");
-    const other = { conversationId: "conversation-2", taskId: "task-1", callId: "one" } as never;
+    const other = {
+      conversationId: "conversation-2",
+      taskId: "task-1",
+      callId: "one",
+      memo: async () => undefined,
+    } as never;
     const third = await tools(support).logCase.execute(SAFETY, other, BACKGROUND_CONTEXT);
     expect(text(third)).toContain("Logged C-308");
   });

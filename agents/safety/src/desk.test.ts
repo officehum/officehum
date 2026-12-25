@@ -107,9 +107,16 @@ describe("training status", () => {
     }
   });
 
-  it("holds names, crews and courses only: nothing personal beyond them", async () => {
+  it("holds names, crews and courses, and whose record it is: nothing personal beyond them", async () => {
     const [worker] = await fakeSafetyDesk().trainingStatus({ person: "Ben Hollis" });
-    expect(Object.keys(worker ?? {}).sort()).toEqual(["courses", "crewId", "name", "workerId"]);
+    expect(Object.keys(worker ?? {}).sort()).toEqual([
+      "courses",
+      "crewId",
+      "leadPersonId",
+      "name",
+      "personId",
+      "workerId",
+    ]);
   });
 
   it("refuses an unknown person and an ambiguous one", async () => {

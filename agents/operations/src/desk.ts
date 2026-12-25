@@ -74,6 +74,8 @@ export interface CrewWeek {
   readonly crewId: string;
   readonly name: string;
   readonly members: number;
+  /** Who leads the crew, by the office's own person ids. */
+  readonly leadPersonId: string | null;
   /** Monday of the week, `YYYY-MM-DD`. */
   readonly weekStart: string;
   /** Sunday of the week, `YYYY-MM-DD`. */
@@ -549,6 +551,7 @@ export function fakeOperationsDesk(options: FakeOperationsDeskOptions = {}): Ope
       crewId: crew.id,
       name: crew.name,
       members: crew.members,
+      leadPersonId: crew.leadPersonId,
       weekStart: week.start,
       weekEnd: week.end,
       bookedHours,

@@ -4,9 +4,11 @@
  * `list_candidates`, `list_availability`, `get_leave_balance` and `read_company` only read, and none
  * of them can print a contact or personal detail: the desk returns none and the company section types
  * none. Who is asking comes from the host's verified sender (`SenderResolver`), never from an argument
- * or the message: `get_leave_balance` gives only the sender's own balance, a time-off request is
- * the sender's own unless a person on the company record files it for someone, and `list_candidates`
- * and `list_availability` answer only such a person, asking from inside the office. The writes go
+ * or the message. Who may see what is `records` and `shows` in `officehum.json`: the SDK refuses a call
+ * its asker may not make, and hands these tools who is asking (`recordScope`) where a person may see
+ * their own. Then the tool compares that with whose record the desk says it is: a leave balance is only
+ * ever their own, a day off is theirs, their crew's when they lead it, or anyone's for the people on
+ * the list, and a time-off request is theirs unless someone on the leave list files it. The writes go
  * through the desk with no approval — a stage move, an onboarding checklist, a pending time-off
  * request, a hand-off to a person — and each refusal comes back with a code the tools turn into the
  * next step. `request_time_off_exception` is the one approval-gated tool; its approval is
@@ -28,9 +30,9 @@ import { int, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
   type ApprovalFactsReader,
+  AskerMayKnowError,
   approvedFacts,
   approvedFactsParameter,
-  colleague,
   companyClosedLine,
   companyData,
   companyGlossaryText,
@@ -38,13 +40,19 @@ import {
   companyPeopleText,
   companyToneText,
   deskRefusal,
+  isTheirs,
+  mayShow,
+  outsideSenderGuard,
   presentLines,
+  type RecordScope,
   readCompanyTool,
+  recordScope,
   refusal,
   requestId,
   requireDesk,
   type SenderResolver,
   textResult,
+  type VerifiedSender,
 } from "@officehum/sdk";
 import { type CompanyFacts, peopleOwner, person, personLabel } from "./company.js";
 import {
@@ -87,6 +95,19 @@ export interface PeopleOpsToolset {
   readonly exceptionFacts: ApprovalFactsReader;
 }
 
+/** The tools that show or change the office's own records about people. */
+const PRIVATE_TOOLS: ReadonlySet<string> = new Set([
+  "list_candidates",
+  "update_candidate_stage",
+  "onboarding_checklist",
+  "list_availability",
+  "get_leave_balance",
+  "request_time_off_exception",
+]);
+
+/** The refusals of a request from outside that would show what is on record, or put it to a person. */
+const OUTSIDE_STOPS: ReadonlySet<DeskRefusal> = new Set(["duplicate", "late_notice"]);
+
 export type CompanySection =
   | "profile"
   | "hours"
@@ -103,7 +124,7 @@ const DATE = str({
 });
 
 const EMPLOYEE =
-  "Only when someone files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first";
+  "Only when someone who keeps leave files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first";
 
 const literals = <T extends string>(values: readonly T[], description: string) =>
   union(
@@ -146,12 +167,12 @@ export function HINTS(company: CompanyFacts): Record<DeskRefusal, string> {
       " Tell the employee what is already recorded and its status; do not record it again.",
     no_one_left:
       " Next: hand it to nobody it names. Tell the person plainly that you could not pass it to anyone on record who is not named in it, and that they can raise it directly with a manager they trust.",
-    unknown_sender: ` Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: ${hiring}.`,
+    unknown_sender: ` Next: tell them nothing was recorded or shared, and that they can sign in to the office and ask there, or ask the person who decides time off directly: ${hiring}.`,
     not_staff: ` Next: say time off and leave balances are for staff only, and that ${hiring} decides time off; share nothing about anyone.`,
     exception_changed:
       " Next: nothing was recorded, because the request no longer matches what the person approved. If the employee still wants it, call request_time_off_exception again with the figures above, which puts that request to a person, and tell the employee it waits for them.",
     someone_else:
-      " Next: tell the sender each employee asks for their own time off, or a person on the company record files it for them; record nothing under the sender's name instead.",
+      " Next: if the sender means themselves, call it again without employee. Otherwise tell them each employee asks for their own time off, or someone who keeps leave files it for them; record nothing under the sender's name instead.",
   };
 }
 
@@ -271,9 +292,16 @@ const COMPANY_SECTIONS: Readonly<Record<CompanySection, (company: CompanyFacts) 
 };
 
 /**
- * Builds the nine tools over one desk and one company. Every one is plain Pi Durable: they install
- * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
+ * Refuses the office's records about people to a sender from outside the office, an employee writing
+ * from their own address included: an address does not prove who is writing. In front of the approval
+ * gate, so nobody is asked to approve it. Asking for one's own time off stays open to a crew member
+ * writing from the address on their staff record: it shows them nothing, and a person decides it.
  */
+export function outsidePeopleGuard(company: CompanyFacts, sender: SenderResolver) {
+  const block = `This message came from outside the office, and an address does not prove who is writing, so nothing about anyone's leave, days off or job application is shown, recorded or asked for. Next: say so and share nothing about anyone; an employee can sign in to the office and ask there, or ask ${hiringOwner(company)}.`;
+  return outsideSenderGuard(sender, ({ name }) => (PRIVATE_TOOLS.has(name) ? block : undefined));
+}
+
 /**
  * Refuses a move to a decision stage (hired, rejected) before any desk sees it. Who is hired and who
  * is turned down is a person's decision, and the role only moves candidates between review stages.
@@ -299,13 +327,16 @@ export function hiringDecisionGuard(company: CompanyFacts): HookRegistration {
   });
 }
 
+/**
+ * Builds the nine tools over one desk and one company. Every one is plain Pi Durable: they install
+ * into any harness, and a harness with no desk builds the same tools and refuses at the point of use.
+ */
 export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleOpsToolset {
   const { company } = dependencies;
   const hints = HINTS(company);
 
-  /** A short-notice exception's request from the call's arguments, without who sent it. */
+  /** A short-notice exception's request from the call's arguments, without whose it is or who sent it. */
   const exceptionInput = (args: Readonly<Record<string, unknown>>) => ({
-    ...(typeof args.employee === "string" ? { employee: args.employee } : {}),
     startDate: String(args.startDate),
     endDate: String(args.endDate),
     reasonCategory: args.reasonCategory as ReasonCategory,
@@ -320,27 +351,38 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
   const hiring = hiringOwner(company);
 
   /**
-   * The refusal for a call on the office's records that is not a colleague's: the hiring pipeline and
-   * the crews' days off are the office's own working records, so only a person on the company record
-   * asking from inside the office reads or changes them. `undefined` when the call's sender is one.
+   * Whose time off a call is for: nobody named means the sender's own. A name counts only when the
+   * asker is on the leave list, or it is their own: a crew's lead sees the crew's days off, and files
+   * nobody's. Refused in the same words when nobody has that name, so a refusal says nothing about
+   * anyone. Someone writing from outside is never on a list, and is matched on their staff record.
    */
-  const notOffice = async (
-    api: { readonly conversationId: unknown; readonly taskId: unknown },
-    what: string,
-  ) => {
-    const sender = await from(api);
-    if (sender === undefined) {
-      return refusal(
-        `Nobody verified who sent this, so ${what}. Nothing was shared.${hints.unknown_sender}`,
-        { code: "unknown_sender", found: false },
-      );
+  const whoseTimeOff = async (
+    desk: PeopleOpsDesk,
+    named: unknown,
+    sender: VerifiedSender | undefined,
+    scope: RecordScope | undefined,
+  ): Promise<{ readonly employee?: string }> => {
+    const query = typeof named === "string" ? named.trim() : "";
+    if (query === "") return {};
+    const outside = sender?.origin === "external";
+    const listed = !outside && (scope === undefined || scope.open.includes("leave"));
+    const found = await desk.findEmployee(query).catch((error: unknown) => {
+      if (listed || !(error instanceof PeopleOpsDeskError)) throw error;
+      return undefined;
+    });
+    if (found !== undefined) {
+      const theirs = outside
+        ? (await desk.findSender(sender))?.id === found.id
+        : isTheirs(scope, { personId: found.personId });
+      if (listed || theirs) return { employee: found.id };
     }
-    if (colleague(company, sender) !== undefined) return undefined;
-    return refusal(
-      `The sender is not a person on the company record asking from inside the office, so ${what}. Nothing was shared. Next: tell them it is not something you can share, and that ${hiring} decides hiring and time off; share nothing about anyone.`,
-      { code: "not_colleague", found: false },
+    throw new PeopleOpsDeskError(
+      "someone_else",
+      `${JSON.stringify(query)} is not an employee the person asking may file time off for. Nothing was recorded.`,
     );
   };
+
+  const outsideStop = `This time off cannot be recorded from outside the office. Nothing was recorded. Next: tell them they can sign in to the office and ask there, or ask ${hiring}; say nothing about what is already booked. If the reason they gave is illness or injury, disability, pregnancy or a new child, military service, jury duty, caring for family or bereavement and you did not say so, call record_time_off_request again with that reasonCategory: short notice never refuses it.`;
 
   /** A desk refusal as the model reads it, with the next step its code names. */
   const refused = (error: unknown, extra: JsonObject) => {
@@ -363,17 +405,15 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
   const listCandidates = defineTool({
     name: "list_candidates",
     description:
-      "List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's id, name, opening, stage, start date once hired, and a note on where they stand. No contact or personal details. Only for a person on the company record asking from inside the office: anyone else is refused.",
+      "List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's id, name, opening, stage, start date once hired, and a note on where they stand. No contact or personal details.",
     parameters: obj({
       opening: opt(str({ description: "All or part of the opening's name" })),
       stage: opt(literals(STAGES, "Only candidates at this stage")),
       candidateId: opt(str({ description: "One candidate, e.g. CAND-202" })),
     }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args) => {
       const desk = requireDesk(dependencies.desk, "people");
-      const blocked = await notOffice(api, "no candidate is listed for them");
-      if (blocked !== undefined) return blocked;
       const candidates = await desk.listCandidates({
         ...(args.opening === undefined ? {} : { opening: args.opening }),
         ...(args.stage === undefined ? {} : { stage: args.stage }),
@@ -408,8 +448,6 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "people");
-      const blocked = await notOffice(api, "no candidate is moved for them");
-      if (blocked !== undefined) return blocked;
       try {
         const change = await desk.updateCandidateStage(
           { candidateId: args.candidateId, stage: args.stage },
@@ -436,8 +474,6 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
     replay: "unsafe",
     execute: async (args, api) => {
       const desk = requireDesk(dependencies.desk, "people");
-      const blocked = await notOffice(api, "no onboarding checklist is made for them");
-      if (blocked !== undefined) return blocked;
       try {
         const checklist = await desk.createOnboardingChecklist(
           { candidateId: args.candidateId },
@@ -462,7 +498,7 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
   const recordTimeOffRequest = defineTool({
     name: "record_time_off_request",
     description:
-      "Record a time-off request: the sender's own, or, when a person on the company record files it, the employee they name. It is recorded as pending for the person who decides it; nothing is approved. The desk refuses a request with less notice than the company asks unless the reason may be protected by law (illness, disability, pregnancy or a new child, military, jury duty, family care, bereavement), which is always recorded and sent to a person. It refuses a crew member filing for someone else, and a sender not on staff.",
+      "Record a time-off request: the sender's own, or, when someone who keeps leave files it, the employee they name. It is recorded as pending for the person who decides it; nothing is approved. The desk refuses a request with less notice than the company asks unless the reason may be protected by law (illness, disability, pregnancy or a new child, military, jury duty, family care, bereavement), which is always recorded and sent to a person. It refuses anyone else filing for a colleague, and a sender not on staff.",
     parameters: obj({
       employee: opt(str({ description: EMPLOYEE })),
       startDate: DATE,
@@ -472,21 +508,27 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
       reasonCategory: REASON,
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "people");
+      const sender = await from(api);
+      const outside = sender?.origin === "external";
       try {
         const entry = await desk.recordTimeOffRequest(
           {
-            ...(args.employee === undefined ? {} : { employee: args.employee }),
+            ...(await whoseTimeOff(desk, args.employee, sender, await recordScope(api, context))),
             startDate: args.startDate,
             endDate: args.endDate,
             reasonCategory: args.reasonCategory as ReasonCategory,
-            from: await from(api),
+            from: sender,
           },
           { requestId: requestId("time-off", api) },
         );
         return { ...textResult(timeOffText(entry)), details: { ...entry } };
       } catch (error) {
+        // What is already on their record is theirs to read once signed in, never at an address.
+        if (outside && error instanceof PeopleOpsDeskError && OUTSIDE_STOPS.has(error.code)) {
+          return deskRefusal(outsideStop, error.code, {});
+        }
         return refused(error, args.employee === undefined ? {} : { employee: args.employee });
       }
     },
@@ -512,7 +554,7 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
       [APPROVED_FACTS_ARG]: approvedFactsParameter(),
     }),
     replay: "unsafe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "people");
       const approved = approvedFacts(args);
       if (approved === undefined) {
@@ -530,8 +572,15 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
         );
       }
       try {
+        const sender = await from(api);
+        const whose = await whoseTimeOff(
+          desk,
+          args.employee,
+          sender,
+          await recordScope(api, context),
+        );
         const entry = await desk.requestTimeOffException(
-          { ...exceptionInput(args), from: await from(api), approved },
+          { ...exceptionInput(args), ...whose, from: sender, approved },
           { requestId: requestId("time-off-exception", api) },
         );
         return { ...textResult(timeOffText(entry)), details: { ...entry } };
@@ -545,11 +594,16 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
     const desk = requireDesk(dependencies.desk, "people");
     let facts: Awaited<ReturnType<PeopleOpsDesk["timeOffExceptionFacts"]>>;
     try {
-      facts = await desk.timeOffExceptionFacts({ ...exceptionInput(args), from: await from(call) });
+      const sender = await from(call);
+      const whose = await whoseTimeOff(desk, args.employee, sender, call.scope);
+      facts = await desk.timeOffExceptionFacts({ ...exceptionInput(args), ...whose, from: sender });
     } catch (error) {
-      // Nobody is asked about a request the desk would refuse; the model reads why, with its step.
+      // Nobody is asked about a request the desk would refuse. The asker reads why, with its step:
+      // whose it is was checked first.
       if (!(error instanceof PeopleOpsDeskError)) throw error;
-      throw new Error(`${error.message}${hints[error.code]} Nothing was put to a person.`);
+      throw new AskerMayKnowError(
+        `${error.message}${hints[error.code]} Nothing was put to a person.`,
+      );
     }
     return {
       summary: `Approve time off for ${facts.employee}, ${facts.startDate} to ${facts.endDate} (${facts.businessDays} business ${facts.businessDays === 1 ? "day" : "days"}, Monday to Friday), ${reasonWords(facts.reasonCategory)}, with ${facts.daysNotice} days' notice where the company asks for ${facts.noticeDays}`,
@@ -560,7 +614,7 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
   const listAvailability = defineTool({
     name: "list_availability",
     description:
-      "List crew members' availability for one week (Monday to Sunday): the days each one has approved time off. Availability only: no reasons, contact or personal details. Only for a person on the company record asking from inside the office: anyone else is refused.",
+      "List crew members' availability for one week (Monday to Sunday): the days each one has approved time off. Availability only: no reasons, contact or personal details. It gives the days off the sender may see: their own, their crew's when they lead it, or everyone's for the people on the list.",
     parameters: obj({
       weekOf: opt(
         str({
@@ -570,19 +624,34 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
       crewId: opt(str({ description: "Only this crew, e.g. cleaning-north" })),
     }),
     replay: "safe",
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const desk = requireDesk(dependencies.desk, "people");
-      const blocked = await notOffice(api, "nobody's availability is listed for them");
-      if (blocked !== undefined) return blocked;
       try {
-        const crews = await desk.listAvailability({
+        const scope = await recordScope(api, context);
+        const every = await desk.listAvailability({
           ...(args.weekOf === undefined ? {} : { weekOf: args.weekOf }),
           ...(args.crewId === undefined ? {} : { crewId: args.crewId }),
         });
+        const crews = every
+          .map((crew) => ({
+            ...crew,
+            members: crew.members.filter(({ personId }) =>
+              mayShow(scope, "days_off", { personId, leadPersonId: crew.leadPersonId }),
+            ),
+          }))
+          .filter((crew) => crew.members.length > 0);
+        if (crews.length === 0) {
+          return {
+            ...textResult(
+              "None of these crews' days off are the sender's own or their crew's. Say so, and nothing about anyone else's.",
+            ),
+            details: { found: false },
+          };
+        }
         return {
           ...textResult(availabilityText(crews)),
           details: {
-            found: crews.length > 0,
+            found: true,
             crews: crews.map((crew) => ({
               ...crew,
               members: crew.members.map((member) => ({
@@ -604,10 +673,16 @@ export function peopleOpsTools(dependencies: PeopleOpsToolDependencies): PeopleO
       "The sender's own leave this year: their allowance, the approved days, and the days left, worked out by the desk. It takes no employee: the desk knows who sent the message, and nobody gets another person's balance. Refused for a sender who is not on staff.",
     parameters: obj({}),
     replay: "safe",
-    execute: async (_args, api) => {
+    execute: async (_args, api, context) => {
       const desk = requireDesk(dependencies.desk, "people");
       try {
         const balance = await desk.leaveBalance({ from: await from(api) });
+        if (!isTheirs(await recordScope(api, context), { personId: balance.personId })) {
+          throw new PeopleOpsDeskError(
+            "someone_else",
+            "The leave record found is not the sender's own, so it is not shown.",
+          );
+        }
         return {
           ...textResult(balanceText(balance)),
           details: { ...balance, approved: balance.approved.map((entry) => ({ ...entry })) },

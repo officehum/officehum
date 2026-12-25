@@ -31,7 +31,7 @@ import {
 import manifest from "../officehum.json" with { type: "json" };
 import { type CompanyFacts, loadCompanyFacts } from "./company.js";
 import { DEMO_NOW, fakePayrollDesk, type PayrollDesk } from "./desk.js";
-import { enrollmentWindowGuard, payRunAskerGuard, payrollTools } from "./tools.js";
+import { enrollmentWindowGuard, outsidePayrollGuard, payrollTools } from "./tools.js";
 
 export {
   type BenefitPlanFact,
@@ -64,6 +64,7 @@ export {
   demoEnrollments,
   demoRuns,
   demoTimesheets,
+  type EmployeeMatch,
   ENROLLMENT_ACTIONS,
   type EnrollmentAction,
   type EnrollmentChange,
@@ -134,8 +135,9 @@ export interface PayrollOptions {
   readonly now?: () => Date;
   /**
    * Who each call's work came from, as the host verified it. A pay statement, a benefits summary and
-   * a benefit change are only ever the sender's own, and only office staff list timesheets or prepare
-   * and submit a pay run. Omitted: every sender is unknown, so nothing personal is given out.
+   * a benefit change are only ever the sender's own; timesheets and pay runs are for the people on
+   * their list (`records` in `officehum.json`), and a person's own timesheet for them and whoever
+   * leads their crew. Omitted: every sender is unknown, so nothing personal is given out.
    */
   readonly sender?: SenderResolver;
 }
@@ -153,26 +155,22 @@ export default function payroll(options: PayrollOptions = {}): DefinedRole {
   // overlay's value is what a life-event change is judged against and a reload needs no rebuild.
   // Before the role exists no limit resolves, and the desk then sends every such change to a person.
   let role: DefinedRole | undefined;
+  const sender: SenderResolver = options.sender ?? (async () => undefined);
   const limits = () => role?.current().limits ?? {};
-  const tools = payrollTools({
-    desk,
-    company,
-    limits,
-    ...(options.sender === undefined ? {} : { sender: options.sender }),
-  });
+  const tools = payrollTools({ desk, company, limits, sender });
   role = defineRole({
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
     now,
     // The prompt's "today" is the company's day, the same one the desk counts periods from.
     timeZone: company.hours.timezone,
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender,
+    company,
+    guards: [outsidePayrollGuard(company, sender)],
     // Outside the enrolment windows a benefit change is a person's decision: refused in front of any
     // payroll system, from the company record, the role's clock and its own limits.
-    hooks: [
-      enrollmentWindowGuard({ company, now, limits }),
-      // Only office staff prepare a pay run, whatever the payroll system would accept.
-      payRunAskerGuard(company, options.sender),
-    ],
+    hooks: [enrollmentWindowGuard({ company, now, limits })],
     tools: [
       tools.listPayPeriods,
       tools.listTimesheets,

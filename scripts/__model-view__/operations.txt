@@ -44,7 +44,8 @@ answered, say what they decided.
 
 ## The tools you use
 
-- `list_jobs`, `list_crews` and `read_company` only read; use them freely.
+- `list_jobs`, `list_crews` and `read_company` only read. When one withholds something, say
+  who can help.
 - `assign_crew` and `reschedule_job` write within limits the desk enforces. `record_callout` writes an
   internal record. None of them needs approval.
 - `request_contract_reschedule` waits for a person on every call; `request_overtime` waits for a person
@@ -189,17 +190,17 @@ cleaning-north — North cleaning crews (4 people) — 128 of 140 hours booked, 
 cleaning-central — Central cleaning crews (4 people) — 135 of 140 hours booked, 5 left
 cleaning-south — South cleaning crews (4 people) — 50 of 140 hours booked, 90 left — approved time off on 2026-11-12: not bookable those days
 maintenance — Maintenance technicians (3 people) — 83 of 120 hours booked, 37 left
--- details: {"found":true,"crews":[{"crewId":"cleaning-north","name":"North cleaning crews","members":4,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":128,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":12,"timeOff":[]},{"crewId":"cleaning-central","name":"Central cleaning crews","members":4,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":135,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":5,"timeOff":[]},{"crewId":"cleaning-south","name":"South cleaning crews","members":4,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":50,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":90,"timeOff":[{"crewId":"cleaning-south","date":"2026-11-12","note":"Two of the four cleaners on approved time off; the crew is not booked that day."}]},{"crewId":"maintenance","name":"Maintenance technicians","members":3,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":83,"weeklyHoursCap":120,"overtimeHours":0,"hoursLeft":37,"timeOff":[]}]}
+-- details: {"found":true,"crews":[{"crewId":"cleaning-north","name":"North cleaning crews","members":4,"leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":128,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":12,"timeOff":[]},{"crewId":"cleaning-central","name":"Central cleaning crews","members":4,"leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":135,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":5,"timeOff":[]},{"crewId":"cleaning-south","name":"South cleaning crews","members":4,"leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":50,"weeklyHoursCap":140,"overtimeHours":0,"hoursLeft":90,"timeOff":[{"crewId":"cleaning-south","date":"2026-11-12","note":"Two of the four cleaners on approved time off; the crew is not booked that day."}]},{"crewId":"maintenance","name":"Maintenance technicians","members":3,"leadPersonId":"sam-oduya","weekStart":"2026-11-09","weekEnd":"2026-11-15","bookedHours":83,"weeklyHoursCap":120,"overtimeHours":0,"hoursLeft":37,"timeOff":[]}]}
 === call assign_crew {}
 THROWS: Cannot read properties of undefined (reading 'trim')
 === call request_overtime {}
 Nothing was approved: this overtime request for undefined carries no facts a person approved. Overtime is recorded only after the approval gate has put it to a person and they said yes. Next: say the overtime waits for Priya Raman, Operations Manager's approval and nothing was recorded.
--- details: {"code":"not_approved"}
+-- details: {"code":"not_approved","officehumBrief":"Nothing was approved: this overtime request for undefined carries no facts a person approved. Overtime is recorded only after the approval gate has put it to a person and they said yes. Next: say the overtime waits for Priya Raman, Operations Manager's approval and nothing was recorded."}
 === call reschedule_job {}
 THROWS: Cannot read properties of undefined (reading 'trim')
 === call request_contract_reschedule {}
 Nothing was approved: this move of undefined carries no facts a person approved. A contract visit moves only after the approval gate has put it to a person and they said yes. Next: say the move waits for Priya Raman, Operations Manager's approval and nothing was moved.
--- details: {"code":"not_approved"}
+-- details: {"code":"not_approved","officehumBrief":"Nothing was approved: this move of undefined carries no facts a person approved. A contract visit moves only after the approval gate has put it to a person and they said yes. Next: say the move waits for Priya Raman, Operations Manager's approval and nothing was moved."}
 === call record_callout {}
 THROWS: Cannot read properties of undefined (reading 'trim')
 === call read_company {}
@@ -307,4 +308,4 @@ MSA: Master services agreement, the contract a recurring client signs. Dana owns
 -- details: {"section":"glossary"}
 === call request_overtime {"crewId":"cleaning-central","jobId":"J-2101","hours":7}
 Nothing was approved: this overtime request for J-2101 carries no facts a person approved. Overtime is recorded only after the approval gate has put it to a person and they said yes. Next: say the overtime waits for Priya Raman, Operations Manager's approval and nothing was recorded.
--- details: {"code":"not_approved","crewId":"cleaning-central","jobId":"J-2101"}
+-- details: {"code":"not_approved","crewId":"cleaning-central","jobId":"J-2101","officehumBrief":"Nothing was approved: this overtime request for J-2101 carries no facts a person approved. Overtime is recorded only after the approval gate has put it to a person and they said yes. Next: say the overtime waits for Priya Raman, Operations Manager's approval and nothing was recorded."}

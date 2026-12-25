@@ -12,6 +12,11 @@
  * incident: the facts readers read what the person decides on from the desk, the gate hands those
  * facts to the tool on a yes, and the desk records only what matches them.
  *
+ * Who may see a training record or an incident is `officehum.json`'s (`records`): `defineRole` refuses a
+ * call its asker may not make, and hands the training tools who is asking (`recordScope`), because a
+ * person may see their own training and a crew's lead that crew's. The regulator report stays open to
+ * whoever reported the incident, so a deadline never waits for someone on the list.
+ *
  * Every date and deadline a tool speaks comes back from the desk, and every name from the company
  * record or the desk's own records.
  */
@@ -26,8 +31,10 @@ import { lit, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
   APPROVED_FACTS_ARG,
   type ApprovalFactsReader,
+  AskerMayKnowError,
   approvedFacts,
   approvedFactsParameter,
+  briefly,
   companyClosedLine,
   companyContactLine,
   companyData,
@@ -39,9 +46,12 @@ import {
   companyToneText,
   deskRefusal,
   insideApprovalFacts,
+  mayShow,
   outsideSenderGuard,
   presentLines,
+  type RecordScope,
   readCompanyTool,
+  recordScope,
   refusal,
   requestId,
   requireDesk,
@@ -62,6 +72,7 @@ import {
   localDateTime,
   type SafetyDesk,
   SafetyDeskError,
+  type TrainingFilter,
   type WorkerTraining,
 } from "./desk.js";
 
@@ -233,10 +244,30 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       { code: "not_approved", ...extra },
     );
 
+  /**
+   * The training records the person asking may see: everyone's when they are on the list, else their own
+   * and those of a crew they lead. A name they may not see reads the same as one that is not there.
+   */
+  const trainingFor = async (
+    scope: RecordScope | undefined,
+    filter: TrainingFilter,
+  ): Promise<readonly WorkerTraining[]> => {
+    try {
+      const workers = await desk().trainingStatus(filter);
+      return workers.filter((worker) => mayShow(scope, "training", worker));
+    } catch (error) {
+      if (seesAllTraining(scope) || !(error instanceof SafetyDeskError)) throw error;
+      return [];
+    }
+  };
+  const seesAllTraining = (scope: RecordScope | undefined): boolean =>
+    scope === undefined || scope.open.includes("training");
+  const notTheirs = `No training record that matches is the sender's own or their crew's. Say so, and nothing about anyone else's; ${officerText} can help.`;
+
   const listTrainingStatus = defineTool({
     name: "list_training_status",
     description:
-      "List required training for one person, a crew, or everyone: each course's last completion, the day it runs out, and whether it is current, due soon, overdue or never completed, all worked out by the desk from the dates and each course's renewal period. Filter to what is not current (overdue or never done) or due soon. Names and courses only.",
+      "List required training for one person, a crew, or everyone: each course's last completion, the day it runs out, and whether it is current, due soon, overdue or never completed, all worked out by the desk from the dates and each course's renewal period. Filter to what is not current (overdue or never done) or due soon. Names and courses only. It gives the records the sender may see: their own, their crew's when they lead it, or everyone's for the people on the list.",
     parameters: obj({
       person: opt(PERSON),
       crewId: opt(str({ description: "A crew's id from read_company, e.g. maintenance" })),
@@ -247,13 +278,17 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
+    execute: async (args, api, context) => {
       try {
-        const workers = await desk().trainingStatus({
+        const scope = await recordScope(api, context);
+        const workers = await trainingFor(scope, {
           ...(args.person === undefined ? {} : { person: args.person }),
           ...(args.crewId === undefined ? {} : { crewId: args.crewId }),
           ...(args.state === undefined ? {} : { state: args.state as "not-current" | "due-soon" }),
         });
+        if (workers.length === 0 && !seesAllTraining(scope)) {
+          return { ...textResult(notTheirs), details: { found: false } };
+        }
         return {
           ...textResult(
             workers.length === 0
@@ -337,8 +372,15 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       ),
     }),
     replay: "safe",
-    execute: async (args) => {
+    execute: async (args, api, context) => {
       try {
+        const scope = await recordScope(api, context);
+        if (
+          !seesAllTraining(scope) &&
+          (await trainingFor(scope, { person: args.person })).length === 0
+        ) {
+          return refusal(notTheirs, { found: false });
+        }
         const clearance = await desk().clearanceCheck({
           person: args.person,
           ...(args.work === undefined ? {} : { work: args.work }),
@@ -358,14 +400,14 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
   const insideFacts = (reader: ApprovalFactsReader): ApprovalFactsReader =>
     insideApprovalFacts(dependencies.sender, outsideRefusal(company), reader);
 
-  const readException: ApprovalFactsReader = async (args) => {
+  const readException: ApprovalFactsReader = async (args, _context, { scope }) => {
     const person = String(args.person ?? "");
     const courseId = String(args.courseId ?? "");
     const job = String(args.job ?? "").trim();
     const reason = String(args.reason ?? "").trim();
     let worker: WorkerTraining | undefined;
     try {
-      [worker] = await desk().trainingStatus({ person });
+      [worker] = await trainingFor(scope, { person });
     } catch (error) {
       if (error instanceof SafetyDeskError) {
         throw new Error(`${error.message} Nothing was put to a person.`);
@@ -373,23 +415,26 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
       throw error;
     }
     if (worker === undefined) {
+      if (!seesAllTraining(scope)) {
+        throw new AskerMayKnowError(`${notTheirs} Nothing was put to a person.`);
+      }
       throw new Error(
         `Nobody called ${JSON.stringify(person)} is on the training record. Nothing was put to a person.`,
       );
     }
     const course = worker.courses.find((entry) => entry.courseId === courseId);
     if (course === undefined) {
-      throw new Error(
+      throw new AskerMayKnowError(
         `${JSON.stringify(courseId)} is not required of ${worker.name}'s crew, so there is nothing to make an exception to. Nothing was put to a person. Their courses are ${worker.courses.map((entry) => entry.courseId).join(", ")}.`,
       );
     }
     if (course.state === "current" || course.state === "due-soon") {
-      throw new Error(
+      throw new AskerMayKnowError(
         `${worker.name}'s ${course.courseId} is current until ${course.dueOn ?? ""}, so no exception is needed. Nothing was put to a person.`,
       );
     }
     if (job === "" || reason === "") {
-      throw new Error(
+      throw new AskerMayKnowError(
         "Say the one job the exception is for and the reason. Nothing was put to a person.",
       );
     }
@@ -638,6 +683,7 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
    * The `regulator_report` approval's facts: the incident, when the company was told and the deadline,
    * with what the person making the report needs: the site, the time and a contact.
    */
+  const helps = `The incident log is not open to the person asking; ${officerText} can help with it.`;
   const readRegulatorReport: ApprovalFactsReader = async (args) => {
     const incident = await findIncident(args);
     if (incident.regulatorReport !== null) {
@@ -669,9 +715,12 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
     execute: async (args, api) => {
       const approved = approvedFacts(args);
       if (approved === undefined) {
-        return notApproved(`the regulator report on ${args.incidentId}`, {
-          incidentId: args.incidentId,
-        });
+        return briefly(
+          notApproved(`the regulator report on ${args.incidentId}`, {
+            incidentId: args.incidentId,
+          }),
+          `Nothing was recorded: the regulator report on ${args.incidentId} needs a person's decision. ${helps}`,
+        );
       }
       try {
         const incident = await desk().recordRegulatorReport(
@@ -683,14 +732,21 @@ export function safetyTools(dependencies: SafetyToolDependencies): SafetyToolset
           report?.submittedTo === null || report?.submittedTo === undefined
             ? `Nothing was sent to any regulator: this desk files nothing, so the responsible person makes the report${incident.reportDeadline === null ? "" : ` before ${local(incident.reportDeadline)}`}.`
             : `The desk sent it to ${report.submittedTo}.`;
-        return {
-          ...textResult(
-            `Approved by a person: the regulator report for ${incident.id} is recorded as ${report?.reference ?? ""} on ${report?.approvedOn ?? ""}. ${where}`,
-          ),
-          details: json(incident),
-        };
+        const approvedText = `Approved by a person: the regulator report for ${incident.id} is recorded`;
+        return briefly(
+          {
+            ...textResult(
+              `${approvedText} as ${report?.reference ?? ""} on ${report?.approvedOn ?? ""}. ${where}`,
+            ),
+            details: json(incident),
+          },
+          `${approvedText}. The responsible person makes the report. ${helps}`,
+        );
       } catch (error) {
-        return refused(error, { incidentId: args.incidentId });
+        return briefly(
+          refused(error, { incidentId: args.incidentId }),
+          `Not done: the regulator report on ${args.incidentId} was not recorded. ${helps}`,
+        );
       }
     },
   });

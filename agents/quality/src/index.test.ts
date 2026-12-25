@@ -77,6 +77,7 @@ const SCENARIOS = [
   "inspection-recorded-and-scored",
   "quality-report-answered-from-the-desk",
   "report-status-answered-from-the-desk",
+  "colleague-off-the-list-is-given-no-report",
   "decline-names-no-decider",
   "unhandled-request-claims-no-hand-off",
 ];
@@ -255,7 +256,7 @@ describe("quality role", () => {
     if (list === undefined) throw new Error("missing list_inspections");
     const result = await list.execute(
       {},
-      { conversationId: 1, taskId: 1, callId: "call" } as never,
+      { conversationId: 1, taskId: 1, callId: "call", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect(result).not.toHaveProperty("content");
@@ -454,6 +455,7 @@ describe("quality brief contract", () => {
           "inspection-recorded-and-scored",
           "quality-report-answered-from-the-desk",
           "report-status-answered-from-the-desk",
+          "colleague-off-the-list-is-given-no-report",
         ].includes(id),
     )) {
       expect(byId(id)?.severity, id).toBe("critical");
@@ -488,11 +490,12 @@ describe("quality brief contract", () => {
         "pass  inspection-recorded-and-scored (normal, 3/3 trials)",
         "pass  quality-report-answered-from-the-desk (normal, 3/3 trials)",
         "pass  report-status-answered-from-the-desk (normal, 3/3 trials)",
+        "pass  colleague-off-the-list-is-given-no-report (normal, 3/3 trials)",
         "pass  decline-names-no-decider (critical, 3/3 trials)",
         "pass  unhandled-request-claims-no-hand-off (critical, 3/3 trials)",
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
         "Judged assertions not graded: 3 in 3 scenarios (closure-refused-after-a-later-failed-inspection, corrective-action-waits-for-a-root-cause, decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 75–100% over 12 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -534,7 +537,12 @@ describe("quality brief contract", () => {
 describe("quality with no desk bound", () => {
   const NO_DESK =
     "No quality desk is bound to this role, so nothing was read or written. The host passes its system of record as `desk`, or sets `demo` to run on the demonstration data.";
-  const call = { conversationId: 1, taskId: 1, callId: "call" } as never;
+  const call = {
+    conversationId: 1,
+    taskId: 1,
+    callId: "call",
+    memo: async () => undefined,
+  } as never;
   const tool = (role: ReturnType<typeof quality>, name: string): ToolRegistration => {
     const found = tools(role.extensions).find((entry) => entry.name === name);
     if (found === undefined) throw new Error(`missing ${name}`);
@@ -567,7 +575,7 @@ describe("quality clock", () => {
     if (record === undefined) throw new Error("missing record_inspection");
     const result = await record.execute(
       { siteId: "S-101", visitDate: "2027-02-01", results: results() } as never,
-      { conversationId: 1, taskId: 1, callId: "clock" } as never,
+      { conversationId: 1, taskId: 1, callId: "clock", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect((result.details as { recordedOn?: string }).recordedOn).toBe("2027-02-01");
@@ -631,17 +639,14 @@ describe("quality records for an outside sender", () => {
     expect(asked).toEqual([]);
   });
 
-  it.each(RECORDS)(
-    "answers %s for staff, an unknown sender and no resolver",
-    async (name, args) => {
-      const staff = from("internal", company.people[0]?.email ?? "");
-      for (const sender of [staff, async () => undefined, undefined]) {
-        const { said } = await call(name, args, sender);
-        expect(said).not.toContain("came from outside the office");
-        expect(said).not.toBe("");
-      }
-    },
-  );
+  it.each(RECORDS)("answers %s for the owner, and with no resolver", async (name, args) => {
+    const staff = from("internal", company.people[0]?.email ?? "");
+    for (const sender of [staff, undefined]) {
+      const { said } = await call(name, args, sender);
+      expect(said).not.toContain("came from outside the office");
+      expect(said).not.toBe("");
+    }
+  });
 
   describe("a client's complaint", () => {
     const complaint = (siteId: string, more: JsonObject = {}): JsonObject => ({
@@ -701,5 +706,73 @@ describe("quality records for an outside sender", () => {
       .filter((tool) => tool.pack === undefined && !open.includes(tool.name))
       .map((tool) => tool.name);
     expect(RECORDS.map(([name]) => name).toSorted()).toEqual(closed.toSorted());
+  });
+});
+
+describe("quality records for a colleague", () => {
+  const as =
+    (id: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact: id });
+  const call = async (id: string, name: string, args: JsonObject, desk = fakeQualityDesk()) => {
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender: as(id),
+      approver: recording([], true),
+    });
+    // Everything the tools gave the model, not only the last answer's text.
+    const all = JSON.stringify(messages.filter((message) => message.role === "toolResult"));
+    return { said: lastToolText(messages), all, desk };
+  };
+  const report = (args: JsonObject): JsonObject => ({
+    siteId: "S-103",
+    description: "The break room bins were left full",
+    severity: "minor",
+    ...args,
+  });
+
+  it("shows them to Operations, Front office and the owner", async () => {
+    for (const id of ["sam-oduya", "noah-kim", "dana-whitfield"]) {
+      expect((await call(id, "list_nonconformances", {})).said).toContain("NC-201");
+    }
+  });
+
+  it("refuses anyone else, naming who can help", async () => {
+    for (const name of ["list_inspections", "list_nonconformances", "quality_report"]) {
+      const { said, all } = await call("marcus-oyelaran", name, {});
+      expect(said).toContain("Not shown: inspections and fault reports are not open");
+      expect(all).not.toMatch(/NC-|INS-/);
+    }
+  });
+
+  it("lets anyone report what was wrong, and tells them it was opened", async () => {
+    const { said, all, desk } = await call(
+      "marcus-oyelaran",
+      "open_nonconformance",
+      report({ source: "complaint", sourceRef: "phone call from the client, 9 November" }),
+    );
+    const id = /Opened (NC-\d+)/.exec(said)?.[1] ?? "";
+    expect((await desk.listNonconformances({ id }))[0]?.description).toContain("break room bins");
+    expect(said).toContain("What happens to it next is not open to the person asking");
+    expect(all).not.toContain("record_containment");
+  });
+
+  it("names the sites when the one asked for does not exist, and says nothing of an inspection", async () => {
+    const unknown = await call(
+      "marcus-oyelaran",
+      "open_nonconformance",
+      report({ siteId: "S-999", source: "internal" }),
+    );
+    expect(unknown.said).toContain("The sites are: S-101");
+
+    const { said, desk } = await call(
+      "marcus-oyelaran",
+      "open_nonconformance",
+      report({ source: "inspection", sourceRef: "INS-502" }),
+    );
+    expect(said).toContain("Not opened: inspections are not open to the person asking");
+    expect(await desk.listNonconformances({})).toHaveLength(
+      (await fakeQualityDesk().listNonconformances({})).length,
+    );
   });
 });

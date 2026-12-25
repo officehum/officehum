@@ -21,7 +21,12 @@ const NOW = new Date("2026-11-09T15:00:00.000Z");
 
 /** The durable identity one tool call runs under; only the ids matter to these tools. */
 const call = (callId: string) =>
-  ({ conversationId: "conversation-1", taskId: "task-1", callId }) as never;
+  ({
+    conversationId: "conversation-1",
+    taskId: "task-1",
+    callId,
+    memo: async () => undefined,
+  }) as never;
 
 const tools = (desk: OperationsDesk | undefined): OperationsToolset =>
   operationsTools({ desk, company });
@@ -113,9 +118,12 @@ describe("list_crews", () => {
 
 describe("the schedule decision guard", () => {
   type BeforeTool = (call: { name: string; arguments: object }) => Promise<unknown>;
-  const beforeTool = (people: OperationsDesk | undefined): BeforeTool =>
-    (scheduleDecisionGuard(people, company) as unknown as { handlers: { beforeTool: BeforeTool } })
-      .handlers.beforeTool;
+  const beforeTool = (people: OperationsDesk | undefined): BeforeTool => {
+    const guard = scheduleDecisionGuard(people, company) as unknown as {
+      handlers: { beforeTool: (call: object, api: object) => Promise<unknown> };
+    };
+    return (call) => guard.handlers.beforeTool(call, { memo: async () => undefined });
+  };
 
   it("blocks each decision with the desk's words, the same on a replay and after a restart", async () => {
     for (const [name, args, words] of [

@@ -8,6 +8,7 @@
  * one exit-code convention.
  */
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { createModels } from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
@@ -29,6 +30,7 @@ import {
 import { type EvalOffice, runEvalCommand } from "./eval.js";
 import { JUDGE_CHECK_USAGE, runJudgeCheckCommand } from "./judge-check.js";
 import { loweredLines } from "./lowered.js";
+import { PLANTED_EMAIL_USAGE, runPlantedEmailCommand } from "./planted-email.js";
 import {
   deskBanner,
   operatorSender,
@@ -51,6 +53,11 @@ export interface CliIo {
   /** Reads one terminal line, for the interactive `run` command. Absent means no line input. */
   readLine?(prompt: string): Promise<string | undefined>;
 }
+
+/** This package's own version, which a release moves in `package.json` alone. */
+const { version: VERSION } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
 
 let activeSession: { close(): Promise<void> } | undefined;
 
@@ -92,6 +99,7 @@ const USAGE = `Usage:
     (exits 0 passed, 1 failed, 3 incomplete: the model provider did not complete a trial; repeat the run)
   ${JUDGE_CHECK_USAGE}
   officehum verify-role ROLE_DIR [--online]
+  ${PLANTED_EMAIL_USAGE}
   officehum review list [--state DIR]
   officehum review show [--state DIR] --review REVIEW_ID
   officehum review decide [--state DIR] --review REVIEW_ID --verdict approve|deny --by NAME [--approval ID]
@@ -302,7 +310,7 @@ export async function runCli(
   const usage = extension?.usage ?? USAGE;
   try {
     if (args.length === 1 && (args[0] === "--version" || args[0] === "-v")) {
-      io.output(`officehum 0.0.0 (Pi Durable ${PI_DURABLE_VERSION})`);
+      io.output(`officehum ${VERSION} (Pi Durable ${PI_DURABLE_VERSION})`);
       return 0;
     }
     const [command, ...rest] = args;
@@ -312,6 +320,7 @@ export async function runCli(
     if (command === "judge-check")
       return await runJudgeCheckCommand(rest, io, dependencies, extension?.eval?.judge);
     if (command === "verify-role") return await runVerifyRoleCommand(rest, io, dependencies);
+    if (command === "planted-email") return await runPlantedEmailCommand(rest, io, dependencies);
     const hosted = command === undefined ? undefined : extension?.commands[command];
     if (hosted !== undefined) {
       // Long-running commands register what Ctrl-C closes.

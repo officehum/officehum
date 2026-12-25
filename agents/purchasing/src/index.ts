@@ -126,8 +126,10 @@ export interface PurchasingOptions {
   /**
    * Who each call's work came from, as the host verified it. An order's requester and a delivery's
    * reporter are the person on the company record it names, and a sender who wrote from outside the
-   * office can start no purchase order. Omitted: every sender is unknown, so a requested order and a
-   * receipt are both refused, and a reorder is raised as it always has been.
+   * office can start no purchase order. A colleague off a record's list (`records` in
+   * `officehum.json`) may still order and is given no price, and a sender nobody knows is refused.
+   * Omitted: nothing checks who asks, a requested order and a receipt are both refused, and a reorder
+   * is raised.
    */
   readonly sender?: SenderResolver;
 }
@@ -159,6 +161,9 @@ export default function purchasing(options: PurchasingOptions = {}): DefinedRole
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
     now,
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender: options.sender,
+    company,
     // "Today" in the prompt is the company's own day, as it is on the desk, not UTC's.
     timeZone: company.hours.timezone,
     tools: [

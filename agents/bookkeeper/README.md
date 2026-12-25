@@ -58,9 +58,15 @@ const role = bookkeeper({
   `reconcile_summary` would hand it the business's own supplier bills and bank balances. So would the
   receipts and refusals of `send_invoice`, `send_reminder`, `record_vendor_bill` and
   `pay_vendor_bill`, so an outside sender's call to those is refused too, before a person is asked to
-  approve it. The refusal names the person who owns billing. Staff, a sender the host does not know, and a role given no `sender`
-  (a standalone harness) are answered as before, so there the billing-questions skill is what keeps
-  a refund claim from being answered with the invoice.
+  approve it. The refusal names the person who owns billing.
+  A colleague is shown only the records whose list they are on (`records` in `officehum.json`, which a
+  business may change): customer invoices are for Finance, the front office and whoever holds billing;
+  supplier bills are for Finance, supply chain, and whoever holds billing or purchasing; bank balances
+  and payments, and the data tools, are for Finance and whoever holds billing. Paying a bill needs both
+  of the last two. The owner sees them all. Anyone else is refused before a person is asked to approve
+  anything, and told who can help, and so is a sender the host does not know. A role given no `sender`
+  (a standalone harness) checks nobody, so there the billing-questions skill is what keeps a refund
+  claim from being answered with the invoice.
 - **`approve`** decides the gated actions. Gated actions are blocked unless one is supplied: with no
   approver, creating an invoice over the limit, sending to another address, sending a final notice
   and paying any supplier bill are all refused. Office Hum's `officehum run` supplies a terminal
@@ -153,8 +159,8 @@ arguments and wait for `y`/`n`. An embedding host that builds the role itself pa
 The scenarios live in `evals/situations.json`, with the refund, repayment, bank-detail change and
 major unmatched item hand-offs written both ways: `evals/bare.json` (bare runs only: no hand-off tool, so nothing is passed on) and
 a hand-off a host with a board runs (it routes `finance.review` to Eileen Hart, so the request is
-handed on; that suite is the host's, not this package's). The bare scenarios name no sender, so they
-measure the skill alone. The turns a scripted model plays back for them are in `evals.smoke.json` (beside `evals/`, not inside it: every `.json` in `evals/` is read as an eval
+handed on; that suite is the host's, not this package's). Every scenario
+that reads the books names a colleague on the list for them, and one names a colleague who is on none. The turns a scripted model plays back for them are in `evals.smoke.json` (beside `evals/`, not inside it: every `.json` in `evals/` is read as an eval
 suite). `officehum eval` installs only the role's own extensions on a fresh in-memory Pi Durable
 harness, so a role that needs Office Hum fails here:
 
@@ -393,7 +399,7 @@ scope, so the marker belongs to the conversation's run, like the record of the s
 | `src/company.ts` | The generated company facts this role reads: suppliers, catalogue, people |
 | `src/collections.ts` | The `bookkeeper.collections` ledger: the stages sent, and the dispute marker a person owns |
 | `src/collections.test.ts` | The ledger: a repeated run, a restart, a kill mid-send, a dispute, and the cadence from limits |
-| `evals/situations.json` | Seventeen eval scenarios that run in both modes |
+| `evals/situations.json` | Eighteen eval scenarios that run in both modes |
 | `evals/bare.json` | The four hand-offs with no hand-off tool (bare runs only) |
 | `evals.smoke.json` | The turns `--model scripted` plays back for them |
 | `skills/` | `invoicing`, `collections`, `billing-questions`, `paying-suppliers`, `month-end-close` and `answering-from-spreadsheets`, plus the generated `company-handbook` |

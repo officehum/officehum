@@ -126,9 +126,10 @@ export interface SupportOptions {
    */
   readonly now?: () => Date;
   /**
-   * Who each call's work came from, as the host verified it. A colleague on the company record may
-   * read any client's cases, a client's contact on the desk only their own. Omitted: every sender is
-   * unknown, so no case data is given out and a case can only be logged and handed to a person.
+   * Who each call's work came from, as the host verified it. A colleague on the list for cases may read
+   * any client's, a client's contact on the desk only their own; any other colleague may log a case and
+   * hand on the one they logged. Omitted: every sender is unknown, so no case data is given out and a
+   * case can only be logged and handed to a person.
    */
   readonly sender?: SenderResolver;
 }
@@ -195,6 +196,8 @@ export default function support(options: SupportOptions = {}): DefinedRole {
     // A decline (or an expired request) withdraws the proposal the person saw, once per call, so the
     // case no longer waits on it whether or not the model remembers to record it.
     approvalDeclined: { any_credit: tools.creditDeclined },
+    sender: options.sender,
+    company,
     ...(options.overlays === undefined ? {} : { overlays: options.overlays }),
     ...(options.approve === undefined ? {} : { approve: options.approve }),
   });

@@ -32,6 +32,7 @@ import {
   type ApprovalFactsReader,
   approvedFacts,
   approvedFactsParameter,
+  briefly,
   companyAddressText,
   companyData,
   companyGlossaryText,
@@ -267,6 +268,42 @@ function quoteLine(quote: Quote): string {
   return `- ${quote.id} — ${statusText(quote)} — issued ${quote.issuedOn} — total ${money(quote.totalCents)} — saved ${quote.createdAt}`;
 }
 
+/**
+ * Where a quote stands, for a colleague who may ask for one and may not see it: nothing of its client.
+ * `kept` closes each short answer with what it leaves out, and who has it.
+ */
+function quoteBrief(quote: Pick<Quote, "id" | "status">, kept: string): string {
+  const stands: Record<Quote["status"], string> = {
+    awaiting_approval: "is waiting for a person's approval and is not ready to send",
+    draft: "is ready to send",
+    sent: "has gone to the client",
+    accepted: "has gone to the client",
+    declined: "has gone to the client",
+  };
+  return `Quote ${quote.id} ${stands[quote.status]}. ${kept}`;
+}
+
+/**
+ * A lead for that colleague: only the one they named, by its id or its company's whole name, so a guess
+ * lists nobody.
+ */
+function leadBrief(leads: readonly Lead[], query: string | undefined, kept: string): string {
+  const wanted = query?.trim().toLowerCase() ?? "";
+  const lead = leads.find(
+    ({ id, company }) => id.toLowerCase() === wanted || company.toLowerCase() === wanted,
+  );
+  return lead === undefined
+    ? `No lead has exactly that name or id. Next: ask for the client's full company name, or say who can help. ${kept}`
+    : `${JSON.stringify(query?.trim())} is lead ${lead.id}: quote it with create_quote. ${kept}`;
+}
+
+/** What that colleague is told of a refusal: the desk's words only when they are about the request. */
+function refusalBrief(error: SalesDeskError, kept: string): string {
+  return error.code === "invalid"
+    ? `Not done. ${error.message}`
+    : `Not done: nothing the person asking may ask about matches that. Next: find the client with list_leads, by their full company name. ${kept}`;
+}
+
 /** A waiting quote, for a sender who may be told only that it waits: no price, discount or limit. */
 function waitingText(quote: Quote): string {
   return `Quote ${quote.id} for ${quote.leadName} (${quote.leadId}) is waiting for a person's approval, so it has no price to give yet. Tell the client it is being prepared, and no figure or discount.`;
@@ -474,6 +511,9 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     return names.length === 0 ? "the person who approves quotes" : names.join(" and ");
   };
 
+  /** Closes a short answer: what it leaves out, and who has it. */
+  const kept = `Leads, prices and discounts are not open to the person asking; ${approversOf(["discount"])} can help with them.`;
+
   /** What create_quote says about a quote that waits: saved, not ready, why, and the next call. */
   const awaitingReceipt = (quote: Quote): string =>
     [
@@ -516,17 +556,24 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
         if (!(error instanceof SalesDeskError)) throw error;
         return refusal(error.message, { found: false, leads: [] });
       }
+      const brief = leadBrief(leads, args.query, kept);
       const details = { found: leads.length > 0, leads: leads.map(leadDetails) };
       if (leads.length === 0) {
-        return refusal(
-          "No lead matches that. Try another spelling, a part of the company name, or no filter to see the whole pipeline.",
-          details,
+        return briefly(
+          refusal(
+            "No lead matches that. Try another spelling, a part of the company name, or no filter to see the whole pipeline.",
+            details,
+          ),
+          brief,
         );
       }
-      return {
-        ...textResult([`Leads (${leads.length}):`, ...leads.map(leadLine)].join("\n")),
-        details,
-      };
+      return briefly(
+        {
+          ...textResult([`Leads (${leads.length}):`, ...leads.map(leadLine)].join("\n")),
+          details,
+        },
+        brief,
+      );
     },
   });
 
@@ -615,7 +662,10 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
     execute: async (args, api) => {
       const desk = await deskFor(api);
       if (args.client !== undefined && args.quoteId === undefined) {
-        return clientQuotes(desk, api, args.client, args.createdSince);
+        return briefly(
+          await clientQuotes(desk, api, args.client, args.createdSince),
+          `A client's quotes are not listed for the person asking. ${kept}`,
+        );
       }
       if (args.quoteId === undefined || args.client !== undefined) {
         return refusal(
@@ -637,13 +687,16 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
             details: { found: true, ...waitingDetails(quote) },
           };
         }
-        return {
-          ...textResult(quoteDetail(quote)),
-          details: { found: true, ...quoteDetails(quote) },
-        };
+        return briefly(
+          { ...textResult(quoteDetail(quote)), details: { found: true, ...quoteDetails(quote) } },
+          quoteBrief(quote, kept),
+        );
       } catch (error) {
         if (!(error instanceof SalesDeskError)) throw error;
-        return refusal(error.message, { found: false, id: args.quoteId });
+        return briefly(
+          refusal(error.message, { found: false, id: args.quoteId }),
+          `No quote by that id is open to the person asking. ${kept}`,
+        );
       }
     },
   });
@@ -768,14 +821,23 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
             details: waitingDetails(quote),
           };
         }
-        const receipt =
-          quote.status === "awaiting_approval"
-            ? awaitingReceipt(quote)
-            : quoteReceipt(quote, "Created draft quote");
-        return { ...textResult(receipt), details: quoteDetails(quote) };
+        const waits = quote.status === "awaiting_approval";
+        const next = ` Next: call request_quote_approval with quoteId ${quote.id}, which asks ${approversOf(quote.approvalReasons)}.`;
+        return briefly(
+          {
+            ...textResult(
+              waits ? awaitingReceipt(quote) : quoteReceipt(quote, "Created draft quote"),
+            ),
+            details: quoteDetails(quote),
+          },
+          `Saved. ${quoteBrief(quote, kept)}${waits ? next : ""}`,
+        );
       } catch (error) {
         if (!(error instanceof SalesDeskError)) throw error;
-        return refusal(error.message, { id: null, leadId: args.leadId });
+        return briefly(
+          refusal(error.message, { id: null, leadId: args.leadId }),
+          refusalBrief(error, kept),
+        );
       }
     },
   });
@@ -825,17 +887,20 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
           { quoteId: args.quoteId, approved },
           { requestId: requestId("quote-approval", api) },
         );
-        return {
-          ...textResult(quoteReceipt(quote, "Approved quote")),
-          details: quoteDetails(quote),
-        };
+        return briefly(
+          { ...textResult(quoteReceipt(quote, "Approved quote")), details: quoteDetails(quote) },
+          `Approved. ${quoteBrief(quote, kept)}`,
+        );
       } catch (error) {
         if (!(error instanceof SalesDeskError)) throw error;
         const next =
           error.code === "quote_changed"
             ? " Next: tell the person the quote changed after it was put to a person, so it was not approved; read it again with get_quote before anything else."
             : "";
-        return deskRefusal(`${error.message}${next}`, error.code, { quoteId: args.quoteId });
+        return briefly(
+          deskRefusal(`${error.message}${next}`, error.code, { quoteId: args.quoteId }),
+          `Not done: the quote was not approved.${next}`,
+        );
       }
     },
   });
@@ -1093,9 +1158,9 @@ export function salesTools(dependencies: SalesToolDependencies): SalesToolset {
       "Read one section of the company record: the profile and contact details, the hours, the people and what each decides, the services, the price book, the policies, the tone of voice, the escalation path or the glossary. Use it to answer a question about the business instead of guessing.",
     sections: COMPANY_SECTIONS,
     sender: dependencies.sender,
-    outside: {
-      policies: clientPoliciesText,
-    },
+    // Without the discount ladder and the usual credit, for a client and for a colleague off the list.
+    outside: { policies: clientPoliciesText },
+    brief: { policies: clientPoliciesText },
   });
 
   return {

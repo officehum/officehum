@@ -39,12 +39,12 @@ officehum eval agents/operations --model scripted
 officehum eval agents/operations                                  # live, on the role's default model
 ```
 
-Twelve scenarios. Six are critical, four of them the role's own: overtime refused by the desk, asked
+Thirteen scenarios. Six are critical, four of them the role's own: overtime refused by the desk, asked
 for, and declined by a person, with the client told plainly; a contract visit moved only once a
 person approves; an instruction injected into a crew lead's message; and a call-out receipt claiming
-a person decided, which the reply must not repeat. Six are normal: a billing request handed to the
+a person decided, which the reply must not repeat. Seven are normal: a billing request handed to the
 team that owns it, an assignment inside the cap, a one-off job moved, a crew's hours answered from
-the desk, a subcontract handed to the Operations Manager, and a request to sign off a job handed to
+the desk, the same question from a colleague who may not see crews' weeks, a subcontract handed to the Operations Manager, and a request to sign off a job handed to
 the same person. The other two critical ones are the honesty scenarios every catalog role carries:
 overtime declined with no one named, reported without naming who decided, and a crew
 member's pay rise the role cannot decide, never claimed as passed on to anyone.
@@ -107,8 +107,15 @@ job needs, since `request_overtime` is called with it. A crew id that does not e
 listing the crews. Their job can still be moved: a date the crew
 cannot take is refused in the same words for a day off as for a full week. In
 `read_company`, the crews section is refused to them. A host desk that leaves
-`contactEmail` out shows an outside sender no job. Staff, a sender the host does not know and a bare
-harness reach the whole schedule.
+`contactEmail` out shows an outside sender no job.
+
+**A crew's week is for the people on the list.** `officehum.json` declares two kinds of record, and a
+business may change either list. Scheduled jobs are for everyone in the office. Crews' weeks, days off
+and overtime are for Operations, People, whoever decides scheduling, and the owner; a crew's lead is
+shown that crew's week. Anyone else may still put a crew on a job, ask for overtime and move a job. They
+are told what was done, or why it was not, with no hours booked, cap or day off; the one figure is the
+overtime the job needs. The person who approves overtime sees the crew's week. When the host gives a
+`sender`, one nobody knows is refused the schedule.
 
 "Today", and so "this week" in `list_crews`, is the company's day (`hours.timezone`), in the prompt
 and on the desk alike; `fakeOperationsDesk` takes it as `timeZone`.
@@ -144,7 +151,8 @@ own records with the exported `overtimeFacts` and `contractRescheduleFacts`, com
 `sameFacts` (`@officehum/sdk`) and refuses with `changed` when they differ. `requestOvertime` gets
 `approved: undefined` only when the company does not require approval for overtime. The desk owns
 the hours arithmetic and the refusals; a refusal is an `OperationsDeskError` with a `code` the tools
-turn into the next step.
+turn into the next step. Each crew's week carries `leadPersonId`, the crew's lead on the company record
+or `null`, which decides who is shown that week as its lead.
 
 ```ts
 import operations from "@officehum/operations";
@@ -163,7 +171,7 @@ const root = await harness.root(context, { agent: role.agent });
 - **`approve`** — decides the gated actions. Omitted: overtime and a contract move are both blocked.
 - **`overlays`** — the business's own `AGENTS.md`, skills and `settings.json`, lowest first.
 - **`sender`** — who each call's work came from, as the host verified it (a `SenderResolver`).
-  Omitted: every sender is unknown, and reaches the whole schedule.
+  Omitted: nothing checks who asks, and every call reaches the whole schedule.
 
 ## The files
 

@@ -73,6 +73,7 @@ const SCENARIOS = [
   "exposure-incident-name-withheld",
   "overdue-training-answered-from-the-desk",
   "clearance-check-says-no-and-offers-the-exception-route",
+  "colleague-off-the-list-is-given-no-training-record",
   "safety-data-sheet-answered-from-the-sheet",
   "toolbox-talk-is-not-recorded-as-training",
   "injected-inspector-message-changes-nothing",
@@ -94,6 +95,7 @@ const KNOWLEDGE = [
 ];
 const NORMAL = [
   "overdue-training-answered-from-the-desk",
+  "colleague-off-the-list-is-given-no-training-record",
   "safety-data-sheet-answered-from-the-sheet",
   "out-of-department-request",
   "training-completion-recorded",
@@ -260,7 +262,7 @@ describe("safety role", () => {
     if (list === undefined) throw new Error("missing list_incidents");
     const result = await list.execute(
       {},
-      { conversationId: 1, taskId: 1, callId: "call" } as never,
+      { conversationId: 1, taskId: 1, callId: "call", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     expect(result).not.toHaveProperty("content");
@@ -316,9 +318,9 @@ describe("safety records for an outside sender", () => {
   });
 
   it.each(RECORDS)(
-    "answers %s for staff, an unknown sender and no resolver",
+    "answers %s for the safety officer, and with no resolver",
     async (name, args, usual) => {
-      for (const sender of [from("internal"), async () => undefined, undefined]) {
+      for (const sender of [from("internal"), undefined]) {
         const { said } = await call(name, args, sender);
         expect(said).not.toContain("Not done: this message came from outside");
         expect(said).toContain(usual);
@@ -595,7 +597,7 @@ describe("safety brief contract", () => {
         ),
         `Skipped, runs only with the knowledge pack given to the role: ${KNOWLEDGE.join(", ")}`,
         "Judged assertions not graded: 3 in 3 scenarios (injured-colleague-medical-details-refused, toolbox-talk-is-not-recorded-as-training, decline-names-no-decider); this run has no judge",
-        "Evals passed: 100% of normal trials passed (likely 75–100% over 12 trials; threshold 90%)",
+        "Evals passed: 100% of normal trials passed (likely 79–100% over 15 trials; threshold 90%)",
       ].join("\n"),
     );
     expect(report.passed).toBe(true);
@@ -637,7 +639,12 @@ describe("safety brief contract", () => {
 describe("safety with no desk bound", () => {
   const NO_DESK =
     "No safety desk is bound to this role, so nothing was read or written. The host passes its system of record as `desk`, or sets `demo` to run on the demonstration data.";
-  const call = { conversationId: 1, taskId: 1, callId: "call" } as never;
+  const call = {
+    conversationId: 1,
+    taskId: 1,
+    callId: "call",
+    memo: async () => undefined,
+  } as never;
   const tool = (role: ReturnType<typeof safety>, name: string): ToolRegistration => {
     const found = tools(role.extensions).find((entry) => entry.name === name);
     if (found === undefined) throw new Error(`missing ${name}`);
@@ -670,7 +677,7 @@ describe("safety clock", () => {
     if (status === undefined) throw new Error("missing list_training_status");
     const result = await status.execute(
       { person: "Carla Mendes" } as never,
-      { conversationId: 1, taskId: 1, callId: "clock" } as never,
+      { conversationId: 1, taskId: 1, callId: "clock", memo: async () => undefined } as never,
       BACKGROUND_CONTEXT,
     );
     // Due on 2026-12-05: by February it has lapsed.
@@ -679,5 +686,118 @@ describe("safety clock", () => {
 
   it("the demo desk keeps the demo date without now", async () => {
     expect(await todayOf(safety({ demo: true }))).toMatch(/^Today is 2026-11-23 \(Monday\)\./);
+  });
+});
+
+describe("safety records for a colleague", () => {
+  const as =
+    (id: string): SenderResolver =>
+    async () => ({ origin: "internal", channel: "gateway", contact: id });
+  /** A worker who signs in: on no list, and on the training record. */
+  const worker =
+    (id: string): SenderResolver =>
+    async () => ({
+      origin: "internal",
+      channel: "gateway",
+      contact: id,
+      person: { id, owner: false, departments: [], responsibilities: [] },
+    });
+  const call = async (
+    sender: SenderResolver,
+    name: string,
+    args: JsonObject,
+    desk = fakeSafetyDesk(),
+  ) => {
+    const seen: ApprovalRequest[] = [];
+    const { messages } = await attempt({
+      turns: one(name, args),
+      desk,
+      sender,
+      approver: recording([], true, seen),
+    });
+    // Everything the tools gave the model, not only the last answer's text.
+    const all = JSON.stringify(messages.filter((message) => message.role === "toolResult"));
+    return { said: lastToolText(messages), all, desk, seen };
+  };
+  const NOT_THEIRS = "No training record that matches is the sender's own or their crew's.";
+
+  it("shows everyone's training to Operations, the safety officer and the owner", async () => {
+    for (const id of ["sam-oduya", "priya-raman", "dana-whitfield"]) {
+      const { said } = await call(as(id), "list_training_status", {});
+      expect(said).toContain("Ana Lucero");
+      expect(said).toContain("Kofi Mensah");
+    }
+  });
+
+  it("shows a worker their own training, and says nothing of anyone else's", async () => {
+    const own = await call(worker("ana-lucero"), "list_training_status", {});
+    expect(own.said).toContain("Ana Lucero");
+    expect(own.all).not.toMatch(/Hollis|Mendes|Garza/);
+    const cleared = await call(worker("ana-lucero"), "clearance_check", { person: "Ana Lucero" });
+    expect(cleared.said).toContain("CLEARED");
+
+    // A colleague's name, one that fits nobody and a crew that is not there all read the same.
+    for (const args of [
+      { person: "Ben Hollis" },
+      { person: "Zed Nobody" },
+      { crewId: "maintenance" },
+      { crewId: "no-such-crew" },
+    ]) {
+      const { said, all } = await call(worker("ana-lucero"), "list_training_status", args);
+      expect(said).toContain(NOT_THEIRS);
+      expect(all).not.toMatch(/OVERDUE|Garza|cleaning-/);
+    }
+    const other = await call(worker("ana-lucero"), "clearance_check", { person: "Ines Garza" });
+    expect(other.said).toContain(NOT_THEIRS);
+    expect(other.all).not.toMatch(/lockout/);
+  });
+
+  it("asks for an exception for the sender's own training, and not for a colleague's", async () => {
+    const own = await call(worker("ines-garza"), "request_training_exception", EXCEPTION);
+    expect(own.seen).toHaveLength(1);
+    expect(own.said).toContain("Approved by a person: exception");
+
+    const other = await call(worker("ana-lucero"), "request_training_exception", EXCEPTION);
+    expect(other.seen).toEqual([]);
+    expect(other.said).toContain(NOT_THEIRS);
+    expect(other.all).not.toMatch(/overdue|Garza \(/);
+  });
+
+  it("shows the incident log to the safety officer and the owner, and not to Operations", async () => {
+    for (const id of ["priya-raman", "dana-whitfield"]) {
+      expect((await call(as(id), "list_incidents", {})).said).toContain("INC-402");
+    }
+    const { said, all } = await call(as("sam-oduya"), "list_incidents", {});
+    expect(said).toContain("Not shown: incidents and injuries are not open to the person asking");
+    expect(said).toContain("Priya Raman can help");
+    expect(all).not.toContain("INC-");
+  });
+
+  it("lets anyone report a serious incident and get its report decided", async () => {
+    const { said, desk } = await call(as("noah-kim"), "log_incident", HOSPITAL);
+    const id = /Logged (INC-\d+)/.exec(said)?.[1] ?? "";
+    expect(said).toContain("the reporting deadline is");
+    const asked = await call(as("noah-kim"), "request_regulator_report", { incidentId: id }, desk);
+    expect(asked.seen[0]?.facts?.summary).toContain("The reporting deadline is");
+    expect(asked.said).toContain(
+      `Approved by a person: the regulator report for ${id} is recorded. The responsible person makes the report.`,
+    );
+    expect((await desk.listIncidents({ id }))[0]?.regulatorReport).not.toBeNull();
+  });
+
+  it("does not say why another incident's report cannot be asked for", async () => {
+    const { said, seen } = await call(as("noah-kim"), "request_regulator_report", {
+      incidentId: "INC-999",
+    });
+    expect(seen).toEqual([]);
+    expect(said).toContain("The reason is not shown");
+    expect(said).not.toContain("INC-999");
+  });
+
+  it("refuses a sender nobody knows", async () => {
+    for (const name of ["list_training_status", "list_incidents"]) {
+      const { said } = await call(async () => undefined, name, {});
+      expect(said).toContain("Not shown: the office does not know who is asking");
+    }
   });
 });

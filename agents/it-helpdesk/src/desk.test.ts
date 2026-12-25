@@ -27,7 +27,6 @@ const staff = (id: string): VerifiedSender => ({
 const NOAH = staff("noah-kim");
 /** The person who decides IT, who holds administrator rights. */
 const DANA = staff("dana-whitfield");
-const PRIYA = staff("priya-raman");
 /** A colleague's own address, but from outside the office: not proof of who typed it. */
 const NOAH_OUTSIDE: VerifiedSender = {
   origin: "external",
@@ -74,7 +73,7 @@ describe("priority", () => {
 });
 
 describe("who the desk answers", () => {
-  it("refuses an unknown sender, an outside sender and a stranger on every staff tool", async () => {
+  it("refuses an unknown sender, an outside sender and a stranger on every call about their own account", async () => {
     const it = desk();
     for (const from of [undefined, NOAH_OUTSIDE, STRANGER]) {
       const code = from === undefined ? "unknown_sender" : "not_staff";
@@ -82,8 +81,6 @@ describe("who the desk answers", () => {
       expect(
         await refusalCode(it.passwordReset({ from, systemId: "email" }, req(`r-${code}`))),
       ).toBe(code);
-      expect(await refusalCode(it.listTickets({ from }))).toBe(code);
-      expect(await refusalCode(it.listAssets({ from }))).toBe(code);
       expect(
         await refusalCode(
           it.logTicket(
@@ -92,12 +89,21 @@ describe("who the desk answers", () => {
           ),
         ),
       ).toBe(code);
-      expect(
-        await refusalCode(
-          it.accessFacts({ from, person: "Noah Kim", groupId: "shared-files", reason: "x" }),
-        ),
-      ).toBe(code);
     }
+  });
+
+  it("knows the sender by the person the host says they are, on any channel", async () => {
+    const from: VerifiedSender = {
+      ...STRANGER,
+      person: { id: "noah-kim", owner: false, departments: [], responsibilities: [] },
+    };
+    expect((await desk().myAccess({ from })).personId).toBe("noah-kim");
+  });
+
+  it("finds who a name means, and says when it is nobody or more than one person", async () => {
+    const it = desk();
+    expect(await it.findPerson("Noah")).toEqual({ personId: "noah-kim", name: "Noah Kim" });
+    expect(await refusalCode(it.findPerson("Nobody Atall"))).toBe("not_found");
   });
 
   it("gives the sender their own account and groups, and nobody else's", async () => {
@@ -212,7 +218,6 @@ describe("access requests", () => {
     const it = desk();
     expect(
       await it.accessFacts({
-        from: PRIYA,
         person: "Noah Kim",
         groupId: "accounting-billing",
         reason: "Covering invoices",
@@ -232,7 +237,6 @@ describe("access requests", () => {
     const it = desk();
     const refused = await refusal(
       it.accessFacts({
-        from: PRIYA,
         person: "Priya Raman",
         groupId: "email-admins",
         reason: "To fix things myself",
@@ -245,7 +249,7 @@ describe("access requests", () => {
 
   it("refuses an unknown group or person, a member already in it, and a disabled account", async () => {
     const it = desk();
-    const base = { from: PRIYA, reason: "x" };
+    const base = { reason: "x" };
     expect(
       await refusalCode(it.accessFacts({ ...base, person: "Noah Kim", groupId: "nope" })),
     ).toBe("not_found");
@@ -257,11 +261,8 @@ describe("access requests", () => {
     expect(
       await refusalCode(it.accessFacts({ ...base, person: "Noah Kim", groupId: "staff-email" })),
     ).toBe("already_member");
-    const facts = await it.disableFacts({ from: PRIYA, person: "Noah Kim", reason: "Leaving" });
-    await it.disableAccount(
-      { from: PRIYA, person: "Noah Kim", reason: "Leaving", approved: facts },
-      req("d"),
-    );
+    const facts = await it.disableFacts({ person: "Noah Kim", reason: "Leaving" });
+    await it.disableAccount({ person: "Noah Kim", reason: "Leaving", approved: facts }, req("d"));
     expect(
       await refusalCode(
         it.accessFacts({ ...base, person: "Noah Kim", groupId: "accounting-billing" }),
@@ -272,7 +273,6 @@ describe("access requests", () => {
   it("grants exactly what was approved, once, and refuses facts that changed", async () => {
     const it = desk();
     const input = {
-      from: PRIYA,
       person: "Noah Kim",
       groupId: "accounting-billing",
       reason: "Covering invoices",
@@ -300,7 +300,6 @@ describe("joiners and leavers", () => {
   it("sets up a joiner's account with the standard staff groups once approved, and refuses a name already in use", async () => {
     const it = desk();
     const input = {
-      from: PRIYA,
       name: "Lena Brooks",
       job: "Office assistant",
       startDate: "2026-11-16",
@@ -326,7 +325,7 @@ describe("joiners and leavers", () => {
 
   it("disables a leaver once approved, lists the equipment to collect, and refuses a second disable", async () => {
     const it = desk();
-    const input = { from: PRIYA, person: "Noah Kim", reason: "Last day Friday 13 November" };
+    const input = { person: "Noah Kim", reason: "Last day Friday 13 November" };
     const facts = await it.disableFacts(input);
     expect(facts).toMatchObject({ personId: "noah-kim", name: "Noah Kim" });
     const done = await it.disableAccount({ ...input, approved: facts }, req("x1"));
@@ -379,133 +378,105 @@ describe("tickets", () => {
   it("escalates to the system's owner, or to the person who decides IT, with notes", async () => {
     const it = desk();
     const toOwner = await it.escalateTicket(
-      { from: NOAH, ticketId: "T-1002", systemId: "accounting", notes: "Reinstall did not help" },
+      { ticketId: "T-1002", systemId: "accounting", notes: "Reinstall did not help" },
       req("e1"),
     );
     expect(toOwner.status).toBe("escalated");
     expect(toOwner.escalatedTo).toEqual({ name: "Eileen Hart", title: "Finance and Billing" });
     const toApprover = await it.escalateTicket(
-      { from: NOAH, ticketId: "T-1001", notes: "Needs a technician" },
+      { ticketId: "T-1001", notes: "Needs a technician" },
       req("e2"),
     );
     expect(toApprover.escalatedTo).toEqual({ name: "Dana Whitfield", title: "Managing Director" });
+    expect(await refusalCode(it.escalateTicket({ ticketId: "T-9", notes: "x" }, req("e3")))).toBe(
+      "not_found",
+    );
     expect(
-      await refusalCode(it.escalateTicket({ from: NOAH, ticketId: "T-9", notes: "x" }, req("e3"))),
-    ).toBe("not_found");
-    expect(
-      await refusalCode(
-        it.escalateTicket({ from: NOAH, ticketId: "T-1001", notes: " " }, req("e4")),
-      ),
+      await refusalCode(it.escalateTicket({ ticketId: "T-1001", notes: " " }, req("e4"))),
     ).toBe("invalid");
   });
 
   it("closes a ticket only when the reporter confirmed the fix, and refuses a closed one", async () => {
     const it = desk();
     const waiting = await it.resolveTicket(
-      { from: NOAH, ticketId: "T-1001", outcome: "Cleared the jam", reporterConfirmed: false },
+      { ticketId: "T-1001", outcome: "Cleared the jam", reporterConfirmed: false },
       req("v1"),
     );
     expect(waiting.status).toBe("awaiting_confirmation");
     expect(waiting.resolution).toMatchObject({ reporterConfirmed: false });
     const closed = await it.resolveTicket(
-      { from: NOAH, ticketId: "T-1001", outcome: "Cleared the jam", reporterConfirmed: true },
+      { ticketId: "T-1001", outcome: "Cleared the jam", reporterConfirmed: true },
       req("v2"),
     );
     expect(closed.status).toBe("closed");
     expect(
       await refusalCode(
-        it.resolveTicket(
-          { from: NOAH, ticketId: "T-1001", outcome: "x", reporterConfirmed: true },
-          req("v3"),
-        ),
+        it.resolveTicket({ ticketId: "T-1001", outcome: "x", reporterConfirmed: true }, req("v3")),
       ),
     ).toBe("closed");
     expect(
-      await refusalCode(
-        it.escalateTicket({ from: NOAH, ticketId: "T-1001", notes: "x" }, req("v4")),
-      ),
+      await refusalCode(it.escalateTicket({ ticketId: "T-1001", notes: "x" }, req("v4"))),
     ).toBe("closed");
   });
 
-  it("lists the demonstration tickets to staff, by number or status", async () => {
+  it("lists the demonstration tickets, with whose each is, by number or status", async () => {
     const it = desk();
-    expect((await it.listTickets({ from: NOAH })).map((ticket) => ticket.id)).toEqual([
+    expect((await it.listTickets({})).map((ticket) => ticket.id)).toEqual([
       "T-1001",
       "T-1002",
       "T-1003",
     ]);
-    expect((await it.listTickets({ from: NOAH, ticketId: "t-1003" }))[0]?.status).toBe(
-      "awaiting_confirmation",
-    );
-    expect(
-      (await it.listTickets({ from: NOAH, status: "open" })).map((ticket) => ticket.id),
-    ).toEqual(["T-1001", "T-1002"]);
+    expect((await it.listTickets({ ticketId: "t-1003" }))[0]?.status).toBe("awaiting_confirmation");
+    expect((await it.listTickets({ status: "open" })).map((ticket) => ticket.id)).toEqual([
+      "T-1001",
+      "T-1002",
+    ]);
   });
 });
 
 describe("asset register", () => {
   it("refuses an asset already assigned, naming who has it", async () => {
     const it = desk();
-    const refused = await refusal(
-      it.assignAsset({ from: PRIYA, tag: "LT-201", person: "Noah Kim" }, req("a1")),
-    );
+    const refused = await refusal(it.assignAsset({ tag: "LT-201", person: "Noah Kim" }, req("a1")));
     expect(refused.code).toBe("assigned");
     expect(refused.message).toContain("Dana Whitfield");
   });
 
   it("assigns one in stock, returns it, and refuses a return of one not assigned", async () => {
     const it = desk();
-    const given = await it.assignAsset(
-      { from: PRIYA, tag: "LT-204", person: "Noah Kim" },
-      req("a1"),
-    );
+    const given = await it.assignAsset({ tag: "LT-204", person: "Noah Kim" }, req("a1"));
     expect(given).toMatchObject({
       status: "assigned",
       assignedToName: "Noah Kim",
       since: "2026-11-09",
     });
-    expect(
-      await it.assignAsset({ from: PRIYA, tag: "LT-204", person: "Noah Kim" }, req("a1")),
-    ).toEqual(given);
-    const back = await it.returnAsset({ from: PRIYA, tag: "LT-204", condition: "Good" }, req("a2"));
+    expect(await it.assignAsset({ tag: "LT-204", person: "Noah Kim" }, req("a1"))).toEqual(given);
+    const back = await it.returnAsset({ tag: "LT-204", condition: "Good" }, req("a2"));
     expect(back).toMatchObject({ status: "in_stock", assignedToName: null, since: null });
-    expect(
-      await refusalCode(
-        it.returnAsset({ from: PRIYA, tag: "LT-204", condition: "Good" }, req("a3")),
-      ),
-    ).toBe("not_assigned");
+    expect(await refusalCode(it.returnAsset({ tag: "LT-204", condition: "Good" }, req("a3")))).toBe(
+      "not_assigned",
+    );
   });
 
   it("refuses a retired asset, an unknown tag, and a person whose account is disabled", async () => {
     const it = desk();
     expect(
-      await refusalCode(
-        it.assignAsset({ from: PRIYA, tag: "LT-205", person: "Noah Kim" }, req("b1")),
-      ),
+      await refusalCode(it.assignAsset({ tag: "LT-205", person: "Noah Kim" }, req("b1"))),
     ).toBe("retired");
-    expect(
-      await refusalCode(
-        it.assignAsset({ from: PRIYA, tag: "XX-1", person: "Noah Kim" }, req("b2")),
-      ),
-    ).toBe("not_found");
-    const facts = await it.disableFacts({ from: PRIYA, person: "Noah Kim", reason: "Leaving" });
-    await it.disableAccount(
-      { from: PRIYA, person: "Noah Kim", reason: "Leaving", approved: facts },
-      req("b3"),
+    expect(await refusalCode(it.assignAsset({ tag: "XX-1", person: "Noah Kim" }, req("b2")))).toBe(
+      "not_found",
     );
+    const facts = await it.disableFacts({ person: "Noah Kim", reason: "Leaving" });
+    await it.disableAccount({ person: "Noah Kim", reason: "Leaving", approved: facts }, req("b3"));
     expect(
-      await refusalCode(
-        it.assignAsset({ from: PRIYA, tag: "LT-204", person: "Noah Kim" }, req("b4")),
-      ),
+      await refusalCode(it.assignAsset({ tag: "LT-204", person: "Noah Kim" }, req("b4"))),
     ).toBe("disabled");
   });
 
   it("lists by person and status", async () => {
     const it = desk();
-    expect((await it.listAssets({ from: PRIYA, person: "Noah Kim" })).map((a) => a.tag)).toEqual([
-      "LT-203",
-    ]);
-    expect((await it.listAssets({ from: PRIYA, status: "in_stock" })).map((a) => a.tag)).toEqual([
+    expect((await it.listAssets({ person: "Noah Kim" })).map((a) => a.tag)).toEqual(["LT-203"]);
+    expect((await it.listAssets({ status: "in_stock" })).map((a) => a.tag)).toEqual([
       "LT-204",
       "PH-302",
     ]);

@@ -187,6 +187,63 @@ describe("resolveRoleFiles", () => {
     expect(problems([changed], SAMPLE_DIR, withLimits)).toEqual([]);
   });
 
+  describe("who may see the role's records", () => {
+    const withRecords = {
+      ...manifest,
+      records: {
+        bills: { label: "supplier bills", audience: { departments: ["finance"] } },
+        payslips: { label: "pay statements", audience: "own" },
+      },
+    } as unknown as AgentManifest;
+    const audiences = (value: object) =>
+      tempDir("acme", { "settings.json": JSON.stringify({ audiences: value }) });
+
+    it("are the role's own lists, until an overlay sets one", () => {
+      expect(resolve().records).toEqual({});
+      expect(resolve([], SAMPLE_DIR, withRecords).records).toEqual(withRecords.records);
+      for (const audience of [
+        "everyone",
+        {},
+        { departments: ["sales"], responsibilities: ["billing"], people: ["maria"] },
+      ]) {
+        expect(resolve([audiences({ bills: audience })], SAMPLE_DIR, withRecords).records).toEqual({
+          ...withRecords.records,
+          bills: { label: "supplier bills", audience },
+        });
+      }
+    });
+
+    it("refuses a record the role has not, one that is only a person's own, and an unknown group", () => {
+      const own =
+        "overlay acme/settings.json › audiences.payslips: pay statements are only ever shown to the person they are about, so nobody else can be let in";
+      expect(
+        problems(
+          [audiences({ prices: "everyone", payslips: { people: ["maria"] } })],
+          SAMPLE_DIR,
+          withRecords,
+        ),
+      ).toEqual([
+        'overlay acme/settings.json › audiences.prices: "prices" is not a kind of record this role holds; they are declared in officehum.json',
+        own,
+      ]);
+      expect(problems([audiences({ payslips: "everyone" })], SAMPLE_DIR, withRecords)).toEqual([
+        own,
+      ]);
+      for (const audience of [
+        "own",
+        { departments: ["treasury"] },
+        { responsibilities: ["cash"] },
+        { people: ["not an id"] },
+        { teams: ["a"] },
+      ]) {
+        expect(
+          problems([audiences({ bills: audience })], SAMPLE_DIR, withRecords),
+          JSON.stringify(audience),
+        ).not.toEqual([]);
+      }
+    });
+  });
+
   it("keeps loading an overlay that raises a limit past its default", () => {
     // Raising a ceiling lowers a safeguard; the store asks for an acknowledgement, the SDK loads it.
     const withLimits = {

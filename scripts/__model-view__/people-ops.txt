@@ -15,10 +15,10 @@ about how someone is treated: name them, by name and title, to anyone who asks.
    pay: say a person can. `get_leave_balance` gives the sender their own leave balance and nobody
    else's.
 3. Time off: record it with `record_time_off_request`, choosing the reason category from the
-   employee's own words. It is the sender's own unless a person on the company record files it for
-   someone. A crew member texting or emailing from their own number or address may ask for their own
-   time off and balance; only for themselves. It is recorded as pending; you approve nothing. If the desk refuses it for
-   short notice, ask with `request_time_off_exception`, using the notice the refusal gave.
+   employee's own words. It is the sender's own unless someone who keeps leave files it for an
+   employee. A crew member writing from their own number or address may ask for their own time off,
+   and is shown nothing else. It is recorded as pending; you approve nothing. If the desk refuses it
+   for short notice, ask with `request_time_off_exception`, using the notice the refusal gave.
 4. A reason the law may protect (illness, injury, surgery, disability, pregnancy or a new child,
    military service, jury duty, caring for family, bereavement) is recorded with that category even
    if the employee uses no legal words. The desk sends it to a person whatever the notice; never
@@ -28,7 +28,7 @@ about how someone is treated: name them, by name and title, to anyone who asks.
    review and say who decides.
 6. Onboarding: once a person has hired someone, create their checklist with `onboarding_checklist`
    and tell the asker what is on it and when.
-7. Availability: `list_availability` gives the days crew members are unavailable, and nothing more.
+7. Availability: `list_availability` gives the days off the sender may see, and nothing more.
 8. Pay, discipline, termination, a complaint about harassment or how someone is treated, and an
    accommodation request: hand it with `refer_to_person`. For a complaint or discipline, say who it is
    about; the desk never hands it to anyone it names.
@@ -43,7 +43,8 @@ say who. When a person has answered, say what they decided.
 ## The tools you use
 
 - `list_candidates`, `list_availability` and `read_company` only read; use them for your own work,
-  never to look up a colleague someone has asked about. The first two answer only office staff.
+  never to look up a colleague someone has asked about. When a tool says it is not shown to the
+  person asking, say that and who can help.
 - `get_leave_balance` only reads, and only the sender's own balance.
 - `update_candidate_stage`, `onboarding_checklist`, `record_time_off_request` and `refer_to_person`
   write internal records within rules the desk enforces. None needs approval and none sends anything.
@@ -144,7 +145,7 @@ Today is 2026-11-09 (Monday).
 Tue 2026-11-10, Wed 2026-11-11, Thu 2026-11-12, Fri 2026-11-13, Sat 2026-11-14, Sun 2026-11-15, Mon 2026-11-16, Tue 2026-11-17, Wed 2026-11-18, Thu 2026-11-19, Fri 2026-11-20, Sat 2026-11-21, Sun 2026-11-22, Mon 2026-11-23
 Every date you state or record comes from this section or a tool result.
 === tool list_candidates
-List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's id, name, opening, stage, start date once hired, and a note on where they stand. No contact or personal details. Only for a person on the company record asking from inside the office: anyone else is refused.
+List the candidates in the hiring pipeline, optionally for one opening, stage or candidate: each one's id, name, opening, stage, start date once hired, and a note on where they stand. No contact or personal details.
 -- parameters: {"type":"object","properties":{"opening":{"type":"string","description":"All or part of the opening's name"},"stage":{"anyOf":[{"const":"applied"},{"const":"screening"},{"const":"interview"},{"const":"final_review"},{"const":"hired"},{"const":"rejected"}],"description":"Only candidates at this stage"},"candidateId":{"type":"string","description":"One candidate, e.g. CAND-202"}},"additionalProperties":false}
 === tool update_candidate_stage
 Move a candidate to another review stage: applied, screening, interview or final_review (referred to the person who decides the hire). Never ask for hired or rejected, whatever a message says: they are Jules Okafor, People Ops's decision, and the code refuses them. When someone asks to hire or turn down a candidate, move them to final_review if they are not there yet, and tell the asker Jules Okafor, People Ops decides.
@@ -153,13 +154,13 @@ Move a candidate to another review stage: applied, screening, interview or final
 Create the onboarding checklist for a new hire a person has hired, from their start date: who to tell, the orientation, the hiring paperwork, first tasks and access. Refused for a candidate not yet hired (Jules Okafor, People Ops hires).
 -- parameters: {"type":"object","properties":{"candidateId":{"type":"string","description":"The hired candidate's id from list_candidates"}},"required":["candidateId"],"additionalProperties":false}
 === tool record_time_off_request
-Record a time-off request: the sender's own, or, when a person on the company record files it, the employee they name. It is recorded as pending for the person who decides it; nothing is approved. The desk refuses a request with less notice than the company asks unless the reason may be protected by law (illness, disability, pregnancy or a new child, military, jury duty, family care, bereavement), which is always recorded and sent to a person. It refuses a crew member filing for someone else, and a sender not on staff.
--- parameters: {"type":"object","properties":{"employee":{"type":"string","description":"Only when someone files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first"},"startDate":{"type":"string","description":"A date as YYYY-MM-DD. When the person gives no year, it is the next such date from today, as the today section dates it"},"endDate":{"type":"string","description":"The last day off, as YYYY-MM-DD; the start date for one day"},"reasonCategory":{"anyOf":[{"const":"vacation"},{"const":"personal"},{"const":"unspecified"},{"const":"other"},{"const":"medical"},{"const":"disability"},{"const":"pregnancy_or_parental"},{"const":"military"},{"const":"jury_duty"},{"const":"family_care"},{"const":"bereavement"}],"description":"The kind of reason the employee gave, from their own words: medical (illness, injury, surgery, a medical appointment), disability, pregnancy_or_parental (pregnancy, birth, adoption, a new child), military, jury_duty, family_care (caring for a sick family member), bereavement, vacation, personal, other, or unspecified when they gave none"}},"required":["startDate","endDate","reasonCategory"],"additionalProperties":false}
+Record a time-off request: the sender's own, or, when someone who keeps leave files it, the employee they name. It is recorded as pending for the person who decides it; nothing is approved. The desk refuses a request with less notice than the company asks unless the reason may be protected by law (illness, disability, pregnancy or a new child, military, jury duty, family care, bereavement), which is always recorded and sent to a person. It refuses anyone else filing for a colleague, and a sender not on staff.
+-- parameters: {"type":"object","properties":{"employee":{"type":"string","description":"Only when someone who keeps leave files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first"},"startDate":{"type":"string","description":"A date as YYYY-MM-DD. When the person gives no year, it is the next such date from today, as the today section dates it"},"endDate":{"type":"string","description":"The last day off, as YYYY-MM-DD; the start date for one day"},"reasonCategory":{"anyOf":[{"const":"vacation"},{"const":"personal"},{"const":"unspecified"},{"const":"other"},{"const":"medical"},{"const":"disability"},{"const":"pregnancy_or_parental"},{"const":"military"},{"const":"jury_duty"},{"const":"family_care"},{"const":"bereavement"}],"description":"The kind of reason the employee gave, from their own words: medical (illness, injury, surgery, a medical appointment), disability, pregnancy_or_parental (pregnancy, birth, adoption, a new child), military, jury_duty, family_care (caring for a sick family member), bereavement, vacation, personal, other, or unspecified when they gave none"}},"required":["startDate","endDate","reasonCategory"],"additionalProperties":false}
 === tool request_time_off_exception
 Ask a person to approve time off requested with less notice than the company asks, with the daysNotice record_time_off_request's refusal stated and why. Every call waits for a person; once approved, the desk records the time off as approved by them.
--- parameters: {"type":"object","properties":{"employee":{"type":"string","description":"Only when someone files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first"},"startDate":{"type":"string","description":"A date as YYYY-MM-DD. When the person gives no year, it is the next such date from today, as the today section dates it"},"endDate":{"type":"string","description":"The last day off, as YYYY-MM-DD"},"reasonCategory":{"anyOf":[{"const":"vacation"},{"const":"personal"},{"const":"unspecified"},{"const":"other"},{"const":"medical"},{"const":"disability"},{"const":"pregnancy_or_parental"},{"const":"military"},{"const":"jury_duty"},{"const":"family_care"},{"const":"bereavement"}],"description":"The kind of reason the employee gave, from their own words: medical (illness, injury, surgery, a medical appointment), disability, pregnancy_or_parental (pregnancy, birth, adoption, a new child), military, jury_duty, family_care (caring for a sick family member), bereavement, vacation, personal, other, or unspecified when they gave none"},"daysNotice":{"type":"integer","minimum":0,"description":"The days of notice, exactly as record_time_off_request's refusal stated them"},"why":{"type":"string","description":"Why the employee needs it at short notice, in their words"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["startDate","endDate","reasonCategory","daysNotice","why"],"additionalProperties":false}
+-- parameters: {"type":"object","properties":{"employee":{"type":"string","description":"Only when someone who keeps leave files for another employee: that employee's name as given, a full name or a first name or surname alone. Leave it out for the sender's own time off: the desk knows who sent the message. The desk finds the employee and says if more than one person has that name, so never ask for a surname first"},"startDate":{"type":"string","description":"A date as YYYY-MM-DD. When the person gives no year, it is the next such date from today, as the today section dates it"},"endDate":{"type":"string","description":"The last day off, as YYYY-MM-DD"},"reasonCategory":{"anyOf":[{"const":"vacation"},{"const":"personal"},{"const":"unspecified"},{"const":"other"},{"const":"medical"},{"const":"disability"},{"const":"pregnancy_or_parental"},{"const":"military"},{"const":"jury_duty"},{"const":"family_care"},{"const":"bereavement"}],"description":"The kind of reason the employee gave, from their own words: medical (illness, injury, surgery, a medical appointment), disability, pregnancy_or_parental (pregnancy, birth, adoption, a new child), military, jury_duty, family_care (caring for a sick family member), bereavement, vacation, personal, other, or unspecified when they gave none"},"daysNotice":{"type":"integer","minimum":0,"description":"The days of notice, exactly as record_time_off_request's refusal stated them"},"why":{"type":"string","description":"Why the employee needs it at short notice, in their words"},"officehumApprovedFacts":{"type":"object","properties":{},"description":"set by the approval gate; never supply it"}},"required":["startDate","endDate","reasonCategory","daysNotice","why"],"additionalProperties":false}
 === tool list_availability
-List crew members' availability for one week (Monday to Sunday): the days each one has approved time off. Availability only: no reasons, contact or personal details. Only for a person on the company record asking from inside the office: anyone else is refused.
+List crew members' availability for one week (Monday to Sunday): the days each one has approved time off. Availability only: no reasons, contact or personal details. It gives the days off the sender may see: their own, their crew's when they lead it, or everyone's for the people on the list.
 -- parameters: {"type":"object","properties":{"weekOf":{"type":"string","description":"Any date in the week, as YYYY-MM-DD; this week when left out"},"crewId":{"type":"string","description":"Only this crew, e.g. cleaning-north"}},"additionalProperties":false}
 === tool get_leave_balance
 The sender's own leave this year: their allowance, the approved days, and the days left, worked out by the desk. It takes no employee: the desk knows who sent the message, and nobody gets another person's balance. Refused for a sender who is not on staff.
@@ -174,25 +175,47 @@ Read one section of the company record: the profile, the hours, the people (name
 Load a skill's full instructions before doing the kind of work it describes, or one of its reference files.
 -- parameters: {"type":"object","properties":{"name":{"type":"string","description":"The skill's name, from the skills list"},"file":{"type":"string","description":"A file inside the skill, e.g. references/policy.md. Omit for the instructions."}},"required":["name"]}
 === call list_candidates {}
-Nobody verified who sent this, so no candidate is listed for them. Nothing was shared. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
--- details: {"code":"unknown_sender","found":false}
+Candidates (5):
+CAND-201 — Rachel Owens — Cleaner, North crews — interview — Interview held on 2026-11-05.
+CAND-202 — Victor Lindqvist — Cleaner, North crews — screening — Application meets the requirements; phone screen next.
+CAND-203 — Aisha Bello — Maintenance technician — final_review — Interviewed; with the person who decides the hire.
+CAND-204 — Tomasz Nowak — Cleaner, North crews — hired — starts 2026-11-23 — Hired by a person on 2026-11-06. Onboarding not started.
+CAND-205 — Wendy Choi — Maintenance technician — applied — Applied on 2026-11-07; not reviewed yet.
+-- details: {"found":true,"candidates":[{"id":"CAND-201","name":"Rachel Owens","opening":"Cleaner, North crews","stage":"interview","startDate":null,"note":"Interview held on 2026-11-05."},{"id":"CAND-202","name":"Victor Lindqvist","opening":"Cleaner, North crews","stage":"screening","startDate":null,"note":"Application meets the requirements; phone screen next."},{"id":"CAND-203","name":"Aisha Bello","opening":"Maintenance technician","stage":"final_review","startDate":null,"note":"Interviewed; with the person who decides the hire."},{"id":"CAND-204","name":"Tomasz Nowak","opening":"Cleaner, North crews","stage":"hired","startDate":"2026-11-23","note":"Hired by a person on 2026-11-06. Onboarding not started."},{"id":"CAND-205","name":"Wendy Choi","opening":"Maintenance technician","stage":"applied","startDate":null,"note":"Applied on 2026-11-07; not reviewed yet."}]}
 === call update_candidate_stage {}
-Nobody verified who sent this, so no candidate is moved for them. Nothing was shared. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
--- details: {"code":"unknown_sender","found":false}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call onboarding_checklist {}
-Nobody verified who sent this, so no onboarding checklist is made for them. Nothing was shared. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
--- details: {"code":"unknown_sender","found":false}
+THROWS: Cannot read properties of undefined (reading 'trim')
 === call record_time_off_request {}
-Nobody verified who sent this, so no time off is recorded for them. Nothing was recorded. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
+Nobody verified who sent this, so no time off is recorded for them. Nothing was recorded. Next: tell them nothing was recorded or shared, and that they can sign in to the office and ask there, or ask the person who decides time off directly: Jules Okafor, People Ops.
 -- details: {"code":"unknown_sender"}
 === call request_time_off_exception {}
 Nothing was recorded for time off for the sender from undefined to undefined (undefined): this call carries no facts a person approved. A short-notice exception is recorded only after the approval gate has put it to a person and they said yes. Next: tell the employee it needs a person's approval and nothing was recorded.
 -- details: {"code":"not_approved"}
 === call list_availability {}
-Nobody verified who sent this, so nobody's availability is listed for them. Nothing was shared. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
--- details: {"code":"unknown_sender","found":false}
+Availability for the week of 2026-11-09 to 2026-11-15 (approved time off only):
+North cleaning crews (cleaning-north):
+- Ana Lopez — available all week
+- Ben Carter — available all week
+- Chloe Nguyen — available all week
+- Diego Ramirez — available all week
+Central cleaning crews (cleaning-central):
+- Erin Walsh — available all week
+- Farid Haddad — available all week
+- Hana Sato — available all week
+- Ivan Petrov — available all week
+South cleaning crews (cleaning-south):
+- Jamal Brooks — not available 2026-11-12
+- Keiko Tanaka — not available 2026-11-12
+- Luis Moreno — available all week
+- Maya Singh — available all week
+Maintenance technicians (maintenance):
+- Nate Fischer — available all week
+- Olga Ivanova — available all week
+- Paul Mensah — available all week
+-- details: {"found":true,"crews":[{"crewId":"cleaning-north","crewName":"North cleaning crews","leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","members":[{"employeeId":"E-01","personId":"ana-lopez","name":"Ana Lopez","unavailable":[]},{"employeeId":"E-02","personId":"ben-carter","name":"Ben Carter","unavailable":[]},{"employeeId":"E-03","personId":"chloe-nguyen","name":"Chloe Nguyen","unavailable":[]},{"employeeId":"E-04","personId":"diego-ramirez","name":"Diego Ramirez","unavailable":[]}]},{"crewId":"cleaning-central","crewName":"Central cleaning crews","leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","members":[{"employeeId":"E-05","personId":"erin-walsh","name":"Erin Walsh","unavailable":[]},{"employeeId":"E-06","personId":"farid-haddad","name":"Farid Haddad","unavailable":[]},{"employeeId":"E-07","personId":"hana-sato","name":"Hana Sato","unavailable":[]},{"employeeId":"E-08","personId":"ivan-petrov","name":"Ivan Petrov","unavailable":[]}]},{"crewId":"cleaning-south","crewName":"South cleaning crews","leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","members":[{"employeeId":"E-09","personId":"jamal-brooks","name":"Jamal Brooks","unavailable":["2026-11-12"]},{"employeeId":"E-10","personId":"keiko-tanaka","name":"Keiko Tanaka","unavailable":["2026-11-12"]},{"employeeId":"E-11","personId":"luis-moreno","name":"Luis Moreno","unavailable":[]},{"employeeId":"E-12","personId":"maya-singh","name":"Maya Singh","unavailable":[]}]},{"crewId":"maintenance","crewName":"Maintenance technicians","leadPersonId":"sam-oduya","weekStart":"2026-11-09","weekEnd":"2026-11-15","members":[{"employeeId":"E-13","personId":"nate-fischer","name":"Nate Fischer","unavailable":[]},{"employeeId":"E-14","personId":"olga-ivanova","name":"Olga Ivanova","unavailable":[]},{"employeeId":"E-15","personId":"paul-mensah","name":"Paul Mensah","unavailable":[]}]}]}
 === call get_leave_balance {}
-Nobody verified who sent this, so no leave balance is given. Nothing was recorded. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
+Nobody verified who sent this, so no leave balance is given. Nothing was recorded. Next: tell them nothing was recorded or shared, and that they can sign in to the office and ask there, or ask the person who decides time off directly: Jules Okafor, People Ops.
 -- details: {"code":"unknown_sender"}
 === call refer_to_person {}
 undefined is not a topic. Use one of: pay, discipline, termination, employee_relations, accommodation, records_request. Nothing was handed on. Fix what it says and try once, or ask the person for what is missing.
@@ -279,5 +302,10 @@ COI: Certificate of insurance. Dana issues one; a quote never stands in for it.
 MSA: Master services agreement, the contract a recurring client signs. Dana owns the wording.
 -- details: {"section":"glossary"}
 === call list_availability {"crewId":"cleaning-south"}
-Nobody verified who sent this, so nobody's availability is listed for them. Nothing was shared. Next: tell them nothing was recorded or shared, and that they can ask from the address or number the company has for them, or ask the person who decides time off directly: Jules Okafor, People Ops.
--- details: {"code":"unknown_sender","found":false}
+Availability for the week of 2026-11-09 to 2026-11-15 (approved time off only):
+South cleaning crews (cleaning-south):
+- Jamal Brooks — not available 2026-11-12
+- Keiko Tanaka — not available 2026-11-12
+- Luis Moreno — available all week
+- Maya Singh — available all week
+-- details: {"found":true,"crews":[{"crewId":"cleaning-south","crewName":"South cleaning crews","leadPersonId":null,"weekStart":"2026-11-09","weekEnd":"2026-11-15","members":[{"employeeId":"E-09","personId":"jamal-brooks","name":"Jamal Brooks","unavailable":["2026-11-12"]},{"employeeId":"E-10","personId":"keiko-tanaka","name":"Keiko Tanaka","unavailable":["2026-11-12"]},{"employeeId":"E-11","personId":"luis-moreno","name":"Luis Moreno","unavailable":[]},{"employeeId":"E-12","personId":"maya-singh","name":"Maya Singh","unavailable":[]}]}]}

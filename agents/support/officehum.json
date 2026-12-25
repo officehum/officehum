@@ -10,61 +10,87 @@
     "modelId": "ultramarine-1-flash",
     "thinkingLevel": "max"
   },
+  "records": {
+    "clients": {
+      "label": "clients' contact details",
+      "audience": "everyone"
+    },
+    "cases": {
+      "label": "cases and credits",
+      "audience": {
+        "departments": ["front-office"],
+        "responsibilities": ["complaints", "money-back"]
+      }
+    }
+  },
   "tools": [
     {
       "name": "find_client",
       "replay": "safe",
+      "shows": ["clients", "cases"],
+      "anyoneMayAsk": true,
       "description": "Find a client by name, contact, email, contract or site: its id, contact, site, contract and how many cases it has open."
     },
     {
       "name": "list_cases",
       "replay": "safe",
+      "shows": "cases",
+      "anyoneMayAsk": true,
       "description": "List the asking client's cases (a colleague may name any client), or one case, or those whose source names a reference: what it is about, its status, re-clean, credit and escalation, and the client's invoice lines a credit can go on. An unknown sender gets no case data."
     },
     {
       "name": "log_case",
       "replay": "unsafe",
+      "shows": "anyone",
       "noApproval": "An internal record of a complaint or question a client raised: who, what and from which message. The desk numbers it and sets its priority; it moves no money, books nothing and sends nothing to the client.",
       "description": "Log a complaint or a question from a client as a case: the client, the kind, the category, a summary and the message it came from. Who raised it is recorded from the verified sender."
     },
     {
       "name": "book_reclean",
       "replay": "unsafe",
+      "shows": "cases",
       "noApproval": "Re-work is the standard remedy in the company's refunds policy. The desk books it only for a complaint that work fell short, on a date inside the re-clean window, once per case; it moves no money.",
       "description": "Book a re-clean for a complaint that a visit fell short, on a date. The desk refuses any other kind of case, a date outside the re-clean window, and a second re-clean."
     },
     {
       "name": "propose_credit",
       "replay": "unsafe",
+      "shows": "cases",
       "noApproval": "Records a proposed credit for a person to decide; issues nothing. The desk works out the client and a proposed amount, records it as pending, and refuses a second credit on the case; only offer_credit, after a person's approval, issues it, at the amount that person enters.",
       "description": "Record a proposed credit note on one invoice line for one complaint, with the amount the desk proposes, for a person to decide; the person approving enters the credit to give. Issues nothing."
     },
     {
       "name": "offer_credit",
       "replay": "unsafe",
+      "shows": "cases",
       "description": "Ask a person to approve one proposed credit, named by its id. The desk reads the proposal's client, case, invoice line and proposed amount and shows them; the person enters the credit to give with their yes, up to the line's total. Once approved the desk issues that amount, recording who entered it, and refuses if the proposal changed since."
     },
     {
       "name": "withdraw_credit",
       "replay": "unsafe",
+      "shows": "cases",
       "noApproval": "Records that a proposed credit will not be issued, and why (the client no longer wants it; a declined credit is withdrawn by the decline itself). It issues nothing, moves no money and sends nothing to the client; an issued credit cannot be withdrawn.",
       "description": "Record that a proposed credit will not be issued, with the reason. Only for a credit still waiting for a decision."
     },
     {
       "name": "escalate_case",
       "replay": "unsafe",
+      "shows": "cases",
+      "anyoneMayAsk": true,
       "noApproval": "An internal hand-off of a case to the person the company record names for the reason, with a note. The desk picks the person by title and never hands a complaint about someone to that person; it sends nothing to the client.",
       "description": "Hand a case to a person, chosen by the desk from the company record for the reason: safety, refund, billing, legal, data, staff or unresolved. A client's case is handed on only for that client's own contact or a colleague."
     },
     {
       "name": "resolve_case",
       "replay": "unsafe",
+      "shows": "cases",
       "noApproval": "An internal record that a case is closed, with its outcome. The desk refuses a case with a credit proposal pending, a re-clean not yet done, a safety or damage case not escalated, or a case handed to a person.",
       "description": "Close a case with the outcome recorded. The desk refuses it while a credit proposal is pending, a re-clean is not done, a safety or damage complaint has not been handed to a person, or the case is someone else's."
     },
     {
       "name": "read_company",
       "replay": "safe",
+      "shows": "office",
       "description": "Read one section of the company record: profile, hours, people, support (who decides complaints, credits and money back), policies, tone, escalation or glossary."
     }
   ],

@@ -14,7 +14,12 @@ async function filesFor(sender?: SenderResolver): Promise<unknown> {
       return { id: "data", tools: [] };
     },
   };
-  dataPackFor(data as never, { id: "finance-analyst" } as AgentManifest, files, sender);
+  dataPackFor(
+    data as never,
+    { id: "finance-analyst" } as AgentManifest,
+    async ({ conversationId }) => (conversationId === "7" ? files : ({} as VersionedFileStore)),
+    sender,
+  );
   return await given?.({ taskId: "11", conversationId: "7" });
 }
 

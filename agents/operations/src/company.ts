@@ -63,7 +63,8 @@ export type StaffPolicies = Pick<
   "timeOffNoticeDays" | "overtimeNeedsApproval" | "payQuestionsTo" | "disciplineTo"
 >;
 
-export type Policies = Pick<CompanyPolicies, "safety" | "commitments">;
+export type Policies = Pick<CompanyPolicies, "safety" | "commitments"> &
+  Partial<Pick<CompanyPolicies, "discounts" | "refunds">>;
 
 export type Tone = CompanyTone;
 

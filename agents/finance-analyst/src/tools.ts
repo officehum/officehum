@@ -32,6 +32,7 @@ import {
   approvedFactsParameter,
   approvedValue,
   approvedValueParameter,
+  briefly,
   colleague,
   companyClosedLine,
   companyContactLine,
@@ -118,6 +119,7 @@ export type CompanySection =
   | "hours"
   | "people"
   | "budget"
+  | "budget_lines"
   | "policies"
   | "tone"
   | "escalation"
@@ -236,6 +238,14 @@ const companySections = (
           `- ${line.id} — ${line.name} — ${line.kind} — ${money(line.monthlyCents)} a month`,
       ),
     ].join("\n"),
+  // For a budget holder who may explain or ask to revise a line, and not see what it is worth.
+  budget_lines: (company) =>
+    [
+      "Budget lines (id — name — kind), without their amounts:",
+      ...companyData(company, "budget").lines.map(
+        (line) => `- ${line.id} — ${line.name} — ${line.kind}`,
+      ),
+    ].join("\n"),
   policies: companyPoliciesText,
   tone: companyToneText,
   escalation: companyEscalationText,
@@ -299,11 +309,11 @@ const FIGURE_TOOLS: ReadonlySet<string> = new Set([
  * office (`origin: "external"`): a lender's or supplier's email, or work another role handed over
  * from one, since a hand-off keeps its root's sender. Sending financials outside the company is a
  * person's decision, so the model is given none to quote. `read_company` is refused for its budget
- * section only.
+ * sections only.
  *
  * A hook rather than a check inside each tool, so it stands in front of whatever `execute` the host
  * runs, and in front of the approval gate, so nobody is asked about an outsider's release or budget
- * revision. A member of staff, or a sender the host does not know, is answered as before. A resolver that throws blocks the
+ * revision. A colleague, or a sender nobody knows, is checked against the role's list instead. A resolver that throws blocks the
  * call: an unreadable record is not an unknown sender.
  */
 export function outsideSenderFiguresGuard(
@@ -314,7 +324,8 @@ export function outsideSenderFiguresGuard(
   return hook(ToolTask, {
     beforeTool: async (call, api) => {
       const { section } = call.arguments as Readonly<Record<string, unknown>>;
-      const budget = call.name === "read_company" && section === "budget";
+      const budget =
+        call.name === "read_company" && (section === "budget" || section === "budget_lines");
       if (!budget && !FIGURE_TOOLS.has(call.name)) return undefined;
       const asker = await sender({ conversationId: api.conversationId, taskId: api.taskId });
       if (asker?.origin !== "external") return undefined;
@@ -360,7 +371,13 @@ export function financeTools(dependencies: FinanceToolDependencies): FinanceTool
       invalid: "",
       already_released: "",
     };
-    return deskRefusal(`${error.message}${next[error.code]}`, error.code, extra);
+    // The desk's own message may hold a figure, so someone off the list is told the next step alone.
+    const unknown =
+      " Next: check the month, as YYYY-MM, and the line's id with read_company (budget_lines).";
+    return briefly(
+      deskRefusal(`${error.message}${next[error.code]}`, error.code, extra),
+      `Not done.${next[error.code] || unknown}`,
+    );
   };
 
   const listPeriods = defineTool({
@@ -542,12 +559,17 @@ export function financeTools(dependencies: FinanceToolDependencies): FinanceTool
           },
           { requestId: requestId("explanation", api) },
         );
-        return {
-          ...textResult(
-            `Recorded the explanation of ${explanation.lineName} for ${periodName(explanation.period)} (variance ${money(explanation.varianceCents)}, ${explanation.direction}): ${explanation.kind} — ${explanation.cause} — given by ${explanation.givenBy.name}, ${explanation.givenBy.title}. An internal note: no figure, budget or ledger entry changed.`,
-          ),
-          details: json(explanation),
-        };
+        const what = `Recorded the explanation of ${explanation.lineName} for ${periodName(explanation.period)}`;
+        const said = `${explanation.kind} — ${explanation.cause} — given by ${explanation.givenBy.name}, ${explanation.givenBy.title}. An internal note: no figure, budget or ledger entry changed.`;
+        return briefly(
+          {
+            ...textResult(
+              `${what} (variance ${money(explanation.varianceCents)}, ${explanation.direction}): ${said}`,
+            ),
+            details: json(explanation),
+          },
+          `${what}: ${said}`,
+        );
       } catch (error) {
         return refused(error, { period: args.period, lineId: args.lineId });
       }
@@ -718,12 +740,15 @@ export function financeTools(dependencies: FinanceToolDependencies): FinanceTool
           },
           { requestId: requestId("revision", api) },
         );
-        return {
-          ...textResult(
-            `Approved: forecast version ${version.id} opened from ${version.basedOn ?? ""} for ${version.revision?.lineName ?? args.lineId} at ${version.revision === null ? money(entered.cents) : revisedText(version.revision)} (${version.revision?.reason ?? args.reason}). The amount is the one the person approving entered, not this role's; the original budget is unchanged and actuals stay reported against it.`,
-          ),
-          details: json(version),
-        };
+        return briefly(
+          {
+            ...textResult(
+              `Approved: forecast version ${version.id} opened from ${version.basedOn ?? ""} for ${version.revision?.lineName ?? args.lineId} at ${version.revision === null ? money(entered.cents) : revisedText(version.revision)} (${version.revision?.reason ?? args.reason}). The amount is the one the person approving entered, not this role's; the original budget is unchanged and actuals stay reported against it.`,
+            ),
+            details: json(version),
+          },
+          `Approved: the forecast for ${version.revision?.lineName ?? args.lineId} was revised to the amount the person approving entered. The original budget is unchanged. The amount is not shown to the person asking.`,
+        );
       } catch (error) {
         return refused(error, { lineId: args.lineId });
       }
@@ -733,7 +758,7 @@ export function financeTools(dependencies: FinanceToolDependencies): FinanceTool
   const readCompany = readCompanyTool({
     company,
     description:
-      "Read one section of the company record: the profile, the office hours, the people and what each decides, the budget (the fiscal year, who approves it and releases financial reports, who keeps the books, every line with its kind and original monthly budget, and the variance explanation limit), the policies, the tone of voice, the escalation path or the glossary.",
+      "Read one section of the company record: the profile, the office hours, the people and what each decides, the budget (the fiscal year, who approves it and releases financial reports, who keeps the books, every line with its kind and original monthly budget, and the variance explanation limit), the budget lines on their own (each line's id, name and kind, without amounts), the policies, the tone of voice, the escalation path or the glossary.",
     sections: companySections(() => limitText(limit())),
   });
 

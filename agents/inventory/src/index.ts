@@ -111,7 +111,9 @@ export interface InventoryOptions {
   readonly now?: () => Date;
   /**
    * Who each call's work came from, as the host verified it. A sender from outside the office reads and
-   * changes no stock record. Omitted: every sender is unknown, and is answered.
+   * changes no stock record. A colleague off a record's list (`records` in `officehum.json`) may still
+   * report a count or a loss and is not told its value, and a sender nobody knows is refused. Omitted:
+   * nothing checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -136,6 +138,9 @@ export default function inventory(options: InventoryOptions = {}): DefinedRole {
     packageDir: fileURLToPath(new URL("..", import.meta.url)),
     manifest,
     now,
+    // Who may see which of the role's records is `officehum.json`'s; the SDK checks each call.
+    sender: options.sender,
+    company,
     timeZone: company.hours.timezone,
     tools: [
       tools.listStockLevels,

@@ -136,9 +136,10 @@ export interface QualityOptions {
    */
   readonly packs?: readonly ToolPack[];
   /**
-   * Who each call's work came from, as the host verified it. A sender from outside the office is given
-   * no inspection and no report, and may only have a complaint recorded at a site whose
-   * `contactEmail` is their own. Omitted: every sender is unknown, and is answered.
+   * Who each call's work came from, as the host verified it. A colleague is shown inspections
+   * and reports when they are on that list, and may always report what was wrong. A sender from outside
+   * the office is given none, and may only have a complaint recorded at a site whose `contactEmail` is
+   * their own. Omitted: nothing checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -171,6 +172,8 @@ export default function quality(options: QualityOptions = {}): DefinedRole {
     now,
     // "Today" in the prompt is the company's own day, as it is on the desk, not UTC's.
     timeZone: company.hours.timezone,
+    sender: options.sender,
+    company,
     tools: [
       tools.listInspections,
       tools.recordInspection,

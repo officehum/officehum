@@ -120,9 +120,10 @@ export interface OperationsOptions {
    */
   readonly packs?: readonly ToolPack[];
   /**
-   * Who each call's work came from, as the host verified it. A sender from outside the office reaches
-   * only the jobs whose `contactEmail` is their own address, and no crew's week. Omitted: every sender
-   * is unknown, and reaches the whole schedule.
+   * Who each call's work came from, as the host verified it. A colleague reaches every job, and the
+   * crews' weeks when they are on that list (a crew's lead, that crew's); a sender from outside the
+   * office only the jobs whose `contactEmail` is their own address, and no crew's week. Omitted: nothing
+   * checks who asks.
    */
   readonly sender?: SenderResolver;
 }
@@ -155,6 +156,8 @@ export default function operations(options: OperationsOptions = {}): DefinedRole
     now,
     // The prompt's "today" is the company's day, the same one the desk reads this week from.
     timeZone: company.hours.timezone,
+    sender: options.sender,
+    company,
     tools: [
       tools.listJobs,
       tools.listCrews,

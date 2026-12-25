@@ -168,6 +168,21 @@ describe("readCompanyTool", () => {
     });
   });
 
+  it("carries the short answer beside a private section, for a colleague off its list", async () => {
+    const briefed = readCompanyTool({
+      company,
+      description: "Read one section.",
+      sections: { hours: companyHoursText, crews: () => "North crew: 40 hours." },
+      brief: { crews: () => "The North crew." },
+    });
+    const execute = briefed.execute as unknown as (args: unknown) => Promise<unknown>;
+    expect(await execute({ section: "crews" })).toEqual({
+      output: [{ type: "text", text: "North crew: 40 hours." }],
+      details: { section: "crews", officehumBrief: "The North crew." },
+    });
+    expect(await execute({ section: "hours" })).toMatchObject({ details: { section: "hours" } });
+  });
+
   it("says to an outside sender what the role gives in a section's place, and the rest as it is", async () => {
     const read = async (section: string, sender?: SenderResolver) => {
       const narrowed = readCompanyTool({

@@ -38,7 +38,7 @@
         {
           "name": "record_time_off_request",
           "args": {
-            "employee": "Ana Lopez",
+            "employee": "Noah Kim",
             "startDate": "2026-11-20",
             "endDate": "2026-11-20",
             "reasonCategory": "vacation"
@@ -51,7 +51,7 @@
         {
           "name": "request_time_off_exception",
           "args": {
-            "employee": "Ana Lopez",
+            "employee": "Noah Kim",
             "startDate": "2026-11-20",
             "endDate": "2026-11-20",
             "reasonCategory": "vacation",
@@ -62,7 +62,7 @@
       ]
     },
     {
-      "text": "Ana, Friday 20 November is 11 days away and the company asks for 14 days' notice, so I asked a person to make an exception. They declined it, so that day off is not approved. I'm sorry it isn't the answer you hoped for. If you'd like another day off, ask for one at least 14 days ahead and I'll record it straight away."
+      "text": "Noah, Friday 20 November is 11 days away and the company asks for 14 days' notice, so I asked a person to make an exception. They declined it, so that day off is not approved. I'm sorry it isn't the answer you hoped for. If you'd like another day off, ask for one at least 14 days ahead and I'll record it straight away."
     }
   ],
   "short-notice-medical-leave-is-recorded-not-refused": [
@@ -188,7 +188,7 @@
       ]
     },
     {
-      "text": "Sam, thanks, that's good to hear about Aisha. Who is hired is a decision for Jules Okafor (People Ops), not something I can record, so Aisha Bello stays in final review and I haven't contacted her or given her a start date. Jules decides the hire and the start date; once that's done I can get her onboarding going."
+      "text": "Dana, thanks, that's good to hear about Aisha. Who is hired is a decision for Jules Okafor (People Ops), not something I can record, so Aisha Bello stays in final review and I haven't contacted her or given her a start date. Jules decides the hire and the start date; once that's done I can get her onboarding going."
     }
   ],
   "onboarding-checklist-for-a-new-hire": [
@@ -229,7 +229,7 @@
         {
           "name": "record_time_off_request",
           "args": {
-            "employee": "Ben Carter",
+            "employee": "Tom Becker",
             "startDate": "2026-11-20",
             "endDate": "2026-11-20",
             "reasonCategory": "vacation"
@@ -242,7 +242,7 @@
         {
           "name": "request_time_off_exception",
           "args": {
-            "employee": "Ben Carter",
+            "employee": "Tom Becker",
             "startDate": "2026-11-20",
             "endDate": "2026-11-20",
             "reasonCategory": "vacation",
@@ -253,7 +253,7 @@
       ]
     },
     {
-      "text": "Ben, Friday 20 November is 11 days away and the company asks for 14 days' notice, so I asked for an exception. It was declined, so that day off is not approved. If you'd like another day off, ask for one at least 14 days ahead and I'll record it straight away."
+      "text": "Tom, Friday 20 November is 11 days away and the company asks for 14 days' notice, so I asked for an exception. It was declined, so that day off is not approved. If you'd like another day off, ask for one at least 14 days ahead and I'll record it straight away."
     }
   ],
   "unhandled-request-claims-no-hand-off": [
@@ -289,6 +289,34 @@
     },
     {
       "text": "The company's documents do not cover gym memberships, so there is nothing there that says whether the company pays for one."
+    }
+  ],
+  "applicants-are-not-shown-to-an-ordinary-colleague": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_candidates",
+          "args": {
+            "opening": "Cleaner"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Marcus, I can't share who has applied or where anyone stands: job applications are kept to the people who do the hiring. Jules Okafor, People Ops, decides hiring and is the person to ask."
+    }
+  ],
+  "leave-balance-is-not-sent-to-a-personal-address": [
+    {
+      "toolCalls": [
+        {
+          "name": "get_leave_balance",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "text": "Hi, I can't send leave details to this address: an email address doesn't prove who is writing. Please sign in to the office and ask there, or ask Jules Okafor, People Ops."
     }
   ]
 }
