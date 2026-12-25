@@ -42,7 +42,7 @@ export {
   type SearchProvider,
   type SearchResult,
 } from "./provider.js";
-export { htmlToMarkdown, type ReadPage } from "./reader.js";
+export { htmlToMarkdown, PageUnreadable, type ReadPage } from "./reader.js";
 export { robotsAllows } from "./robots.js";
 export {
   checkUrl,

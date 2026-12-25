@@ -16,7 +16,7 @@ the pages it finds, safely.
   reads text anyone can write.
 
 It depends on Pi Durable, pi-ai and pi-schema (peers), `@officehum/sdk`, and three parsing libraries:
-`@mozilla/readability` (Apache-2.0), `turndown` (MIT) and `linkedom` (ISC). No search vendor's SDK:
+`@mozilla/readability` (Apache-2.0), `turndown` (MIT) and `jsdom` (MIT). No search vendor's SDK:
 both search adapters are plain HTTPS calls.
 
 ## Install
@@ -128,8 +128,9 @@ respected for the `OfficeHum` token, then `*` (a missing robots.txt allows every
 with a server error refuses). A page may be 2 MB, and the whole fetch, robots.txt and redirects
 included, may take 15 seconds.
 
-**What it reads.** HTML becomes Markdown: linkedom parses it (nothing runs), Readability picks out the
+**What it reads.** HTML becomes Markdown: jsdom parses it (nothing runs or loads), Readability picks out the
 main content, and turndown writes it, without menus, headers, footers, sidebars, styles or scripts.
+Links are made absolute. Reading a page may take 5 seconds; one built to take longer is refused.
 Plain text is returned as it is. A PDF is saved to the file store as an outside file
 (`source: "external"`) and named by its file id, to read with the document pack's `document_read`.
 Anything else is refused.

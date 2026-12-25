@@ -311,6 +311,27 @@ describe("web_search then web_fetch", () => {
     await harness.close(CTX);
   });
 
+  it("refuses a page built to take minutes to read, and audits it", async () => {
+    const trap = "https://trap.example/";
+    const { pack, audit } = deskPack({
+      allowedDomains: ["trap.example"],
+      pages: {
+        [trap]: { headers: { "content-type": "text/html" }, body: "<div>".repeat(20_000) },
+      },
+    });
+    const { conversation, harness } = await openDesk(pack, [
+      { tool: "web_fetch", args: { url_or_result_id: trap } },
+    ]);
+    await say(conversation, "Read it.");
+    const [fetched] = await toolResults(conversation);
+    expect(fetched?.isError).toBe(true);
+    expect(fetched?.text).toContain("web_fetch refused: The page ");
+    expect(audit).toContainEqual(
+      expect.objectContaining({ url: trap, outcome: "refused", code: "unreadable" }),
+    );
+    await harness.close(CTX);
+  }, 30_000);
+
   it("saves a PDF to the file store as an outside file, for document_read", async () => {
     const created: Parameters<VersionedFileStore["create"]>[0][] = [];
     const store = {

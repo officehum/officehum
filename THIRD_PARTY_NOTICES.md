@@ -12,7 +12,7 @@ workspace needs the package.
 Third-party material that is not an npm package (a committed data file, and the Python packages
 the Paper document worker installs) is listed at the end.
 
-342 packages.
+360 packages.
 
 ## Summary
 
@@ -20,11 +20,13 @@ the Paper document worker installs) is listed at the end.
 | --- | --- |
 | 0BSD | 1 |
 | Apache-2.0 | 44 |
-| BSD-2-Clause | 15 |
-| BSD-3-Clause | 47 |
-| ISC | 40 |
-| MIT | 179 |
-| MIT-0 | 1 |
+| BSD-2-Clause | 5 |
+| BSD-3-Clause | 49 |
+| BlueOak-1.0.0 | 1 |
+| CC0-1.0 | 1 |
+| ISC | 38 |
+| MIT | 203 |
+| MIT-0 | 3 |
 | MPL-2.0 | 13 |
 | Unlicense | 2 |
 
@@ -68,7 +70,6 @@ the Paper document worker installs) is listed at the end.
 | @smithy/node-http-handler | 4.12.1 | yes |
 | @smithy/signature-v4 | 5.7.4 | yes |
 | @smithy/types | 4.19.0 | yes |
-| cssomnom | 0.1.12 | yes |
 | detect-libc | 2.1.2 | yes |
 | ecdsa-sig-formatter | 1.0.11 | yes |
 | gaxios | 7.3.1 | yes |
@@ -82,26 +83,17 @@ the Paper document worker installs) is listed at the end.
 | tesseract.js | 7.0.0 | yes |
 | tesseract.js-core | 7.0.0 | yes |
 | wasm-feature-detect | 1.10.1 | yes |
+| xml-name-validator | 5.0.0 | yes |
 
 ## BSD-2-Clause
 
 | Package | Version | Published |
 | --- | --- | --- |
 | @mixmark-io/domino | 2.2.0 | yes |
-| css-select | 7.0.0 | yes |
-| css-what | 8.1.0 | yes |
-| domelementtype | 2.3.0 | yes |
-| domelementtype | 3.0.0 | yes |
-| domhandler | 5.0.3 | yes |
-| domhandler | 6.0.1 | yes |
-| domutils | 3.2.2 | yes |
-| domutils | 4.1.2 | yes |
-| entities | 4.5.0 | yes |
-| entities | 7.0.1 | yes |
 | entities | 9.0.0 | yes |
 | json-schema-typed | 8.0.2 | yes |
-| nth-check | 3.0.1 | yes |
 | webidl-conversions | 3.0.1 | yes |
+| webidl-conversions | 8.0.1 | yes |
 
 ## BSD-3-Clause
 
@@ -123,6 +115,8 @@ the Paper document worker installs) is listed at the end.
 | protobufjs | 7.6.6 | yes |
 | qs | 6.17.1 | yes |
 | rw | 1.3.3 | yes |
+| source-map-js | 1.2.4 | yes |
+| tough-cookie | 6.1.0 | yes |
 | vega | 6.4.0 | yes |
 | vega-canvas | 2.0.0 | yes |
 | vega-crossfilter | 5.1.3 | yes |
@@ -155,12 +149,23 @@ the Paper document worker installs) is listed at the end.
 | vega-voronoi | 5.1.3 | yes |
 | vega-wordcloud | 5.1.3 | yes |
 
+## BlueOak-1.0.0
+
+| Package | Version | Published |
+| --- | --- | --- |
+| lru-cache | 11.5.3 | yes |
+
+## CC0-1.0
+
+| Package | Version | Published |
+| --- | --- | --- |
+| mdn-data | 2.27.1 | yes |
+
 ## ISC
 
 | Package | Version | Published |
 | --- | --- | --- |
 | @js-temporal/polyfill | 0.5.1 | yes |
-| boolbase | 2.0.0 | yes |
 | cliui | 9.0.1 | yes |
 | d3-array | 3.2.4 | yes |
 | d3-array | 3.2.5 | yes |
@@ -187,12 +192,11 @@ the Paper document worker installs) is listed at the end.
 | inherits | 2.0.4 | yes |
 | internmap | 2.0.3 | yes |
 | isexe | 2.0.0 | yes |
-| linkedom | 0.18.15 | yes |
 | once | 1.4.0 | yes |
+| saxes | 6.0.0 | yes |
 | semver | 7.8.6 | yes |
 | setprototypeof | 1.2.0 | yes |
 | topojson-client | 3.1.0 | yes |
-| uhyphen | 0.2.0 | yes |
 | which | 2.0.2 | yes |
 | wrappy | 1.0.2 | yes |
 | y18n | 5.0.8 | yes |
@@ -205,7 +209,16 @@ the Paper document worker installs) is listed at the end.
 | Package | Version | Published |
 | --- | --- | --- |
 | @anthropic-ai/sdk | 0.129.0 | yes |
+| @asamuzakjp/css-color | 5.1.11 | yes |
+| @asamuzakjp/dom-selector | 7.1.1 | yes |
+| @asamuzakjp/generational-cache | 1.0.1 | yes |
+| @asamuzakjp/nwsapi | 2.3.9 | yes |
 | @babel/runtime | 7.29.7 | yes |
+| @bramus/specificity | 2.4.7 | yes |
+| @csstools/css-calc | 3.4.4 | yes |
+| @csstools/css-color-parser | 4.2.8 | yes |
+| @csstools/css-parser-algorithms | 4.0.3 | yes |
+| @csstools/css-tokenizer | 4.0.3 | yes |
 | @duckdb/node-api | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings | 2.0.0-r.1 | yes |
 | @duckdb/node-bindings-darwin-arm64 | 2.0.0-r.1 | yes |
@@ -224,6 +237,7 @@ the Paper document worker installs) is listed at the end.
 | @earendil-works/pi-mcp | 1.9.0 | yes |
 | @earendil-works/pi-schema | 1.9.0 | yes |
 | @earendil-works/pi-telemetry | 1.9.0 | yes |
+| @exodus/bytes | 1.16.0 | yes |
 | @hono/node-server | 2.1.11 | yes |
 | @modelcontextprotocol/sdk | 1.32.2 | yes |
 | @napi-rs/canvas | 1.2.1 | yes |
@@ -251,6 +265,7 @@ the Paper document worker installs) is listed at the end.
 | ansi-regex | 6.6.0 | yes |
 | ansi-styles | 6.2.3 | yes |
 | base64-js | 1.5.1 | yes |
+| bidi-js | 1.1.0 | yes |
 | bignumber.js | 9.3.1 | yes |
 | bmp-js | 0.1.0 | yes |
 | body-parser | 2.4.0 | yes |
@@ -267,11 +282,12 @@ the Paper document worker installs) is listed at the end.
 | cookie-signature | 1.2.2 | yes |
 | cors | 2.8.6 | yes |
 | cross-spawn | 7.1.2 | yes |
+| css-tree | 3.2.1 | yes |
 | data-uri-to-buffer | 4.0.1 | yes |
+| data-urls | 7.0.0 | yes |
 | debug | 4.4.3 | yes |
+| decimal.js | 10.6.0 | yes |
 | depd | 2.0.0 | yes |
-| dom-serializer | 2.0.0 | yes |
-| dom-serializer | 3.2.0 | yes |
 | dunder-proto | 1.0.1 | yes |
 | ee-first | 1.1.1 | yes |
 | emoji-regex | 10.6.0 | yes |
@@ -300,9 +316,8 @@ the Paper document worker installs) is listed at the end.
 | gopd | 1.2.0 | yes |
 | has-symbols | 1.1.0 | yes |
 | hasown | 2.0.4 | yes |
-| hono | 4.13.24 | yes |
-| html-escaper | 3.0.3 | yes |
-| htmlparser2 | 10.1.0 | yes |
+| hono | 4.13.28 | yes |
+| html-encoding-sniffer | 6.0.0 | yes |
 | http-errors | 2.0.1 | yes |
 | http-proxy-agent | 9.1.0 | yes |
 | https-proxy-agent | 7.0.6 | yes |
@@ -311,9 +326,11 @@ the Paper document worker installs) is listed at the end.
 | iconv-lite | 0.7.3 | yes |
 | ip-address | 10.7.7 | yes |
 | ipaddr.js | 1.9.1 | yes |
+| is-potential-custom-element-name | 1.0.1 | yes |
 | is-promise | 4.0.0 | yes |
 | is-url | 1.2.4 | yes |
 | jose | 6.2.19 | yes |
+| jsdom | 29.1.1 | yes |
 | json-bigint | 1.0.0 | yes |
 | json-schema-to-ts | 3.1.1 | yes |
 | json-schema-traverse | 1.0.0 | yes |
@@ -335,6 +352,7 @@ the Paper document worker installs) is listed at the end.
 | on-finished | 2.4.2 | yes |
 | opencollective-postinstall | 2.0.3 | yes |
 | p-retry | 4.6.2 | yes |
+| parse5 | 8.1.1 | yes |
 | parseurl | 1.3.3 | yes |
 | partial-json | 0.1.7 | yes |
 | path-key | 3.1.1 | yes |
@@ -342,6 +360,7 @@ the Paper document worker installs) is listed at the end.
 | pkce-challenge | 5.0.2 | yes |
 | proxy-addr | 2.0.8 | yes |
 | proxy-agent-negotiate | 1.1.0 | yes |
+| punycode | 2.3.1 | yes |
 | quickjs-wasi | 3.6.2 | yes |
 | range-parser | 1.3.0 | yes |
 | raw-body | 3.0.2 | yes |
@@ -365,21 +384,30 @@ the Paper document worker installs) is listed at the end.
 | string-width | 7.2.0 | yes |
 | string-width | 8.3.0 | yes |
 | strip-ansi | 7.2.0 | yes |
+| symbol-tree | 3.2.4 | yes |
+| tldts | 7.5.5 | yes |
+| tldts-core | 7.5.5 | yes |
 | toidentifier | 1.0.1 | yes |
 | tr46 | 0.0.3 | yes |
+| tr46 | 6.0.0 | yes |
 | ts-algebra | 2.0.0 | yes |
 | turndown | 7.2.5 | yes |
 | type-is | 2.1.0 | yes |
 | typebox | 1.4.7 | yes |
+| undici | 7.30.5 | yes |
 | undici | 8.13.1 | yes |
 | undici-types | 8.9.0 | yes |
 | unpdf | 1.9.1 | yes |
 | unpipe | 1.0.0 | yes |
 | vary | 1.1.2 | yes |
+| w3c-xmlserializer | 5.0.0 | yes |
 | web-streams-polyfill | 3.3.3 | yes |
+| whatwg-mimetype | 5.0.0 | yes |
+| whatwg-url | 16.0.1 | yes |
 | whatwg-url | 5.0.0 | yes |
 | wrap-ansi | 9.0.2 | yes |
 | ws | 8.23.0 | yes |
+| xmlchars | 2.2.0 | yes |
 | yargs | 18.2.0 | yes |
 | zlibjs | 0.3.1 | yes |
 | zod | 4.6.7 | yes |
@@ -388,6 +416,8 @@ the Paper document worker installs) is listed at the end.
 
 | Package | Version | Published |
 | --- | --- | --- |
+| @csstools/color-helpers | 6.1.3 | yes |
+| @csstools/css-syntax-patches-for-csstree | 1.1.17 | yes |
 | postal-mime | 4.2.1 | yes |
 
 ## MPL-2.0

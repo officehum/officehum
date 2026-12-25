@@ -24,7 +24,7 @@ import {
   type VersionedFileStore,
 } from "@officehum/sdk";
 import { MAX_COUNT, SearchError, type SearchProvider, type SearchResult } from "./provider.js";
-import { htmlToMarkdown } from "./reader.js";
+import { htmlToMarkdown, PageUnreadable } from "./reader.js";
 import { type FetchedPage, FetchRefused, type SafeFetchOptions, safeFetch } from "./safe-fetch.js";
 import {
   normalUrl,
@@ -360,8 +360,16 @@ export function webPack(options: WebPackOptions): WebPack {
       mime === "application/xhtml+xml" ||
       (mime === "" && /<html[\s>]/iu.test(decoded))
     ) {
-      const { title, markdown } = htmlToMarkdown(decoded);
-      return { text: `${header}\nTitle: ${title}\n\n${markdown}` };
+      try {
+        const { title, markdown } = htmlToMarkdown(decoded, page.url);
+        return { text: `${header}\nTitle: ${title}\n\n${markdown}` };
+      } catch (error) {
+        if (!(error instanceof PageUnreadable)) throw error;
+        return {
+          code: "unreadable",
+          refused: `${error.message} Look for another page with the same information.`,
+        };
+      }
     }
     if (mime.startsWith("text/")) return { text: `${header}\n\n${decoded}` };
     return {

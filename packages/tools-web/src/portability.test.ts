@@ -25,7 +25,7 @@ describe("the web pack's boundary", () => {
     expect(packageJson.dependencies).toEqual({
       "@mozilla/readability": "0.6.0",
       "@officehum/sdk": "0.0.0",
-      linkedom: "0.18.15",
+      jsdom: "29.1.1",
       turndown: "7.2.5",
     });
     expect(packageJson.peerDependencies).toEqual({
