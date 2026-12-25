@@ -64,7 +64,6 @@ export {
   type RoleRun,
   type RoleRunOptions,
   type RoleRunResult,
-  type RoleToolCall,
 } from "./roles/run-role.js";
 export { bounded } from "./shared/validation.js";
 export { PI_DURABLE_VERSION } from "./version.js";

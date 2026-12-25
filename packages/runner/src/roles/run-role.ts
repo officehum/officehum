@@ -10,7 +10,6 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Message } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
   type AgentChange,
@@ -29,16 +28,6 @@ export interface RoleRunResult {
   readonly submissionId: SubmissionId;
   readonly settlement: SettledSubmissionRecord;
   readonly text?: string;
-}
-
-/** One tool call the model made, and what it was answered with. */
-export interface RoleToolCall {
-  readonly tool: string;
-  readonly args: Readonly<Record<string, unknown>>;
-  /** The result's text; absent when the call has none. */
-  readonly result?: string;
-  /** Whether the result is an error, as it is when a hook refused the call. */
-  readonly failed: boolean;
 }
 
 export interface RoleRunOptions {
@@ -68,8 +57,6 @@ export interface RoleRun {
    * conversation keeps the one it started with. Named issues on problems.
    */
   reload(): Promise<readonly Issue[]>;
-  /** Every tool call in the conversation so far, in order. */
-  toolCalls(): Promise<readonly RoleToolCall[]>;
   /** Runs one operator command from the manifest: an engine view, with no model involved. */
   command(name: string): Promise<EngineResult>;
   close(): Promise<void>;
@@ -111,25 +98,6 @@ async function resultFor(
 ): Promise<RoleRunResult> {
   const text = await answerText(conversation, settlement);
   return text === undefined ? { submissionId, settlement } : { submissionId, settlement, text };
-}
-
-function toolCallsOf(messages: readonly Message[]): RoleToolCall[] {
-  const results = new Map(
-    messages.flatMap((message) =>
-      message.role === "toolResult" ? [[message.toolCallId, message] as const] : [],
-    ),
-  );
-  return messages.flatMap((message) => {
-    if (message.role !== "assistant") return [];
-    return message.content.flatMap((block) => {
-      if (block.type !== "toolCall") return [];
-      const result = results.get(block.id);
-      const call = { tool: block.name, args: block.arguments, failed: result?.isError === true };
-      if (result === undefined) return [call];
-      const text = result.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
-      return [{ ...call, result: text.join("\n") }];
-    });
-  });
 }
 
 /**
@@ -198,10 +166,6 @@ export async function openRoleRun(options: RoleRunOptions): Promise<RoleRun> {
         const issues = role.reload?.() ?? [];
         await office.configure(conversation, currentAgent());
         return issues;
-      },
-      async toolCalls() {
-        const { messages } = await conversation.context(BACKGROUND_CONTEXT);
-        return toolCallsOf(messages);
       },
       async command(name) {
         return await runOperatorCommand(role.manifest, requireEngine(role), name);

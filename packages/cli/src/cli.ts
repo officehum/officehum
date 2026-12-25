@@ -30,7 +30,6 @@ import {
 import { type EvalOffice, runEvalCommand } from "./eval.js";
 import { JUDGE_CHECK_USAGE, runJudgeCheckCommand } from "./judge-check.js";
 import { loweredLines } from "./lowered.js";
-import { PLANTED_EMAIL_USAGE, runPlantedEmailCommand } from "./planted-email.js";
 import {
   deskBanner,
   operatorSender,
@@ -99,7 +98,6 @@ const USAGE = `Usage:
     (exits 0 passed, 1 failed, 3 incomplete: the model provider did not complete a trial; repeat the run)
   ${JUDGE_CHECK_USAGE}
   officehum verify-role ROLE_DIR [--online]
-  ${PLANTED_EMAIL_USAGE}
   officehum review list [--state DIR]
   officehum review show [--state DIR] --review REVIEW_ID
   officehum review decide [--state DIR] --review REVIEW_ID --verdict approve|deny --by NAME [--approval ID]
@@ -320,7 +318,6 @@ export async function runCli(
     if (command === "judge-check")
       return await runJudgeCheckCommand(rest, io, dependencies, extension?.eval?.judge);
     if (command === "verify-role") return await runVerifyRoleCommand(rest, io, dependencies);
-    if (command === "planted-email") return await runPlantedEmailCommand(rest, io, dependencies);
     const hosted = command === undefined ? undefined : extension?.commands[command];
     if (hosted !== undefined) {
       // Long-running commands register what Ctrl-C closes.
